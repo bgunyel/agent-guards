@@ -344,6 +344,134 @@ cs_tool_input() {  # cs_tool_input <field> -- stdin: the tool call; stdout: tool
   }
 }
 
+# THE CONFIGURATION READ (AG-1), the step that tells a hook what this
+# repository calls the things its rule is about: which folders are history,
+# and which uv groups the test and migration tools run through. What the file
+# may hold, and why, is agent-guards' docs/configuration.md; this is the one
+# reader of it, for INPUT READ's reason -- a second copy of a read is a second
+# answer to it.
+#
+#   cs_config folders            one line per protected folder, <kind> TAB <path>
+#   cs_config uv_group <name>    the group declared for <name>, test or migrations
+#
+# The file is `$CLAUDE_PROJECT_DIR/.claude/agent-guards.json`, or under the
+# working directory when the variable is unset, as append-only-docs-edit.sh
+# resolves a path. The fail direction, for every condition:
+#
+#   no file there                            nothing protected, no group: print
+#                                            nothing, succeed
+#   a file there, jq not on PATH             refuse, and say so by name
+#   a file there that jq cannot open         refuse -- a directory, a dangling
+#     (a directory, unreadable, a link        link and an unreadable file are
+#      to nothing)                           all present, and none is absent
+#   not exactly one JSON value, or not an    refuse
+#     object
+#   a key that is not protected_folders or   refuse, naming the key: a typo such
+#     uv_groups, at the top or in an entry   as `protected_folder` would
+#                                            otherwise protect nothing, silently
+#   a folder entry with no path or kind, a   refuse, naming each
+#     path that is not relative plain
+#     segments, a kind that is neither
+#     append-only nor dev-log, a path
+#     given twice, a folder inside another
+#   a uv group that is not test or           refuse, naming each
+#     migrations, or a name that is not
+#     letters, digits, `_`, `.` and `-`
+#   valid                                    answer the question asked
+#
+# THE WHOLE FILE IS JUDGED ON EVERY CALL, whatever the question: a hook asking
+# for the test group is refused for a malformed folder entry too, so that a
+# file that is wrong anywhere switches nothing off anywhere, and no two hooks
+# can disagree about whether it is readable.
+#
+# THE ANCHORS ARE \A AND \z, never ^ and $. jq's regular expressions are
+# Oniguruma's, where `$` also matches before a final newline: measured, jq 1.7
+# reads "abc\n" as matching ^[a-z]+$. A path or a group name with a newline in
+# it is then a second line of this function's output, read by the caller as an
+# entry of its own.
+#
+# The refusal names the hook through $0, as cs_tool_input does, and the file by
+# its path, because the person reading it has a file to open. The jq program
+# filters with a `keep` of its own and not jq's builtin of the shell keyword's
+# name, which the #134 check counts in this file as the control word it is.
+cs_config() {  # cs_config folders | uv_group <name> -- stdout: the answer; status 2 on a refusal
+  local hook="${0##*/}" root file out
+  root="${CLAUDE_PROJECT_DIR:-$(pwd)}"
+  file="$root/.claude/agent-guards.json"
+  case "${1-} ${2-}" in
+    'folders ' | 'uv_group test' | 'uv_group migrations') ;;
+    *) printf 'Blocked: %s asked cs_config a question it does not answer, "%s". Refusing rather than permitting.\n' "$hook" "$*" >&2
+       return 2 ;;
+  esac
+  [ -e "$file" ] || [ -L "$file" ] || return 0
+  if ! command -v jq >/dev/null 2>&1; then
+    printf 'Blocked: jq is not on PATH, so %s cannot read %s. Refusing rather than permitting; installing jq lifts this.\n' \
+      "$hook" "$file" >&2
+    return 2
+  fi
+  out=$(jq -rs --arg q "$1" --arg g "${2-}" '
+    def keep(f): if f then . else empty end;
+    def seg_ok: test("\\A[A-Za-z0-9_.-]+\\z") and . != "." and . != "..";
+    def path_ok: type == "string" and . != "" and (split("/") | all(.[]; seg_ok));
+    def name_ok: type == "string" and test("\\A[A-Za-z0-9_.-]+\\z");
+    def folder_problems:
+      if has("protected_folders") | not then []
+      elif (.protected_folders | type) != "array" then ["protected_folders is not a list"]
+      else
+        .protected_folders as $f
+        | [ $f | to_entries[] | .key as $i | .value as $e
+            | if ($e | type) != "object" then "protected_folders[\($i)] is not an object"
+              else
+                ( $e | keys[] | keep(. != "path" and . != "kind")
+                  | "protected_folders[\($i)] has the unknown key \(.)" ),
+                ( if ($e | has("path") | not) then "protected_folders[\($i)] has no path"
+                  elif ($e.path | path_ok | not) then "protected_folders[\($i)].path is not a relative path of plain segments"
+                  else empty end ),
+                ( if ($e | has("kind") | not) then "protected_folders[\($i)] has no kind"
+                  elif ($e.kind | IN("append-only", "dev-log") | not) then "protected_folders[\($i)].kind is neither append-only nor dev-log"
+                  else empty end )
+              end ]
+        + ( [ $f[] | keep(type == "object") | .path | keep(path_ok) ] as $ps
+            | [ $ps | group_by(.)[] | keep(length > 1) | "\(.[0]) is declared twice" ]
+              + [ $ps | unique | .[] as $a | $ps | unique | .[] as $b
+                  | keep($b | startswith($a + "/")) | "\($b) is inside \($a)" ] )
+      end;
+    def group_problems:
+      if has("uv_groups") | not then []
+      elif (.uv_groups | type) != "object" then ["uv_groups is not an object"]
+      else
+        [ .uv_groups | to_entries[]
+          | if (.key | IN("test", "migrations") | not) then "uv_groups has the unknown key \(.key)"
+            elif (.value | name_ok | not) then "uv_groups.\(.key) is not a group name"
+            else empty end ]
+      end;
+    if length != 1 then "BAD", "it is not one JSON value"
+    elif (.[0] | type) != "object" then "BAD", "it is not a JSON object"
+    else
+      .[0] as $c
+      | ( [ $c | keys[] | keep(. != "protected_folders" and . != "uv_groups") | "the unknown key \(.)" ]
+          + ($c | folder_problems) + ($c | group_problems) ) as $p
+      | if ($p | length) > 0 then "BAD", $p[]
+        elif $q == "folders" then "OK", ($c.protected_folders // [] | .[] | "\(.kind)\t\(.path)")
+        else "OK", ($c.uv_groups // {} | .[$g] // empty)
+        end
+    end' -- "$file" 2>/dev/null) || {
+    printf 'Blocked: %s could not read %s as JSON: it is not a readable file, or not JSON at all. Refusing rather than permitting.\n' \
+      "$hook" "$file" >&2
+    return 2
+  }
+  case "$out" in
+    OK) return 0 ;;
+    OK$'\n'*) printf '%s\n' "${out#OK$'\n'}"; return 0 ;;
+    BAD$'\n'*)
+      printf 'Blocked: %s refuses %s as it stands, and so every call it judges until it is fixed: %s. Refusing rather than permitting, because a configuration that cannot be read could be one that protects something.\n' \
+        "$hook" "$file" "$(printf '%s' "${out#BAD$'\n'}" | paste -sd ';' - | sed 's/;/; /g')" >&2
+      return 2 ;;
+    *) printf 'Blocked: %s could not read %s. Refusing rather than permitting.\n' "$hook" "$file" >&2
+       return 2 ;;
+  esac
+}
+
 # Drop heredoc bodies: lines on stdin, the same lines out with every heredoc
 # body taken away, and one line rewritten rather than kept -- the physical line
 # that ends an opener's logical line, which may be a continuation line after

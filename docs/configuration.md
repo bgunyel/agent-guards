@@ -4,9 +4,11 @@ Each repository that installs agent-guards says what is specific to it in one
 committed file, `.claude/agent-guards.json`. The hooks hold the rules; this
 file holds the repository's names for the things the rules are about.
 
-**Status (step 3a): designed, not read yet.** The hooks still carry
-clause-and-effect's values, hard-coded. The file is read from step 3b on; this
-document marks what each later sub-step adds.
+**Status (step 3b): read, and not yet used.** `cs_config` in
+`hooks/lib/command-scan.sh` is the one reader, with every refusal below
+(requirement AG-1.1); no hook calls it yet, so the hooks still carry
+clause-and-effect's values, hard-coded. This document marks what each later
+sub-step adds.
 
 ## Where it is read from
 
