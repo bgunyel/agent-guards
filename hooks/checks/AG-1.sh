@@ -177,9 +177,32 @@ requirement AG-1.4 <<'REQ'
 - note: Not GH-159.3's derivation, which asks the hooks that resolve a path
   against the project root where a path is; a hook that reads the
   configuration need not resolve any path, and the pytest and Alembic hooks
-  will read it for a group name alone (step 3d).
+  read it for a group name alone (AG-1.5).
 REQ
-shape_pin 'AG-1.2:static AG-1.3:static AG-1.4:static'
+requirement AG-1.5 <<'REQ'
+- text: The group `pytest-via-uv-group.sh` pins pytest to is the project's
+  `uv_groups.test`, and the group `alembic-via-uv-group.sh` pins Alembic to is
+  its `uv_groups.migrations`. In a project declaring `check.suite` as its test
+  group, `uv run --group check.suite pytest` is permitted, and `--group test`
+  is refused, as is `--group checkXsuite`, whose `X` stands where the `.` is.
+  Every refusal names the declared group. A group that is not declared
+  switches its guard off: there, bare `pytest`, `uvx pytest` and bare
+  `alembic` are permitted, and a project with no file switches both guards
+  off. A project whose file cannot be read refuses every call either hook
+  sees, `ls` among them.
+- from: AG-1
+- kind: defect-permitting
+- status: active
+- direction: static: it feeds both hooks tool calls in fixture projects, each
+  with a configuration of its own or none
+- note: The guard switched off is a decision of record, in
+  docs/configuration.md: a guard requiring a group that the repository does
+  not have would refuse every run of the tool there. Clause-and-effect
+  declares both groups, under their old names, which is the host's
+  configuration, so every other check of the two hooks pins the same rules
+  as before.
+REQ
+shape_pin 'AG-1.2:static AG-1.3:static AG-1.4:static AG-1.5:static'
 
 ag1_bash() {  # ag1_bash <command> -- the Bash tool call
   jq -cn --arg c "$1" '{tool_name:"Bash",tool_input:{command:$c}}'
@@ -199,7 +222,7 @@ ag1_files() {  # ag1_files <project dir> <relative file>... -- each written, hol
     }
   done
 }
-AG1_CUSTOM_CONFIG='{"protected_folders": [{"path": "notes/history.d", "kind": "append-only"}, {"path": "journal", "kind": "dev-log"}], "uv_groups": {}}'
+AG1_CUSTOM_CONFIG='{"protected_folders": [{"path": "notes/history.d", "kind": "append-only"}, {"path": "journal", "kind": "dev-log"}], "uv_groups": {"test": "check.suite"}}'
 AG1_HEAD_OLD='# 2026-01-01 · session 2 — R'
 AG1_HEAD_NEW='# 2026-01-01 · session 5 — R'
 ag1_custom_tree() {  # ag1_custom_tree <project dir> -- the files the AG-1.2 rows ask about
@@ -257,9 +280,11 @@ for ag1_p in custom none; do
 done
 
 # AG-1.4: the hooks that read the configuration, derived off hooks.json and
-# their own text, and a table per hook: <tool> <relative path> <verdict> <what>.
-# The paths are the custom tree's, so each row turns on the configuration that
-# checkout holds and on no default.
+# their own text, and a table per hook, one row a line, its fields separated by
+# tabs: <tool> <verdict> <argument> <what>. The argument is a whole command for
+# Bash, and a file relative to the project for Edit and Write. The paths and the
+# group are the custom configuration's, so each row turns on the configuration
+# that checkout holds and on no default.
 req AG-1.4
 ag1_readers() {  # ag1_readers <hooks.json> <hooks dir> -- registered hooks that call cs_config, sorted
   local h
@@ -271,17 +296,22 @@ ag1_readers() {  # ag1_readers <hooks.json> <hooks dir> -- registered hooks that
 }
 ag1_cases() {  # ag1_cases <hook>
   case "$1" in
-    append-only-docs.sh) printf '%s\n' \
-      "Bash notes/history.d/e.md BLOCK rm of a declared folder's entry" \
-      "Bash docs/dev-log/e.md ALLOW rm of a folder this configuration does not declare" ;;
-    append-only-docs-edit.sh) printf '%s\n' \
-      "Edit notes/history.d/e.md BLOCK an Edit of a declared folder's entry" \
-      "Edit docs/dev-log/e.md ALLOW an Edit in a folder this configuration does not declare" ;;
+    append-only-docs.sh) printf '%s\t%s\t%s\t%s\n' \
+      Bash BLOCK 'rm notes/history.d/e.md' "rm of a declared folder's entry" \
+      Bash ALLOW 'rm docs/dev-log/e.md' 'rm of a folder this configuration does not declare' ;;
+    append-only-docs-edit.sh) printf '%s\t%s\t%s\t%s\n' \
+      Edit BLOCK notes/history.d/e.md "an Edit of a declared folder's entry" \
+      Edit ALLOW docs/dev-log/e.md 'an Edit in a folder this configuration does not declare' ;;
+    pytest-via-uv-group.sh) printf '%s\t%s\t%s\t%s\n' \
+      Bash ALLOW 'uv run --group check.suite pytest' 'pytest through the declared test group' \
+      Bash BLOCK 'uv run --group test pytest' 'pytest through a group this configuration does not declare' ;;
+    alembic-via-uv-group.sh) printf '%s\t%s\t%s\t%s\n' \
+      Bash ALLOW 'alembic upgrade head' 'bare alembic, where no migrations group is declared' ;;
   esac
 }
 AG1_READERS=$(ag1_readers "$SETTINGS" "$HOOKS")
-tok 'the hooks that read the configuration are derived, and are the two append-only hooks' \
-  "$(printf '%s\n' append-only-docs-edit.sh append-only-docs.sh)" "$AG1_READERS"
+tok 'the hooks that read the configuration are derived, and are the two append-only hooks and the two group hooks' \
+  "$(printf '%s\n' alembic-via-uv-group.sh append-only-docs-edit.sh append-only-docs.sh pytest-via-uv-group.sh)" "$AG1_READERS"
 tok 'and each has a table of cases' '' "$(for h in $AG1_READERS; do [ -n "$(ag1_cases "$h")" ] || printf '%s\n' "$h"; done)"
 AG1_MAIN="$AG1/checkouts/main"
 AG1_WT="$AG1_MAIN/.claude/worktrees/ag1"
@@ -296,13 +326,35 @@ git init -q -b feature-ag1 "$AG1_MAIN" \
 need_worktree "$AG1_WT" ag1-linked
 ag1_custom_tree "$AG1_MAIN"; ag1_custom_tree "$AG1_WT"
 for ag1_h in $AG1_READERS; do
-  while read -r ag1_tool ag1_rel ag1_want ag1_what; do
+  while IFS=$'\t' read -r ag1_tool ag1_want ag1_arg ag1_what; do
     for ag1_proj in "$AG1_MAIN" "$AG1_WT"; do
       [ "$ag1_proj" = "$AG1_MAIN" ] && ag1_which='the main checkout' || ag1_which='a linked worktree'
-      if [ "$ag1_tool" = Bash ]; then ag1_call=$(ag1_bash "rm $ag1_rel"); else ag1_call=$(ag1_edit "$ag1_tool" "$ag1_proj/$ag1_rel"); fi
+      if [ "$ag1_tool" = Bash ]; then ag1_call=$(ag1_bash "$ag1_arg"); else ag1_call=$(ag1_edit "$ag1_tool" "$ag1_proj/$ag1_arg"); fi
       REPO_ROOT="$ag1_proj" feed "$PATH" "$ag1_h" "$ag1_want" "$ag1_h: $ag1_what, the project directory $ag1_which" "$ag1_call"
     done
   done < <(ag1_cases "$ag1_h")
+done
+
+# STEP 3d: THE TWO GROUP HOOKS READ THEIR GROUP.
+req AG-1.5
+for ag1_c in 'uv run --group check.suite pytest tests/' 'uv run --group check.suite python -m pytest'; do
+  REPO_ROOT="$AG1C" feed "$PATH" pytest-via-uv-group.sh ALLOW "the declared test group, check.suite: $ag1_c" "$(ag1_bash "$ag1_c")"
+done
+for ag1_c in 'uv run --group test pytest tests/' 'uv run --group checkXsuite pytest' 'pytest tests/' 'uvx pytest' 'uv run pytest --group check.suite'; do
+  REPO_ROOT="$AG1C" feed "$PATH" pytest-via-uv-group.sh BLOCK "with check.suite declared: $ag1_c" "$(ag1_bash "$ag1_c")"
+done
+REPO_ROOT="$AG1C" feed_says "$PATH" pytest-via-uv-group.sh "uv run --group check.suite pytest tests/<file>::<test>" \
+  'the refusal names the declared group' "$(ag1_bash 'uv run --group test pytest')"
+for ag1_c in 'alembic upgrade head' 'uvx alembic upgrade head' 'uv run alembic upgrade head'; do
+  REPO_ROOT="$AG1C" feed "$PATH" alembic-via-uv-group.sh ALLOW "no migrations group declared, the guard is off: $ag1_c" "$(ag1_bash "$ag1_c")"
+done
+for ag1_c in 'pytest tests/' 'uvx pytest'; do
+  REPO_ROOT="$AG1/none" feed "$PATH" pytest-via-uv-group.sh ALLOW "a project with no file: $ag1_c" "$(ag1_bash "$ag1_c")"
+done
+REPO_ROOT="$AG1/none" feed "$PATH" alembic-via-uv-group.sh ALLOW 'a project with no file: alembic upgrade head' "$(ag1_bash 'alembic upgrade head')"
+for ag1_h in pytest-via-uv-group.sh alembic-via-uv-group.sh; do
+  REPO_ROOT="$AG1/broken" feed "$PATH" "$ag1_h" BLOCK "$ag1_h: a configuration that cannot be read refuses ls" "$(ag1_bash 'ls')"
+  REPO_ROOT="$AG1/broken" feed_says "$PATH" "$ag1_h" 'the unknown key protected_folder' "$ag1_h: and names what is wrong" "$(ag1_bash 'ls')"
 done
 
 sourced_to_end

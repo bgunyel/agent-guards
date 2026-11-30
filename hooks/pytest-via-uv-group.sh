@@ -77,8 +77,9 @@ LIB="$(dirname "$0")/lib/command-scan.sh"
 if ! command -v cs_split >/dev/null 2>&1 \
    || ! command -v cs_normalise >/dev/null 2>&1 \
    || ! command -v cs_tool_input >/dev/null 2>&1 \
-   || ! command -v cs_within_cap >/dev/null 2>&1; then
-  echo "Blocked: pytest-via-uv-group.sh could not load lib/command-scan.sh, so it cannot tell a pytest invocation from a mention of one. Refusing rather than permitting." >&2
+   || ! command -v cs_within_cap >/dev/null 2>&1 \
+   || ! command -v cs_config >/dev/null 2>&1; then
+  echo "Blocked: pytest-via-uv-group.sh could not load lib/command-scan.sh, so it cannot tell a pytest invocation from a mention of one, or read which dependency group this repository runs pytest through. Refusing rather than permitting." >&2
   exit 2
 fi
 
@@ -91,12 +92,22 @@ if ! printf '%s\n' "$COMMAND" | cs_within_cap; then
   echo "Blocked: pytest-via-uv-group.sh: $CS_LINE_CAP_REFUSAL" >&2
   exit 2
 fi
+# THE GROUP (AG-1, step 3d) is the repository's own: `uv_groups.test` in its
+# .claude/agent-guards.json, read through cs_config. A repository that declares
+# none has no group to pin pytest to, so the guard is off there -- one that
+# required a group the project does not have would refuse every run of pytest
+# in it. A file that cannot be read refuses every call instead, as it does in
+# every hook that reads it, whichever question that hook asks.
+GROUP=$(cs_config uv_group test) || exit 2
+[ -n "$GROUP" ] || exit 0
+# The name matched as itself: to grep, a `.` in it is any character.
+GROUP_RE=${GROUP//./[.]}
 CMDS=$(printf '%s\n' "$COMMAND" | cs_normalise | cs_split)
 
 # pytest, or python -m pytest, standing where a command word goes.
 if printf '%s\n' "$CMDS" \
    | grep -qE '^(pytest|python[0-9.]*[[:space:]]+-m[[:space:]]+pytest)([[:space:]]|$)'; then
-  echo "Blocked: bare pytest invocation. CLAUDE.md runs tests through the 'test' dependency group. Use: make test, or uv run --group test pytest tests/<file>::<test>" >&2
+  echo "Blocked: bare pytest invocation. CLAUDE.md runs tests through the '$GROUP' dependency group. Use: make test, or uv run --group $GROUP pytest tests/<file>::<test>" >&2
   exit 2
 fi
 
@@ -111,15 +122,15 @@ NAME='(^|[^A-Za-z0-9_.-])pytest([^A-Za-z0-9_.-]|$)'
 while IFS= read -r FRAGMENT; do
   echo "$FRAGMENT" | grep -qE "$NAME" || continue
   if echo "$FRAGMENT" | grep -qE "$OTHER_RUNNER"; then
-    echo "Blocked: that runner reaches pytest outside the 'test' dependency group, which it cannot name. CLAUDE.md runs tests through that group. Use: make test, or uv run --group test pytest tests/<file>::<test>" >&2
+    echo "Blocked: that runner reaches pytest outside the '$GROUP' dependency group, which it cannot name. CLAUDE.md runs tests through that group. Use: make test, or uv run --group $GROUP pytest tests/<file>::<test>" >&2
     exit 2
   fi
   echo "$FRAGMENT" | grep -qE "$UV_RUN" || continue
   # Everything before the name. The group has to be an argument of uv, not of
   # pytest, and this is what tells the two apart.
   if ! printf '%s' "${FRAGMENT%%pytest*}" \
-       | grep -qE -e '--group[[:space:]]+test([[:space:]]|$)'; then
-    echo "Blocked: uv run reaches pytest without the 'test' dependency group named first. CLAUDE.md runs tests through that group. Use: make test, or uv run --group test pytest tests/<file>::<test>" >&2
+       | grep -qE -e "--group[[:space:]]+$GROUP_RE([[:space:]]|\$)"; then
+    echo "Blocked: uv run reaches pytest without the '$GROUP' dependency group named first. CLAUDE.md runs tests through that group. Use: make test, or uv run --group $GROUP pytest tests/<file>::<test>" >&2
     exit 2
   fi
 done <<CS_FRAGMENTS

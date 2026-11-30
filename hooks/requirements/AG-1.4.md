@@ -15,5 +15,5 @@
 - note: Not GH-159.3's derivation, which asks the hooks that resolve a path
   against the project root where a path is; a hook that reads the
   configuration need not resolve any path, and the pytest and Alembic hooks
-  will read it for a group name alone (step 3d).
+  read it for a group name alone (AG-1.5).
 - generated: checks/AG-1.sh

@@ -30,8 +30,9 @@ LIB="$(dirname "$0")/lib/command-scan.sh"
 if ! command -v cs_split >/dev/null 2>&1 \
    || ! command -v cs_normalise >/dev/null 2>&1 \
    || ! command -v cs_tool_input >/dev/null 2>&1 \
-   || ! command -v cs_within_cap >/dev/null 2>&1; then
-  echo "Blocked: alembic-via-uv-group.sh could not load lib/command-scan.sh, so it cannot tell an alembic invocation from a mention of one. Refusing rather than permitting." >&2
+   || ! command -v cs_within_cap >/dev/null 2>&1 \
+   || ! command -v cs_config >/dev/null 2>&1; then
+  echo "Blocked: alembic-via-uv-group.sh could not load lib/command-scan.sh, so it cannot tell an alembic invocation from a mention of one, or read which dependency group this repository runs alembic through. Refusing rather than permitting." >&2
   exit 2
 fi
 
@@ -44,11 +45,21 @@ if ! printf '%s\n' "$COMMAND" | cs_within_cap; then
   echo "Blocked: alembic-via-uv-group.sh: $CS_LINE_CAP_REFUSAL" >&2
   exit 2
 fi
+# THE GROUP (AG-1, step 3d) is the repository's own: `uv_groups.migrations` in its
+# .claude/agent-guards.json, read through cs_config. A repository that declares
+# none has no group to pin alembic to, so the guard is off there -- one that
+# required a group the project does not have would refuse every run of alembic
+# in it. A file that cannot be read refuses every call instead, as it does in
+# every hook that reads it, whichever question that hook asks.
+GROUP=$(cs_config uv_group migrations) || exit 2
+[ -n "$GROUP" ] || exit 0
+# The name matched as itself: to grep, a `.` in it is any character.
+GROUP_RE=${GROUP//./[.]}
 CMDS=$(printf '%s\n' "$COMMAND" | cs_normalise | cs_split)
 
 # alembic standing where a command word goes.
 if printf '%s\n' "$CMDS" | grep -qE '^alembic([[:space:]]|$)'; then
-  echo "Blocked: bare alembic invocation. CLAUDE.md pins Alembic to the 'migrations' dependency group. Run it as: uv run --group migrations alembic <args>" >&2
+  echo "Blocked: bare alembic invocation. CLAUDE.md pins Alembic to the '$GROUP' dependency group. Run it as: uv run --group $GROUP alembic <args>" >&2
   exit 2
 fi
 
@@ -63,15 +74,15 @@ NAME='(^|[^A-Za-z0-9_.-])alembic([^A-Za-z0-9_.-]|$)'
 while IFS= read -r FRAGMENT; do
   echo "$FRAGMENT" | grep -qE "$NAME" || continue
   if echo "$FRAGMENT" | grep -qE "$OTHER_RUNNER"; then
-    echo "Blocked: that runner reaches alembic outside the 'migrations' dependency group, which it cannot name. CLAUDE.md pins Alembic to that group. Run it as: uv run --group migrations alembic <args>" >&2
+    echo "Blocked: that runner reaches alembic outside the '$GROUP' dependency group, which it cannot name. CLAUDE.md pins Alembic to that group. Run it as: uv run --group $GROUP alembic <args>" >&2
     exit 2
   fi
   echo "$FRAGMENT" | grep -qE "$UV_RUN" || continue
   # Everything before the name. The group has to be an argument of uv, not of
   # alembic, and this is what tells the two apart.
   if ! printf '%s' "${FRAGMENT%%alembic*}" \
-       | grep -qE -e '--group[[:space:]]+migrations([[:space:]]|$)'; then
-    echo "Blocked: uv run reaches alembic without the 'migrations' dependency group named first. CLAUDE.md pins Alembic to that group. Run it as: uv run --group migrations alembic <args>" >&2
+       | grep -qE -e "--group[[:space:]]+$GROUP_RE([[:space:]]|\$)"; then
+    echo "Blocked: uv run reaches alembic without the '$GROUP' dependency group named first. CLAUDE.md pins Alembic to that group. Run it as: uv run --group $GROUP alembic <args>" >&2
     exit 2
   fi
 done <<CS_FRAGMENTS
