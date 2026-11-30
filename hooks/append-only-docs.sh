@@ -89,8 +89,9 @@ LIB="$(dirname "$0")/lib/command-scan.sh"
 [ -r "$LIB" ] && . "$LIB"
 if ! command -v cs_tool_input >/dev/null 2>&1 \
    || ! command -v cs_join >/dev/null 2>&1 \
-   || ! command -v cs_within_cap >/dev/null 2>&1; then
-  echo "Blocked: append-only-docs.sh could not load lib/command-scan.sh, so it cannot read the command it was handed, join its continuations, or hold the line cap every Bash hook holds. Refusing rather than permitting." >&2
+   || ! command -v cs_within_cap >/dev/null 2>&1 \
+   || ! command -v cs_config >/dev/null 2>&1; then
+  echo "Blocked: append-only-docs.sh could not load lib/command-scan.sh, so it cannot read the command it was handed, join its continuations, hold the line cap every Bash hook holds, or read which folders this repository protects. Refusing rather than permitting." >&2
   exit 2
 fi
 
@@ -194,7 +195,34 @@ BASH_JOINED=$(printf '%s\n' "$COMMAND" | join_as_bash) || {
 # APPEND_ONLY; `-docs` itself, with no letters, is another directory. The
 # redirect rule has no option group, because a redirect takes no option, so
 # `> ./-xdocs/dev-log/<entry>` is the other directory it is and is permitted.
-APPEND_ONLY_DIR='docs/+(\./+)*(dev-log|lessons-learned|eval-reports)(/|[^A-Za-z0-9_.-]|$)'
+#
+# THE FOLDERS ARE THE REPOSITORY'S (AG-1), read with cs_config from its
+# .claude/agent-guards.json, and every rule below is about them and nothing
+# else. Each path is written as the expression it was when clause-and-effect's
+# three were written into this line: a `.` matched as itself, and every `/`
+# as one or more slashes with any `./` after them, which is the tolerance
+# `docs/+(\./+)*` had. So for clause-and-effect's three the expression matches
+# what the hard-coded line matched, and a repository that declares other
+# folders gets the same rules about those.
+#
+# THE CONFIGURATION FILE IS ALWAYS ONE OF THEM, whatever it declares, because
+# an agent that could empty its folder list could then rewrite every entry the
+# list protected (docs/configuration.md, "The file guards itself"). It is also
+# what keeps the alternation from being empty: a repository that declares no
+# folder, or has no file, still has this one, so the expression can never
+# match every command, which an empty alternation would.
+CONFIG_PATH_RE='\.claude/+(\./+)*agent-guards\.json'
+FOLDERS=$(cs_config folders) || exit 2
+folders_re() {  # stdin: cs_config's folder lines; stdout: their paths as one alternation
+  local -
+  set -o pipefail
+  cut -f2 | sed -e 's/\./\\./g' -e 's|/|/+(\\./+)*|g' | paste -sd'|' -
+}
+DIRS=$(printf '%s\n' "$FOLDERS" | folders_re) || {
+  echo "Blocked: append-only-docs.sh could not build the expression for the protected folders this repository declares. Refusing rather than permitting." >&2
+  exit 2
+}
+APPEND_ONLY_DIR="(${DIRS:+$DIRS|}$CONFIG_PATH_RE)(/|[^A-Za-z0-9_.-]|\$)"
 APPEND_ONLY='(^|[^A-Za-z0-9_.-])(-[A-Za-z]+)?'"$APPEND_ONLY_DIR"
 
 # judge_text <text> -- exits 2 with a message when a rule refuses the text,

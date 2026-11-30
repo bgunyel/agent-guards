@@ -383,6 +383,7 @@ git -C "$R159_MAIN" -c user.email=checks@example.invalid -c user.name=checks com
 git -C "$R159_MAIN" worktree add -q -b r159 "$R159_WT"
 git init -q -b main "$R159_OTHER"
 need_worktree "$R159_WT" r159-linked
+host_config "$R159_MAIN" "$R159_WT" "$R159_OTHER"
 for r159_root in "$R159_MAIN" "$R159_WT" "$R159_OTHER"; do
   for r159_d in $R159_DIRS; do
     for r159_f in "docs/$r159_d/e.md" "docs/$r159_d/README.md" "docs/$r159_d.bak/e.md" \
@@ -522,6 +523,7 @@ done
 # owns existence against the merge base). Both refusing; both stated in the hook.
 R159_ANC="$FIXTURES/r159-anc/docs/dev-log/proj"
 mkdir -p "$R159_ANC/src"
+host_config "$R159_ANC"
 printf 'x\n' > "$R159_ANC/src/main.py"
 printf 'x\n' > "$R159_ANC/src/README.md"
 r159_present "$R159_ANC/src/main.py" "$R159_ANC/src/README.md"
@@ -570,6 +572,7 @@ REPO_ROOT="$R159_ANC" feed "$PATH" append-only-docs-edit.sh BLOCK \
 R159_NEST="$FIXTURES/r159-nest"
 r159_nest() {  # r159_nest <project dir> <relative dir> <want> <label> -- the correction on an entry there
   mkdir -p "$1/$2"
+  host_config "$1"
   printf '%s\n\nBody.\n' '# 2026-01-01 · session 2 — R' > "$1/$2/devlog_2026-01-01_session-5.md"
   r159_present "$1/$2/devlog_2026-01-01_session-5.md"
   REPO_ROOT="$1" feed "$PATH" append-only-docs-edit.sh "$3" "$4" \

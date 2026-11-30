@@ -2480,7 +2480,7 @@ if [ -z "$CS_WRAP_OPTION_WORDS" ] || [ -z "$CS_WRAP_OPERAND_WORDS" ] \
   # list. The first version of this line claimed a refusal on the one path where
   # there is none, printed on every Edit and Write. Review of PR #172.
   [ -z "$CS_INVALID_LIST" ] \
-    || echo "lib/command-scan.sh: $CS_INVALID_LIST. cs_split is withdrawn, so every consumer that requires it refuses; the two document hooks need only cs_tool_input, cs_within_cap and cs_join and are unaffected." >&2
+    || echo "lib/command-scan.sh: $CS_INVALID_LIST. cs_split is withdrawn, so every consumer that requires it refuses; the two document hooks need only cs_tool_input, cs_within_cap, cs_join and cs_config and are unaffected." >&2
   unset -f cs_split
 fi
 

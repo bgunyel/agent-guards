@@ -4,11 +4,12 @@ Each repository that installs agent-guards says what is specific to it in one
 committed file, `.claude/agent-guards.json`. The hooks hold the rules; this
 file holds the repository's names for the things the rules are about.
 
-**Status (step 3b): read, and not yet used.** `cs_config` in
-`hooks/lib/command-scan.sh` is the one reader, with every refusal below
-(requirement AG-1.1); no hook calls it yet, so the hooks still carry
-clause-and-effect's values, hard-coded. This document marks what each later
-sub-step adds.
+**Status (step 3c): `protected_folders` is read, `uv_groups` not yet.**
+`cs_config` in `hooks/lib/command-scan.sh` is the one reader, with every
+refusal below (requirement AG-1.1). Both append-only hooks guard the folders
+it declares and the file itself (AG-1.2, AG-1.3, AG-1.4); the pytest and
+Alembic hooks still carry clause-and-effect's group names until step 3d. This
+document marks what each later sub-step adds.
 
 ## Where it is read from
 

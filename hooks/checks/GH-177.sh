@@ -162,6 +162,7 @@ variants_pin 'GH-177:none'
 
 HEAD_FIX="$FIXTURES/heading-fixture"
 mkdir -p "$HEAD_FIX/docs/dev-log" "$HEAD_FIX/docs/lessons-learned"
+host_config "$HEAD_FIX"
 # Written as literals, not derived from the entries this repository holds:
 # a check that read the real heading would stop asking the question the moment
 # the heading was corrected, which is the defect that produced this section.

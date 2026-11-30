@@ -806,7 +806,7 @@ refusal-claims-every-consumer%lib/command-scan.sh%s/every consumer that requires
 refusal-names-two-lists%lib/command-scan.sh%s/CS_SEPARATORS, CS_CONTROL_WORDS, CS_WORD_SPELLING, CS_WRAP_TOKEN or CS_WRAP_WORDS/CS_SEPARATORS or CS_WRAP_WORDS/%GH-134.1%caught
 emptiness-not-named%lib/command-scan.sh%s/\[ -n "\$CS_SEPARATORS" \]/[ -n "always" ]/%GH-134.1%caught
 guard-trigger-loses-its-name%lib/command-scan.sh%s/}CS_SEPARATORS is empty"/}"/%GH-134.1%caught
-doc-hook-function-not-named%lib/command-scan.sh%s/need only cs_tool_input, cs_within_cap and cs_join/need only cs_tool_input and cs_within_cap/%GH-134.1%caught
+doc-hook-function-not-named%lib/command-scan.sh%s/need only cs_tool_input, cs_within_cap, cs_join and cs_config/need only cs_tool_input, cs_within_cap and cs_config/%GH-134.1%caught
 gh-issue-refused%no-pr-decisions.sh%s/^if gh_rule 'pr merge'; then$/if gh_rule issue || gh_rule 'pr merge'; then/%US-14%caught
 gh-issue-two-verbs-refused%no-pr-decisions.sh%s/^if gh_rule 'pr merge'; then$/if gh_rule 'issue delete' || gh_rule 'issue transfer' || gh_rule 'pr merge'; then/%US-14%caught
 pr-read-refused%no-pr-decisions.sh%s/^if gh_rule 'pr merge'; then$/if gh_rule 'pr view' || gh_rule 'pr comment' || gh_rule 'pr merge'; then/%US-13%caught
@@ -866,7 +866,7 @@ library-loaded-unguarded%no-git-push.sh%$a. "$(dirname "$0")/lib/command-scan.sh
 tokeniser-sources-non-zero%lib/command-scan.sh%$a false%GH-279.1%caught
 merged-branch-not-gone%no-work-on-stale-branch.sh%s/= "\[gone\]"/= "never-this-string"/%FR-38%caught
 bare-pytest-permitted%pytest-via-uv-group.sh%s/grep -qE '\^(pytest|/grep -qE '^(no-such-tool-at-all|/%GH-69.1%caught
-edit-guard-anchored-to-the-root%append-only-docs-edit.sh%s@^if echo "$ABS" | grep -qE "$GUARDED_RE"; then$@if echo "${ABS#"$ROOT"/}" | grep -qE "^${GUARDED_RE#/}"; then@%GH-159.1 GH-159.2 GH-157.3%caught
+edit-guard-anchored-to-the-root%append-only-docs-edit.sh%s@^if \[ -n "$GUARDED_RE" \] && echo "$ABS" | grep -qE "$GUARDED_RE"; then$@if [ -n "$GUARDED_RE" ] \&\& echo "${ABS#"$ROOT"/}" | grep -qE "^${GUARDED_RE#/}"; then@%GH-159.1 GH-159.2 GH-157.3%caught
 bash-guard-unbounded-on-the-left%append-only-docs.sh%s/^APPEND_ONLY='(^|\[^A-Za-z0-9_.-\])(-\[A-Za-z\]+)?'"\$APPEND_ONLY_DIR"$/APPEND_ONLY="$APPEND_ONLY_DIR"/%GH-159.2%caught
 redirect-boundary-admits-a-redirect%append-only-docs.sh%s/\[^>|&A-Za-z0-9_.-\])?\$APPEND_ONLY_DIR/[^A-Za-z0-9_.-])?$APPEND_ONLY_DIR/%GH-159.2%caught
 verb-rule-unbounded-on-the-left%append-only-docs.sh%s/\\s+(\[^;&|\]\*\[^;&|A-Za-z0-9_.-\])?(-\[A-Za-z\]+)?\$APPEND_ONLY_DIR/\\s+[^;\&|]*$APPEND_ONLY_DIR/%GH-159.2%caught
@@ -877,7 +877,7 @@ append-only-reads-only-the-joined-text%append-only-docs.sh%/^judge_text "\$COMMA
 append-only-reads-only-the-raw-text%append-only-docs.sh%/^judge_text "\$JOINED"$/d%GH-156%caught
 append-only-reads-no-bash-join%append-only-docs.sh%/^judge_text "\$BASH_JOINED"$/d%GH-156%caught
 heading-correction-read-off-the-root%append-only-docs-edit.sh%s@^  while \[\[ \$rest =~ \$GUARDED_RE \]\]; do$@  case "${abs#"$ROOT"/}" in docs/dev-log/*) ;; *) return 1 ;; esac\n  while [[ $rest =~ $GUARDED_RE ]]; do@%GH-159.1%caught
-heading-correction-any-dev-log-pair%append-only-docs-edit.sh%/^heading_correction()/,/^}/s@^      \*) return 1 ;;$@      *) ;;@%GH-159.1%caught
+heading-correction-any-dev-log-pair%append-only-docs-edit.sh%/^heading_correction()/,/^}/s@ dev-log) dev=1 ;; \*) return 1 ;; esac ;;$@ dev-log) dev=1 ;; *) ;; esac ;;@%GH-159.1%caught
 heading-correction-last-pair-only%append-only-docs-edit.sh%s@^  while \[\[ \$rest =~ \$GUARDED_RE \]\]; do$@  while [[ $rest =~ ^.*$GUARDED_RE ]]; do@%GH-159.1%caught
 unresolved-git-dir-permits%no-git-push.sh%/could not be resolved, so whether this runs/,+1s/exit 2/exit 0/%GH-108.2%caught
 dev-branch-not-version-sorted%no-work-on-stale-branch.sh%s/| sort -V | tail -1)/| sort | head -1)/%GH-108.5%caught

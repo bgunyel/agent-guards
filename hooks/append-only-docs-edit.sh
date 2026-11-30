@@ -46,8 +46,9 @@
 # LOAD CONTRACT's reason.
 LIB="$(dirname "$0")/lib/command-scan.sh"
 [ -r "$LIB" ] && . "$LIB"
-if ! command -v cs_tool_input >/dev/null 2>&1; then
-  echo "Blocked: append-only-docs-edit.sh could not load lib/command-scan.sh, so it cannot read which file this edit touches. Refusing rather than permitting." >&2
+if ! command -v cs_tool_input >/dev/null 2>&1 \
+   || ! command -v cs_config >/dev/null 2>&1; then
+  echo "Blocked: append-only-docs-edit.sh could not load lib/command-scan.sh, so it cannot read which file this edit touches, or which folders this repository protects. Refusing rather than permitting." >&2
   exit 2
 fi
 
@@ -99,6 +100,10 @@ fi
 # `field_exact` below.
 PAYLOAD=$(cat | tr '\000' '\001')
 FILE=$(printf '%s' "$PAYLOAD" | cs_tool_input file_path) || exit 2
+# The repository's protected folders (AG-1), read before anything is permitted:
+# a configuration that cannot be read refuses every edit, the one with an empty
+# path below among them, as docs/configuration.md says it does.
+FOLDERS=$(cs_config folders) || exit 2
 
 # An empty file_path string is read and permitted, as it was. #95 names the
 # empty string as the one fail-open case for a command, where there is nothing
@@ -325,8 +330,9 @@ heading_correction() {  # heading_correction <abs> -- 0 if this edit is the perm
   local rest="$abs" dev=
   while [[ $rest =~ $GUARDED_RE ]]; do
     case "${BASH_REMATCH[1]}" in
-      dev-log) dev=1 ;;
-      *) return 1 ;;
+      # Which folder matched, and its kind as the repository declares it; a
+      # dev-log one is what the correction is for (AG-1).
+      *) case "${KIND[${BASH_REMATCH[1]}]-}" in dev-log) dev=1 ;; *) return 1 ;; esac ;;
     esac
     rest="/${rest#*"${BASH_REMATCH[0]}"}"
   done
@@ -475,7 +481,23 @@ ABS=$(norm_path "$ABS")
 #     because the test below is existence on disk and not the merge base (#190).
 #     That was already so where the worktree was the project directory; #159
 #     carries it to the session whose project directory is the main checkout.
-GUARDED_RE='/docs/(dev-log|lessons-learned|eval-reports)/'
+#
+# THE FOLDERS ARE THE REPOSITORY'S (AG-1): the paths its
+# .claude/agent-guards.json declares, read above with cs_config, each with its
+# `.` matched as itself, between a `/` on both sides. For clause-and-effect's
+# three that is the pattern this line held when it named them, and the trade
+# above is unchanged by it: a declared folder is matched by its segments,
+# anywhere in the path. KIND says which kind each declared folder is, so that
+# the heading correction is asked of a dev-log folder and of no other; a
+# repository that declares none has no pattern, and nothing is guarded here.
+declare -A KIND=()
+GUARDED_RE=
+while IFS=$'\t' read -r g_kind g_path; do
+  [ -n "$g_path" ] || continue
+  KIND[$g_path]=$g_kind
+  GUARDED_RE="${GUARDED_RE:+$GUARDED_RE|}${g_path//./\\.}"
+done <<< "$FOLDERS"
+[ -z "$GUARDED_RE" ] || GUARDED_RE="/($GUARDED_RE)/"
 
 # The path a reader can act on: relative to the project root when it is under
 # it -- a worktree's entry seen from the main checkout, which it stands inside,
@@ -486,7 +508,17 @@ case "$ABS" in
   *)         SHOWN="$ABS" ;;
 esac
 
-if echo "$ABS" | grep -qE "$GUARDED_RE"; then
+# THE CONFIGURATION GUARDS ITSELF (AG-1). An agent that could edit it could
+# empty its folder list and then rewrite what the list protected, so an Edit or
+# Write of it is refused whether or not it exists yet, wherever it stands --
+# matched by its own segments, as the folders are. docs/configuration.md.
+case "$ABS" in
+  */.claude/agent-guards.json)
+    echo "Blocked: editing $SHOWN, the configuration that says what agent-guards protects in this repository. An agent may not change it: emptying its folder list would open every entry the list protects. Changing it is a person's edit, made outside an agent session." >&2
+    exit 2 ;;
+esac
+
+if [ -n "$GUARDED_RE" ] && echo "$ABS" | grep -qE "$GUARDED_RE"; then
   # A README describes its directory rather than recording a session, a failure
   # or a measurement. CLAUDE.md's rule is about entries — "old entries are
   # history" — so the directory's own description stays revisable in place,

@@ -1792,6 +1792,23 @@ generator_view() {  # generator_view <suite dir> <hooks dir> <into>
     && ln -s -- "$2/requirements" "$3/requirements" \
     && printf '%s' "$3"
 }
+# THE HOST'S CONFIGURATION IN A FIXTURE PROJECT OF ITS OWN (AG-1). The hooks
+# read the protected folders from the project's .claude/agent-guards.json, so
+# a check that hands a hook a project directory other than the host's -- a main
+# checkout and a linked worktree of its own, an ancestor, a heading fixture --
+# hands it clause-and-effect's three folders only if that directory holds the
+# same file. Copied from fixtures/host/, read off $SUITE_DIR and never $HOOKS,
+# for THE HOST IS A FIXTURE's reason; a linked worktree needs its own copy,
+# since no fixture commits it.
+host_config() {  # host_config <project dir>... -- each gets the host's .claude/agent-guards.json
+  local d
+  for d in "$@"; do
+    mkdir -p -- "$d/.claude" && cp -- "$SUITE_DIR/fixtures/host/.claude/agent-guards.json" "$d/.claude/" || {
+      echo "the host's configuration was not copied into $d; the checks against it would prove nothing" >&2
+      exit 1
+    }
+  done
+}
 # GENERATOR FIXTURES, for the issue files that drive generate-requirements.sh
 # against a hooks directory of their own: #205's, and #223's, which made them
 # library functions as their second caller. A fixture's declarations are

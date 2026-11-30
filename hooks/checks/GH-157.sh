@@ -278,6 +278,7 @@ git init -q -b feature-157 "$R157_MAIN"
 git -C "$R157_MAIN" -c user.email=checks@example.invalid -c user.name=checks commit -q --allow-empty -m base
 git -C "$R157_MAIN" worktree add -q -b r157 "$R157_WT"
 need_worktree "$R157_WT" r157-linked
+host_config "$R157_MAIN" "$R157_WT"
 R157_E=docs/dev-log/devlog_2026-01-01_x.md
 mkdir -p "$R157_MAIN/docs/dev-log" "$R157_WT/docs/dev-log"
 : > "$R157_MAIN/$R157_E"

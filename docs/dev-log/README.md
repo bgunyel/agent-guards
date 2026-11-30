@@ -86,7 +86,8 @@ thing in the record.
   never to this directory. Checking a repository's own dev-log (heading against
   file name, and the rest) is the job of the per-repository config check,
   which does not exist yet.
-- **The protected folders are still clause-and-effect's**, hard-coded in the
-  two append-only hooks: `docs/dev-log/`, `docs/lessons-learned/` and
-  `docs/eval-reports/`. This repository has only the first. Making each
-  repository declare its own is the config extraction.
+- **The protected folders are each repository's own**, declared in its
+  `.claude/agent-guards.json` (see [docs/configuration.md](../configuration.md)).
+  This repository declares none yet, so even a session guarded by these hooks
+  would not protect this directory; declaring it is part of the open decision
+  above.

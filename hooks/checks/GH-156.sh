@@ -358,7 +358,7 @@ req GH-84.1 GH-156
 mk_halflib append-only-docs.sh cs_join
 check_in "$ON_DEV" "$(halflib_path append-only-docs.sh cs_join)" BLOCK \
   'a library missing only cs_join, append-only-docs.sh' 'ls'
-says "$ON_DEV" "$(halflib_path append-only-docs.sh cs_join)" 'append-only-docs.sh could not load lib/command-scan.sh, so it cannot read the command it was handed, join its continuations, or hold the line cap every Bash hook holds. Refusing rather than permitting.' \
+says "$ON_DEV" "$(halflib_path append-only-docs.sh cs_join)" 'append-only-docs.sh could not load lib/command-scan.sh, so it cannot read the command it was handed, join its continuations, hold the line cap every Bash hook holds, or read which folders this repository protects. Refusing rather than permitting.' \
   'append-only-docs.sh, a library missing only cs_join, refused by its guard' 'ls'
 req GH-84.2 GH-156
 armed 'append-only-docs.sh requires cs_join' "$HOOKS/append-only-docs.sh" 'command -v cs_join'

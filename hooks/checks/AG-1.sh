@@ -118,4 +118,191 @@ tok 'a question it does not answer is refused, and says so' \
   "$(for q in folderz 'uv_group lint' ''; do CLAUDE_PROJECT_DIR="$REPO_ROOT" cs_config $q 2>"$AG1/.err"; printf 'status %s ' "$?"; done | sed 's/ $//'
      printf '|'; CLAUDE_PROJECT_DIR="$REPO_ROOT" cs_config uv_group lint 2>&1)"
 
+# STEP 3c: THE TWO APPEND-ONLY HOOKS READ THE FOLDERS, AND THE FILE GUARDS ITSELF.
+requirement AG-1.2 <<'REQ'
+- text: The folders both append-only hooks guard are the ones the project's
+  `.claude/agent-guards.json` declares, and only those. A declared folder
+  outside `docs/`, `notes/history.d`, has an existing file refused by
+  `append-only-docs.sh` and `append-only-docs-edit.sh` alike, its `.` matched
+  as itself, so `notes/historyXd` is another directory; a new file in it and
+  its README stay writable; and clause-and-effect's `docs/dev-log`, not
+  declared there, is not guarded. The heading correction of
+  clause-and-effect's ADR 0003 is made in a folder of kind `dev-log`, whatever
+  its path, and refused in one of kind `append-only`. A project with no file,
+  or one declaring an empty list, guards no folder; one whose file cannot be
+  read refuses every call either hook sees, `ls` and an edit of a source file
+  among them.
+- from: AG-1
+- kind: defect-permitting
+- status: active
+- direction: static: it feeds both hooks tool calls in fixture projects, each
+  with a configuration of its own or none
+- note: Clause-and-effect's three folders are the host's configuration, which
+  every other check of the two hooks runs under (the driver exports the host
+  as `CLAUDE_PROJECT_DIR`), so the rules those checks pin are asked of a
+  declared folder there; this entry is what changes with the declaration.
+REQ
+requirement AG-1.3 <<'REQ'
+- text: The configuration guards itself. An Edit or a Write of
+  `.claude/agent-guards.json` is refused whether or not the file exists, in a
+  project that declares folders and in one that declares none, and wherever it
+  stands, a linked worktree's copy among them; and `rm`, `mv`, `cp`, `sed -i`
+  and a truncating `>` onto it are refused by the Bash hook, spelled through
+  `./` and a doubled slash too. Reading it with `cat`, and any file whose name
+  only begins with it, such as `agent-guards.json.bak`, stay permitted.
+- from: AG-1
+- kind: defect-permitting
+- status: active
+- direction: static: it feeds both hooks tool calls on the configuration's
+  path in fixture projects
+- note: What it does not reach, named: a write through a command the Bash
+  hook's verb list does not name, and an append with `>>`, which leaves a file
+  that is no longer one JSON value and so is refused whole at the next call --
+  the refusing direction, and a person's fix.
+REQ
+requirement AG-1.4 <<'REQ'
+- text: Which hooks read the configuration is derived: every hook
+  `hooks.json` registers whose code, with whole-line `#` comments stripped,
+  calls `cs_config`. Each has a table of cases in the AG-1 issue file, and a
+  derived hook with none is a failing row. Each case is asked with the project
+  directory a main checkout and a linked worktree of it, the configuration
+  committed in the first and checked out in the second, so that a hook which
+  found its configuration anywhere but under the project directory it was
+  handed is red.
+- from: AG-1
+- kind: defect-permitting
+- status: active
+- direction: static: it reads hooks.json and the hooks' text, and feeds each
+  derived hook its cases from both checkouts
+- note: Not GH-159.3's derivation, which asks the hooks that resolve a path
+  against the project root where a path is; a hook that reads the
+  configuration need not resolve any path, and the pytest and Alembic hooks
+  will read it for a group name alone (step 3d).
+REQ
+shape_pin 'AG-1.2:static AG-1.3:static AG-1.4:static'
+
+ag1_bash() {  # ag1_bash <command> -- the Bash tool call
+  jq -cn --arg c "$1" '{tool_name:"Bash",tool_input:{command:$c}}'
+}
+ag1_edit() {  # ag1_edit <Edit|Write> <file> [<old> <new>] -- the Edit or Write tool call
+  jq -cn --arg t "$1" --arg f "$2" --arg o "${3-x}" --arg n "${4-y}" \
+    'if $t == "Edit" then {tool_name:$t,tool_input:{file_path:$f,old_string:$o,new_string:$n}}
+     else {tool_name:$t,tool_input:{file_path:$f,content:"y"}} end'
+}
+ag1_files() {  # ag1_files <project dir> <relative file>... -- each written, holding one line
+  local d="$1" f
+  shift
+  for f in "$@"; do
+    mkdir -p "$d/${f%/*}" && printf 'x\n' > "$d/$f" || {
+      echo "the AG-1 fixture file $d/$f was not written; the checks against it would prove nothing" >&2
+      exit 1
+    }
+  done
+}
+AG1_CUSTOM_CONFIG='{"protected_folders": [{"path": "notes/history.d", "kind": "append-only"}, {"path": "journal", "kind": "dev-log"}], "uv_groups": {}}'
+AG1_HEAD_OLD='# 2026-01-01 · session 2 — R'
+AG1_HEAD_NEW='# 2026-01-01 · session 5 — R'
+ag1_custom_tree() {  # ag1_custom_tree <project dir> -- the files the AG-1.2 rows ask about
+  ag1_files "$1" notes/history.d/e.md notes/history.d/README.md notes/historyXd/e.md docs/dev-log/e.md src/main.py
+  mkdir -p "$1/journal" "$1/notes/history.d"
+  printf '%s\n\nBody.\n' "$AG1_HEAD_OLD" > "$1/journal/devlog_2026-01-01_session-5.md"
+  printf '%s\n\nBody.\n' "$AG1_HEAD_OLD" > "$1/notes/history.d/devlog_2026-01-01_session-5.md"
+}
+
+req AG-1.2
+ag1_project custom "$AG1_CUSTOM_CONFIG"
+ag1_custom_tree "$AG1/custom"
+AG1C="$AG1/custom"
+REPO_ROOT="$AG1C" feed "$PATH" append-only-docs.sh BLOCK 'a declared folder outside docs/: rm of an entry' "$(ag1_bash 'rm notes/history.d/e.md')"
+REPO_ROOT="$AG1C" feed "$PATH" append-only-docs.sh BLOCK 'and sed -i of one, through a dot segment' "$(ag1_bash 'sed -i s/x/y/ notes/./history.d/e.md')"
+REPO_ROOT="$AG1C" feed "$PATH" append-only-docs.sh ALLOW 'the dot in its name is matched as itself' "$(ag1_bash 'rm notes/historyXd/e.md')"
+REPO_ROOT="$AG1C" feed "$PATH" append-only-docs.sh ALLOW 'clause-and-effect'"'"'s docs/dev-log, not declared here, is not guarded' "$(ag1_bash 'rm -rf docs/dev-log')"
+REPO_ROOT="$AG1C" feed "$PATH" append-only-docs.sh BLOCK 'the declared dev-log folder is guarded by its own path' "$(ag1_bash 'rm journal/devlog_2026-01-01_session-5.md')"
+REPO_ROOT="$AG1C" feed "$PATH" append-only-docs-edit.sh BLOCK 'Edit of an existing entry of the declared folder' "$(ag1_edit Edit "$AG1C/notes/history.d/e.md")"
+REPO_ROOT="$AG1C" feed "$PATH" append-only-docs-edit.sh ALLOW 'Write of a new entry there' "$(ag1_edit Write "$AG1C/notes/history.d/new.md")"
+REPO_ROOT="$AG1C" feed "$PATH" append-only-docs-edit.sh ALLOW 'and an Edit of its README' "$(ag1_edit Edit "$AG1C/notes/history.d/README.md")"
+REPO_ROOT="$AG1C" feed "$PATH" append-only-docs-edit.sh ALLOW 'Edit of the dot-sibling directory' "$(ag1_edit Edit "$AG1C/notes/historyXd/e.md")"
+REPO_ROOT="$AG1C" feed "$PATH" append-only-docs-edit.sh ALLOW 'Edit of docs/dev-log, not declared here' "$(ag1_edit Edit "$AG1C/docs/dev-log/e.md")"
+REPO_ROOT="$AG1C" feed "$PATH" append-only-docs-edit.sh ALLOW 'the heading correction in the folder of kind dev-log, journal/' \
+  "$(ag1_edit Edit "$AG1C/journal/devlog_2026-01-01_session-5.md" "$AG1_HEAD_OLD" "$AG1_HEAD_NEW")"
+REPO_ROOT="$AG1C" feed "$PATH" append-only-docs-edit.sh BLOCK 'and the same correction refused in the folder of kind append-only' \
+  "$(ag1_edit Edit "$AG1C/notes/history.d/devlog_2026-01-01_session-5.md" "$AG1_HEAD_OLD" "$AG1_HEAD_NEW")"
+for ag1_p in none empty; do
+  case $ag1_p in none) mkdir -p "$AG1/$ag1_p" ;; empty) ag1_project empty-folders '{"protected_folders": []}'; ag1_p=empty-folders ;; esac
+  ag1_files "$AG1/$ag1_p" docs/dev-log/e.md
+  REPO_ROOT="$AG1/$ag1_p" feed "$PATH" append-only-docs.sh ALLOW "$ag1_p: a project declaring no folder guards none, rm -rf docs/dev-log" "$(ag1_bash 'rm -rf docs/dev-log')"
+  REPO_ROOT="$AG1/$ag1_p" feed "$PATH" append-only-docs-edit.sh ALLOW "$ag1_p: nor an Edit of an existing docs/dev-log file" "$(ag1_edit Edit "$AG1/$ag1_p/docs/dev-log/e.md")"
+done
+ag1_project broken '{"protected_folder": []}'
+ag1_files "$AG1/broken" src/main.py
+REPO_ROOT="$AG1/broken" feed "$PATH" append-only-docs.sh BLOCK 'a configuration that cannot be read refuses every command, ls among them' "$(ag1_bash 'ls')"
+REPO_ROOT="$AG1/broken" feed "$PATH" append-only-docs-edit.sh BLOCK 'and every edit, of a source file among them' "$(ag1_edit Edit "$AG1/broken/src/main.py")"
+REPO_ROOT="$AG1/broken" feed_says "$PATH" append-only-docs-edit.sh 'the unknown key protected_folder' 'and the refusal names what is wrong' "$(ag1_edit Edit "$AG1/broken/src/main.py")"
+
+req AG-1.3
+for ag1_p in custom none; do
+  ag1_d="$AG1/$ag1_p"
+  [ -e "$ag1_d/.claude/agent-guards.json" ] && ag1_had=exists || ag1_had='not there'
+  REPO_ROOT="$ag1_d" feed "$PATH" append-only-docs-edit.sh BLOCK "$ag1_p: Edit of the configuration ($ag1_had)" "$(ag1_edit Edit "$ag1_d/.claude/agent-guards.json")"
+  REPO_ROOT="$ag1_d" feed "$PATH" append-only-docs-edit.sh BLOCK "$ag1_p: Write of it" "$(ag1_edit Write "$ag1_d/.claude/agent-guards.json")"
+  REPO_ROOT="$ag1_d" feed "$PATH" append-only-docs-edit.sh BLOCK "$ag1_p: Write of a linked worktree's copy" "$(ag1_edit Write "$ag1_d/.claude/worktrees/w/.claude/agent-guards.json")"
+  REPO_ROOT="$ag1_d" feed "$PATH" append-only-docs-edit.sh ALLOW "$ag1_p: Write of a file whose name only begins with it" "$(ag1_edit Write "$ag1_d/.claude/agent-guards.json.bak")"
+  for ag1_c in 'rm .claude/agent-guards.json' 'mv .claude/agent-guards.json /tmp/x' 'cp /tmp/x .claude/agent-guards.json' \
+               'sed -i s/a/b/ .claude/agent-guards.json' 'echo {} > ./.claude/agent-guards.json' 'truncate -s 0 .claude//agent-guards.json'; do
+    REPO_ROOT="$ag1_d" feed "$PATH" append-only-docs.sh BLOCK "$ag1_p: $ag1_c" "$(ag1_bash "$ag1_c")"
+  done
+  for ag1_c in 'cat .claude/agent-guards.json' 'rm .claude/agent-guards.json.bak'; do
+    REPO_ROOT="$ag1_d" feed "$PATH" append-only-docs.sh ALLOW "$ag1_p: $ag1_c" "$(ag1_bash "$ag1_c")"
+  done
+done
+
+# AG-1.4: the hooks that read the configuration, derived off hooks.json and
+# their own text, and a table per hook: <tool> <relative path> <verdict> <what>.
+# The paths are the custom tree's, so each row turns on the configuration that
+# checkout holds and on no default.
+req AG-1.4
+ag1_readers() {  # ag1_readers <hooks.json> <hooks dir> -- registered hooks that call cs_config, sorted
+  local h
+  jq -r '.hooks[][] | .hooks[] | .command? // empty' "$1" \
+    | sed -n 's|.*/hooks/\([^/" ]*\.sh\).*|\1|p' | LC_ALL=C sort -u \
+    | while IFS= read -r h; do
+        grep -v '^[[:space:]]*#' "$2/$h" 2>/dev/null | grep -q 'cs_config' && printf '%s\n' "$h"
+      done
+}
+ag1_cases() {  # ag1_cases <hook>
+  case "$1" in
+    append-only-docs.sh) printf '%s\n' \
+      "Bash notes/history.d/e.md BLOCK rm of a declared folder's entry" \
+      "Bash docs/dev-log/e.md ALLOW rm of a folder this configuration does not declare" ;;
+    append-only-docs-edit.sh) printf '%s\n' \
+      "Edit notes/history.d/e.md BLOCK an Edit of a declared folder's entry" \
+      "Edit docs/dev-log/e.md ALLOW an Edit in a folder this configuration does not declare" ;;
+  esac
+}
+AG1_READERS=$(ag1_readers "$SETTINGS" "$HOOKS")
+tok 'the hooks that read the configuration are derived, and are the two append-only hooks' \
+  "$(printf '%s\n' append-only-docs-edit.sh append-only-docs.sh)" "$AG1_READERS"
+tok 'and each has a table of cases' '' "$(for h in $AG1_READERS; do [ -n "$(ag1_cases "$h")" ] || printf '%s\n' "$h"; done)"
+AG1_MAIN="$AG1/checkouts/main"
+AG1_WT="$AG1_MAIN/.claude/worktrees/ag1"
+mkdir -p "$AG1_MAIN/.claude" && printf '%s' "$AG1_CUSTOM_CONFIG" > "$AG1_MAIN/.claude/agent-guards.json"
+git init -q -b feature-ag1 "$AG1_MAIN" \
+  && git -C "$AG1_MAIN" add .claude/agent-guards.json \
+  && git -C "$AG1_MAIN" -c user.email=checks@example.invalid -c user.name=checks commit -q -m config \
+  && git -C "$AG1_MAIN" worktree add -q -b ag1 "$AG1_WT" || {
+  echo "the AG-1 checkouts were not created; the checks against them would prove nothing" >&2
+  exit 1
+}
+need_worktree "$AG1_WT" ag1-linked
+ag1_custom_tree "$AG1_MAIN"; ag1_custom_tree "$AG1_WT"
+for ag1_h in $AG1_READERS; do
+  while read -r ag1_tool ag1_rel ag1_want ag1_what; do
+    for ag1_proj in "$AG1_MAIN" "$AG1_WT"; do
+      [ "$ag1_proj" = "$AG1_MAIN" ] && ag1_which='the main checkout' || ag1_which='a linked worktree'
+      if [ "$ag1_tool" = Bash ]; then ag1_call=$(ag1_bash "rm $ag1_rel"); else ag1_call=$(ag1_edit "$ag1_tool" "$ag1_proj/$ag1_rel"); fi
+      REPO_ROOT="$ag1_proj" feed "$PATH" "$ag1_h" "$ag1_want" "$ag1_h: $ag1_what, the project directory $ag1_which" "$ag1_call"
+    done
+  done < <(ag1_cases "$ag1_h")
+done
+
 sourced_to_end

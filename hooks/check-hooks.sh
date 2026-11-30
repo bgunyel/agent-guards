@@ -620,6 +620,35 @@ ON_DEV="$FIXTURES/on-dev"
   exit 1
 }
 
+# THE HOST IS A FIXTURE (agent-guards step 2), and it is built here, before
+# any check file is sourced (AG-1, step 3c): since the hooks read each
+# repository's .claude/agent-guards.json, a hook run before the host exists is
+# a hook run in a repository that protects nothing, and every check of the
+# append-only rules in front of it read that as a permit. In clause-and-effect the suite
+# lived inside the project it guarded and borrowed that project's own files;
+# here it is built from fixtures/host/ at every run, one commit, so that
+# a check never depends on what some real repository holds that day. The
+# repository the suite itself lives in is SUITE_REPO (end-of-run.sh), a
+# different directory on purpose. Read off $SUITE_DIR, never $HOOKS: a mutated
+# copy of the hooks carries no fixtures.
+REPO_ROOT="$FIXTURES/host"
+cp -R "$SUITE_DIR/fixtures/host" "$REPO_ROOT" \
+  && git init -q -b fixture "$REPO_ROOT" \
+  && git -C "$REPO_ROOT" add -A \
+  && git -C "$REPO_ROOT" -c user.email=checks@example.invalid -c user.name=checks commit -q -m host || {
+  echo "the host fixture was not built from fixtures/host/; the checks against it would prove nothing" >&2
+  exit 1
+}
+# AND IT IS THE PROJECT EVERY HOOK IS HANDED, unless a check names another.
+# Claude Code always sets CLAUDE_PROJECT_DIR for a hook, so a hook run with it
+# unset is a hook in no session; and since the hooks read the repository's
+# configuration through it (AG-1), what that hook would see was whatever the
+# caller's environment held -- nothing at all from a terminal, the session's
+# own project from inside one. Exported here, once, so every run of this suite
+# hands its hooks the same project whoever starts it; a check that means
+# another sets it on its own invocation, and one that means none unsets it.
+export CLAUDE_PROJECT_DIR="$REPO_ROOT"
+
 # Where no-git-push.sh checks run: issue #94. A main checkout and a linked
 # worktree of one repository, each with a subdirectory two levels deep, so that
 # the one thing that separates a permitted push from a refused one -- where the
