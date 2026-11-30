@@ -953,6 +953,42 @@ GH-200.4 GH-200.5 GH-204.1 GH-204.2 GH-204.3 GH-204.4 GH-204.5 GH-204.6
 GH-204.7 GH-204.8
 '
 
+# THE GH- FAMILY IS CLOSED (AG-2). A `GH-` ID is a clause-and-effect issue
+# number: the requirements were carried from there at e59a02d, and a `GH-` ID
+# written here would read as a clause-and-effect issue that never had it. This
+# is every `GH-` entry requirements/ held at cefc231, the legacy set and the
+# generated ones alike. An entry in it may still be edited, and a generated one
+# regenerated; a `GH-` ID outside it is refused by generate-requirements.sh
+# and by the suite (`generated_bad`), and agent-guards' own requirements are
+# `AG-<n>`, <n> an agent-guards issue. The AG-2 issue file holds the list to
+# its count and its checksum. generate-requirements.sh reads it out of this
+# file by name, as it reads REQUIREMENTS_LEGACY.
+REQUIREMENTS_GH_CLOSED='
+GH-43.1 GH-43.2 GH-43.3 GH-43.4 GH-43.5 GH-43.6 GH-44.1 GH-44.2 GH-44.3
+GH-44.4 GH-44.5 GH-44.6 GH-44.7 GH-47.1 GH-47.2 GH-50.1 GH-50.2 GH-50.3
+GH-51.1 GH-51.2 GH-58.1 GH-58.2 GH-61 GH-62 GH-63 GH-68.1 GH-68.2 GH-68.3
+GH-69.1 GH-69.2 GH-69.3 GH-70.1 GH-70.2 GH-70.3 GH-71 GH-72 GH-73 GH-79.1
+GH-79.2 GH-79.3 GH-79.4 GH-84.1 GH-84.2 GH-84.3 GH-94.1 GH-94.2 GH-94.3
+GH-94.4 GH-95.1 GH-95.2 GH-96.1 GH-96.2 GH-96.3 GH-97.1 GH-97.2 GH-98
+GH-99.1 GH-99.2 GH-99.3 GH-100 GH-101 GH-102 GH-104.1 GH-104.2 GH-104.3
+GH-104.4 GH-104.5 GH-106 GH-107.1 GH-107.2 GH-108.1 GH-108.2 GH-108.3
+GH-108.4 GH-108.5 GH-108.6 GH-108.7 GH-108.8 GH-108.9 GH-108.10 GH-109.1
+GH-109.2 GH-109.3 GH-109.4 GH-109.5 GH-110.1 GH-110.2 GH-110.3 GH-110.4
+GH-110.5 GH-117 GH-117.1 GH-118 GH-124 GH-127 GH-128 GH-130 GH-130.1 GH-130.2
+GH-130.3 GH-130.4 GH-130.5 GH-130.6 GH-131 GH-133 GH-134 GH-134.1 GH-135
+GH-136 GH-137.1 GH-137.2 GH-139 GH-141 GH-143.4 GH-143.5 GH-144.1 GH-144.2
+GH-144.3 GH-144.4 GH-144.5 GH-144.6 GH-144.7 GH-144.8 GH-148 GH-155.1 GH-156
+GH-157.1 GH-157.2 GH-157.3 GH-159.1 GH-159.2 GH-159.3 GH-162 GH-164 GH-166
+GH-166.1 GH-167 GH-171 GH-174.1 GH-174.2 GH-175 GH-177 GH-177.1 GH-181.1
+GH-181.2 GH-182.1 GH-182.2 GH-182.3 GH-185 GH-186 GH-187 GH-192.1 GH-192.2
+GH-192.3 GH-193 GH-200.1 GH-200.2 GH-200.3 GH-200.4 GH-200.5 GH-202.1
+GH-202.2 GH-202.3 GH-204.1 GH-204.2 GH-204.3 GH-204.4 GH-204.5 GH-204.6
+GH-204.7 GH-204.8 GH-205.1 GH-205.2 GH-205.3 GH-215 GH-219.1 GH-219.2
+GH-223.1 GH-223.2 GH-223.3 GH-223.4 GH-223.5 GH-223.6 GH-223.7 GH-223.8
+GH-224.1 GH-224.2 GH-256.1 GH-256.2 GH-266 GH-272 GH-273 GH-279.1 GH-279.2
+GH-279.3 GH-293 GH-295
+'
+
 # THE CHECKS, sourced into this shell: $SUITE_CHECKS in the order it was
 # derived, the unsplit file first, and the end-of-run file last, which reads
 # the record every check before it wrote. This is the one call of `source_checks`, and the #204 checks hold it to

@@ -36,10 +36,12 @@ requirement GH-295 <<'REQ'
   It derives one from what `checks/` holds, with `suite_checks`: the unsplit
   file, then every file named `GH-<n>.sh` -- `<n>` digits with no leading zero
   -- in ascending numeric order of `<n>`, so `GH-9.sh` comes before
-  `GH-10.sh`; and the end-of-run file after them. Any other file under
+  `GH-10.sh`; then, since AG-2, every file named `AG-<n>.sh` in the same
+  order, so every carried file comes before agent-guards' own; and the
+  end-of-run file after them. Any other file under
   `checks/`, the library aside, is on no list, so `source_checks` fails the
   run on it and never sources it: a merge's `GH-166.sh.orig`, an editor's
-  `.swp`, `GH-12a.sh`, `GH-012.sh`, `GH-0.sh`, `notes.sh`. A `checks/` that
+  `.swp`, `GH-12a.sh`, `GH-012.sh`, `GH-0.sh`, `AG-01.sh`, `notes.sh`. A `checks/` that
   cannot be listed, or a stage of the derivation's pipeline that fails, stops
   the run before anything is judged, rather than leaving a list of the
   unsplit file alone.
@@ -67,23 +69,28 @@ shape_pin 'GH-295:static'
 R295_DIR="$FIXTURES/r295/checks"
 mkdir -p "$R295_DIR"
 for f in library.sh unsplit.sh end-of-run.sh GH-2.sh GH-9.sh GH-10.sh GH-100.sh \
-         GH-166.sh.orig .GH-166.sh.swp GH-12a.sh GH-012.sh GH-0.sh notes.sh; do
+         AG-1.sh AG-10.sh AG-2.sh \
+         GH-166.sh.orig .GH-166.sh.swp GH-12a.sh GH-012.sh GH-0.sh AG-01.sh notes.sh; do
   printf 'echo "%s ran"\nsourced_to_end\n' "$f" > "$R295_DIR/$f"
 done
-[ "$(cd "$R295_DIR" && ls -A | wc -l)" = 13 ] || {
+[ "$(cd "$R295_DIR" && ls -A | wc -l)" = 17 ] || {
   echo "the #295 fixture was not created; the checks against it prove nothing" >&2
   exit 1
 }
 
 req GH-295
-tok 'the unsplit file, then the issue files in ascending order of their numbers, and no stray' \
+tok 'the unsplit file, then the GH- issue files and then the AG- ones, each in ascending order of their numbers, and no stray' \
 'unsplit.sh
 GH-2.sh
 GH-9.sh
 GH-10.sh
-GH-100.sh' "$(suite_checks "$R295_DIR")"
+GH-100.sh
+AG-1.sh
+AG-2.sh
+AG-10.sh' "$(suite_checks "$R295_DIR")"
 tok 'and what it derived, with the end-of-run file after it, is sourced in that order, and every stray is a FAIL and never sourced' \
 "FAIL: .GH-166.sh.swp is under $R295_DIR and on no list the driver sources, so no check in it runs
+FAIL: AG-01.sh is under $R295_DIR and on no list the driver sources, so no check in it runs
 FAIL: GH-0.sh is under $R295_DIR and on no list the driver sources, so no check in it runs
 FAIL: GH-012.sh is under $R295_DIR and on no list the driver sources, so no check in it runs
 FAIL: GH-12a.sh is under $R295_DIR and on no list the driver sources, so no check in it runs
@@ -94,6 +101,9 @@ GH-2.sh ran
 GH-9.sh ran
 GH-10.sh ran
 GH-100.sh ran
+AG-1.sh ran
+AG-2.sh ran
+AG-10.sh ran
 end-of-run.sh ran
 REQ=[] after the last file
 record: start $R295_DIR/unsplit.sh
@@ -106,6 +116,12 @@ record: start $R295_DIR/GH-10.sh
 record: end $R295_DIR/GH-10.sh 2
 record: start $R295_DIR/GH-100.sh
 record: end $R295_DIR/GH-100.sh 2
+record: start $R295_DIR/AG-1.sh
+record: end $R295_DIR/AG-1.sh 2
+record: start $R295_DIR/AG-2.sh
+record: end $R295_DIR/AG-2.sh 2
+record: start $R295_DIR/AG-10.sh
+record: end $R295_DIR/AG-10.sh 2
 record: start $R295_DIR/end-of-run.sh
 record: end $R295_DIR/end-of-run.sh 2" \
     "$(sourcing_run "$R295_DIR" $(suite_checks "$R295_DIR") end-of-run.sh)"
@@ -139,15 +155,19 @@ tok 'the driver assigns its list once, from suite_checks, and stops the run when
 # And the list it derived for this run, read without the function under check:
 # the unsplit file first, then names of the issue-file shape whose numbers only
 # rise. Nothing is printed when all of that holds.
-r295_order() {  # r295_order <list> -- each way <list> is not the unsplit file and then rising issue files
-  local f n=0 first=1
+r295_order() {  # r295_order <list> -- each way <list> is not the unsplit file and then rising issue files, GH- before AG-
+  local f n=0 fam=GH first=1
   for f in $1; do
     if [ -n "$first" ]; then
       [ "$f" = unsplit.sh ] || printf 'first: %s\n' "$f"
       first=
-    elif [[ $f =~ ^GH-([1-9][0-9]*)[.]sh$ ]]; then
-      (( BASH_REMATCH[1] > n )) || printf 'not rising: %s after GH-%s.sh\n' "$f" "$n"
-      n=${BASH_REMATCH[1]}
+    elif [[ $f =~ ^(GH|AG)-([1-9][0-9]*)[.]sh$ ]]; then
+      if [[ ${BASH_REMATCH[1]} != "$fam" ]]; then
+        if [[ $fam == GH ]]; then fam=AG; n=0
+        else printf 'GH- after AG-: %s\n' "$f"; continue; fi
+      fi
+      (( BASH_REMATCH[2] > n )) || printf 'not rising: %s after %s-%s.sh\n' "$f" "$fam" "$n"
+      n=${BASH_REMATCH[2]}
     else
       printf 'not an issue file: %s\n' "$f"
     fi
@@ -159,7 +179,9 @@ tok 'and the reader of it says so of a list that is not' \
 'first: GH-2.sh
 not an issue file: unsplit.sh
 not rising: GH-10.sh after GH-100.sh
-not an issue file: GH-012.sh' \
-    "$(r295_order 'GH-2.sh unsplit.sh GH-100.sh GH-10.sh GH-012.sh')"
+not an issue file: GH-012.sh
+not rising: AG-1.sh after AG-3.sh
+GH- after AG-: GH-200.sh' \
+    "$(r295_order 'GH-2.sh unsplit.sh GH-100.sh GH-10.sh GH-012.sh AG-3.sh AG-1.sh GH-200.sh')"
 
 sourced_to_end

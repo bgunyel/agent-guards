@@ -1559,14 +1559,23 @@ sourcing_run() {  # sourcing_run <dir> <file>... -- what source_checks printed, 
 # sourced, which reaches only a file that declared one -- and the old list was
 # silent too whenever the deletion took the name off the list with it. And a
 # symlink or other non-directory named `GH-<n>.sh` is sourced like a file.
-suite_checks() {  # suite_checks <dir> -- the unsplit file, then every issue file of <dir> by number
-  local - sc_names sc_issues
+# TWO FAMILIES OF ISSUE FILE SINCE AG-2: `GH-<n>.sh`, clause-and-effect's
+# issues, carried and closed, and then `AG-<n>.sh`, agent-guards' own, each
+# family in ascending order of <n>. Every carried file comes first, so a file
+# of agent-guards' runs after every check it was carried beside, and adding
+# one moves no carried file's place.
+suite_checks() {  # suite_checks <dir> -- the unsplit file, then every issue file of <dir>, GH- then AG-, each by number
+  local - sc_names sc_issues sc_fam sc_list
   set -o pipefail
-  sc_names=$(cd -- "$1" 2>/dev/null && find . -mindepth 1 -maxdepth 1 ! -type d -name 'GH-*.sh') || return 1
-  sc_issues=$(printf '%s\n' "$sc_names" | sed -n 's|^\./GH-\([1-9][0-9]*\)\.sh$|\1|p' \
-                | LC_ALL=C sort -n | sed 's|.*|GH-&.sh|') || return 1
+  sc_names=$(cd -- "$1" 2>/dev/null && find . -mindepth 1 -maxdepth 1 ! -type d \( -name 'GH-*.sh' -o -name 'AG-*.sh' \)) || return 1
+  sc_list=
+  for sc_fam in GH AG; do
+    sc_issues=$(printf '%s\n' "$sc_names" | sed -n "s|^\./$sc_fam-\([1-9][0-9]*\)\.sh\$|\1|p" \
+                  | LC_ALL=C sort -n | sed "s|.*|$sc_fam-&.sh|") || return 1
+    [ -z "$sc_issues" ] || sc_list="$sc_list$sc_issues"$'\n'
+  done
   printf '%s\n' unsplit.sh
-  [ -z "$sc_issues" ] || printf '%s\n' "$sc_issues"
+  [ -z "$sc_list" ] || printf '%s' "$sc_list"
 }
 
 # EVERY SECTION HEADING HAS A ROW UNDER IT. `section` writes each heading down
@@ -1602,20 +1611,25 @@ sections_without_rows() {  # sections_without_rows <headings record> <ledger> --
 # generator's awk spells it again, since it is a program of its own (#223). A
 # function and not a variable, since the library defines functions and nothing
 # else.
-generated_id() {  # generated_id <ID> -- true when it is GH-<n> or GH-<n>.<m>
-  local re='^GH-[1-9][0-9]*([.][1-9][0-9]*)?$'
+generated_id() {  # generated_id <ID> -- true when it is GH-<n>, GH-<n>.<m>, AG-<n> or AG-<n>.<m>
+  local re='^(GH|AG)-[1-9][0-9]*([.][1-9][0-9]*)?$'
   [[ $1 =~ $re ]]
 }
-generated_bad() {  # generated_bad <declared record> <requirements dir> <legacy literal>
-  local - rec id file body want seen=' ' legacy f n IFS=$' \t\n'
+# THE CLOSED SET (AG-2), the fourth argument: a `GH-` ID outside it is refused
+# wherever it is declared, since `GH-` is clause-and-effect's numbering. Given
+# as empty, no `GH-` ID is refused for it, which is how the fixtures written
+# before AG-2 still ask what they asked.
+generated_bad() {  # generated_bad <declared record> <requirements dir> <legacy literal> [<closed GH- literal>]
+  local - rec id file body want seen=' ' legacy closed f n fam label IFS=$' \t\n'
   set -f
   legacy=" $(printf '%s ' $3)"
+  closed=" $(printf '%s ' ${4-})"
   {
     while IFS= read -r -d '' rec; do
       id=${rec%%$'\t'*}; rec=${rec#*$'\t'}
       file=${rec%%$'\t'*}; body=${rec#*$'\t'}
       if ! generated_id "$id"; then
-        printf '%s: declared in %s, and not an ID of the grammar GH-<n> or GH-<n>.<m>\n' "$id" "$file"; continue
+        printf '%s: declared in %s, and not an ID of the grammar GH-<n>, GH-<n>.<m>, AG-<n> or AG-<n>.<m>\n' "$id" "$file"; continue
       fi
       case "$seen" in *" $id "*) printf '%s: declared a second time, in %s\n' "$id" "$file"; continue ;; esac
       # An empty body is what `requirement` records when it is called with no
@@ -1627,11 +1641,17 @@ generated_bad() {  # generated_bad <declared record> <requirements dir> <legacy 
       fi
       seen="$seen$id "
       case "$legacy" in *" $id "*) printf '%s: declared in %s, and a legacy entry, which stays hand-written\n' "$id" "$file"; continue ;; esac
+      if [[ -n ${4-} && $id == GH-* && $closed != *" $id "* ]]; then
+        printf '%s: declared in %s, and a GH- ID outside the closed set; GH- is clause-and-effect'"'"'s numbering, and a new entry is AG-<n>\n' "$id" "$file"; continue
+      fi
       # An entry of #<n> is declared in #<n>'s issue file and in no other, which
-      # is what "its issue file" means (review of PR #222, round 5).
-      n=${id#GH-}; n=${n%%.*}
-      if [[ $file != "checks/GH-$n.sh" ]]; then
-        printf '%s: declared in %s, where an entry of #%s is declared in checks/GH-%s.sh\n' "$id" "$file" "$n" "$n"; continue
+      # is what "its issue file" means (review of PR #222, round 5). An AG-
+      # entry's issue is named AG-<n>, since `#<n>` in this suite is
+      # clause-and-effect's.
+      fam=${id%%-*}; n=${id#*-}; n=${n%%.*}
+      if [[ $fam == GH ]]; then label="#$n"; else label="$fam-$n"; fi
+      if [[ $file != "checks/$fam-$n.sh" ]]; then
+        printf '%s: declared in %s, where an entry of %s is declared in checks/%s-%s.sh\n' "$id" "$file" "$label" "$fam" "$n"; continue
       fi
       want="### $id"$'\n'"$body- generated: $file"$'\n'
       # Compared with cmp and not in a command substitution, which drops a NUL:
@@ -1654,7 +1674,7 @@ generated_bad() {  # generated_bad <declared record> <requirements dir> <legacy 
              *) printf 'requirements/%s: outside the legacy set, and no issue file the suite ran declares it\n' "$f" ;;
            esac ;;
       esac
-    done < <(set +f; cd -- "$2" 2>/dev/null && for f in GH-*.md; do [ -f "$f" ] && printf '%s\n' "$f"; done)
+    done < <(set +f; cd -- "$2" 2>/dev/null && for f in GH-*.md AG-*.md; do [ -f "$f" ] && printf '%s\n' "$f"; done)
     for id in $3; do
       [ -f "$2/$id.md" ] || printf '%s: a legacy entry with no file, where an ID is never deleted\n' "$id"
     done

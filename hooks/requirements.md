@@ -59,6 +59,21 @@ below defines the scope and the three values, and the foot of #106's section in
   beside its own sub-IDs. A loop mints IDs only under its own issue's number, so
   two loops should never mint the same one; if two do, it is an add/add conflict
   on one path, which git stops on.
+- `AG-<n>` and `AG-<n>.<m>` (AG-2): agent-guards' own issues. Every
+  requirement above, and every `GH-` one, was carried from clause-and-effect,
+  and a `GH-<n>` is one of its issue numbers; so agent-guards' entries are a
+  family of their own, `<n>` an agent-guards issue, declared in
+  `checks/AG-<n>.sh` and generated into `requirements/` exactly as a generated
+  `GH-` entry is, under every rule below that names one. The grammar is the
+  `GH-` one with `AG-` in front. In the suite's text `#<n>` stays a
+  clause-and-effect issue, which is what the citation check reads it as; an
+  agent-guards issue is written `AG-<n>`.
+
+**The `GH-` family is closed (AG-2).** The driver's `REQUIREMENTS_GH_CLOSED`
+holds every `GH-` entry `requirements/` held at cefc231, 197 of them. An entry
+in it may still be edited, and a generated one regenerated; a `GH-` ID outside
+it is refused, by the generator and by the suite. Where the paragraphs below
+say a new `GH-` entry is declared or added, read `AG-` since then.
 
 **Where a `GH-` entry lives (#200).** Not in this file. Each is
 `requirements/<ID>.md` beside it, holding that entry's `### <ID>` block and

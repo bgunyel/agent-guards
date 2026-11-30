@@ -45,7 +45,10 @@ requirement GH-223.2 <<'REQ'
   opening, is red. The generator and
   the suite's reader of `requirements/` give one verdict on one body: both
   refuse a field given twice, and both accept a blank line, which the reader
-  skips without ending the field before it.
+  skips without ending the field before it. Since AG-2 the ID grammar has
+  two spellings, each counted: `GH-` alone in `split-requirements.sh`, which
+  moves only the hand-written `GH-` entries out of `requirements.md`, and
+  `GH-` or `AG-` in the generator, the library and the end-of-run file.
 - from: #223
 - kind: defect-refusing
 - status: active
@@ -222,6 +225,9 @@ R223_SPELLINGS=(
   'GH-[1-9]'                                # the ID's opening, prose and expected output among it
   '/^GH-[1-9][0-9]*(\.[1-9][0-9]*)?$/'      # the ID, awk
   "'^GH-[1-9][0-9]*([.][1-9][0-9]*)?\$'"    # the ID, bash
+  '(GH|AG)-[1-9]'                           # the two families' opening (AG-2)
+  '/^(GH|AG)-[1-9][0-9]*(\.[1-9][0-9]*)?$/' # the two families' ID, awk
+  "'^(GH|AG)-[1-9][0-9]*([.][1-9][0-9]*)?\$'" # the two families' ID, bash
   '/^- ['                                   # the field's opening
   '/^- [a-z-]+:/'                           # the field
   '/^- [a-z-]+:[ \t]*/'                     # the field, with the blanks after it, as a strip
@@ -229,11 +235,11 @@ R223_SPELLINGS=(
   '/^  [^ ]/'                               # the continuation
 )
 tok 'each grammar'"'"'s spelling stands in each file as many times as #223 counted it there, each copy whole, so a copy changed, or added with the opening, is red' \
-'generate-requirements.sh 1 1 0 1 1 0 1 1
-split-requirements.sh 2 1 0 1 1 0 1 1
-checks/library.sh 1 0 1 0 0 0 0 0
-checks/end-of-run.sh 2 1 0 2 2 0 1 1
-checks/unsplit.sh 0 0 0 2 1 1 1 1' \
+'generate-requirements.sh 0 0 0 1 1 0 1 1 0 1 1
+split-requirements.sh 2 1 0 0 0 0 1 1 0 1 1
+checks/library.sh 0 0 0 1 0 1 0 0 0 0 0
+checks/end-of-run.sh 1 0 0 1 1 0 2 2 0 1 1
+checks/unsplit.sh 0 0 0 0 0 0 2 1 1 1 1' \
   "$(for rel in generate-requirements.sh split-requirements.sh \
                 checks/library.sh checks/end-of-run.sh checks/unsplit.sh; do
        case $rel in checks/*) f=$SUITE_DIR/$rel ;; *) f=$HOOKS/$rel ;; esac

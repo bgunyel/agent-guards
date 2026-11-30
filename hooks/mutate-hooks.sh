@@ -964,7 +964,7 @@ legacy-entry-marked-generated%requirements/GH-61.md%$a- generated: checks/GH-61.
 generator-drops-the-generated-field%generate-requirements.sh%s/ body "- generated: " rel "\\n"/ body/%GH-205.2%caught
 generator-writes-a-legacy-entry%generate-requirements.sh%/and a legacy entry, which stays hand-written/s/\*" \$id "\*)/*" no-such-id "*)/%GH-205.2 GH-223.4%caught
 generator-reads-no-legacy-set%generate-requirements.sh%s/^LEGACY=" \$(printf /LEGACY=" $(: /%GH-205.2 GH-223.4%caught
-generator-lets-another-issue-declare%generate-requirements.sh%s/\[ "\$rel" = "checks\/GH-\$n.sh" \]/true/%GH-223.4%caught
+generator-lets-another-issue-declare%generate-requirements.sh%s/\[ "\$rel" = "checks\/\$fam-\$n.sh" \]/true/%GH-223.4%caught
 generator-writes-a-field-twice%generate-requirements.sh%s/if (key in given) problem/if (0) problem/%GH-223.2%caught
 generator-field-grammar-widened%generate-requirements.sh%s/(\$0 ~ \/^- \[a-z-\]+:\/)/($0 ~ \/^- [a-z0-9-]+:\/)/%GH-223.2%caught
 generator-continuation-widened-by-appending%generate-requirements.sh%s/\$0 ~ \/^  \[^ \]\/)/$0 ~ \/^  [^ ]|^\\t\/)/%GH-223.2%caught

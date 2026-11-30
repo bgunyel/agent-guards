@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Write the `GH-` entries the issue files declare into requirements/, one file
-# each (#205). Not a hook: settings.json does not run it, and nothing runs it
+# Write the `GH-` and `AG-` entries the issue files declare into requirements/,
+# one file each (#205; the `AG-` family and the closed `GH-` set are AG-2's). Not a hook: settings.json does not run it, and nothing runs it
 # for you. The check suite runs it with --check against fixtures and against
 # this repository.
 #
@@ -138,7 +138,7 @@ IFS=$' \t\n'
 ISSUE_FILES=()
 while IFS= read -r f; do
   [ -n "$f" ] && ISSUE_FILES+=("$DIR/checks/$f")
-done < <( (set +f; cd -- "$DIR/checks" 2>/dev/null && for f in GH-*.sh; do [ -f "$f" ] && printf '%s\n' "$f"; done) | LC_ALL=C sort -V)
+done < <( (set +f; cd -- "$DIR/checks" 2>/dev/null && for f in GH-*.sh AG-*.sh; do [ -f "$f" ] && printf '%s\n' "$f"; done) | LC_ALL=C sort -V)
 
 STAGE=$(mktemp -d) || exit 1
 # The write loop's temporary file, if one is standing, is removed with the
@@ -185,10 +185,10 @@ STAGE="$STAGE" awk '
     else if ($0 !~ /^[ \t]*$/ && !(nfield > 0 && $0 ~ /^  [^ ]/)) problem(rel ": line " FNR ": " openid ": a line that is no field of the entry: " $0)
     body = body $0 "\n"; next
   }
-  /^[ \t]*requirement[ \t]+GH-/ {
-    if ($0 !~ /^requirement GH-[^ \t]+ <<'"'"'REQ'"'"'$/) { problem(rel ": line " FNR ": a declaration spelled other than requirement <ID> <<'"'"'REQ'"'"': " $0); next }
+  /^[ \t]*requirement[ \t]+(GH|AG)-/ {
+    if ($0 !~ /^requirement (GH|AG)-[^ \t]+ <<'"'"'REQ'"'"'$/) { problem(rel ": line " FNR ": a declaration spelled other than requirement <ID> <<'"'"'REQ'"'"': " $0); next }
     openid = $2
-    if (openid !~ /^GH-[1-9][0-9]*(\.[1-9][0-9]*)?$/) { problem(rel ": line " FNR ": " openid " is not an ID of the grammar GH-<n> or GH-<n>.<m>"); openid = "(" openid ")" }
+    if (openid !~ /^(GH|AG)-[1-9][0-9]*(\.[1-9][0-9]*)?$/) { problem(rel ": line " FNR ": " openid " is not an ID of the grammar GH-<n>, GH-<n>.<m>, AG-<n> or AG-<n>.<m>"); openid = "(" openid ")" }
     open = "y"; openline = FNR; body = ""; nfield = 0; split("", given)
     next
   }
@@ -227,7 +227,33 @@ elif [ "$LEGACY_STATUS" != 0 ]; then
 fi
 LEGACY=" $(printf '%s ' $LEGACY)"
 
-DECLARED=$( (set +f; cd -- "$STAGE" && for f in GH-*; do [ -f "$f" ] && printf '%s\n' "$f"; done) | LC_ALL=C sort -V)
+# THE CLOSED SET (AG-2), read the same way: every `GH-` ID there is, since
+# `GH-` is clause-and-effect's numbering and takes no new entry. Unlike the
+# legacy set, a check-hooks.sh without it is read as having no closed set, and
+# not refused: the generator fixtures written before AG-2 hold only the legacy
+# literal. So deleting it from the driver reopens the family here, and it is
+# the suite that goes red then, where the AG-2 issue file holds the literal to
+# its count and its checksum. One that is opened and never closed is refused.
+CLOSED=$(awk '
+  !on && /^REQUIREMENTS_GH_CLOSED=\047/ { on = 1; found = 1; sub(/^REQUIREMENTS_GH_CLOSED=\047/, "") }
+  on {
+    if (index($0, "\047")) { sub(/\047.*$/, ""); print; on = 0; exit }
+    print
+  }
+  END { if (!found) exit 4; if (on) exit 3 }
+' "$DIR/check-hooks.sh" 2>/dev/null)
+CLOSED_STATUS=$?
+case $CLOSED_STATUS in
+  0) CLOSED=" $(printf '%s ' $CLOSED)" ;;
+  4) CLOSED= ;;
+  3) echo "$NAME: refused, and nothing was written:"
+     echo "  $GIVEN/check-hooks.sh opens a REQUIREMENTS_GH_CLOSED literal and never closes it, so which GH- IDs are closed cannot be read"
+     exit 1 ;;
+  *) echo "$NAME: reading check-hooks.sh failed, awk exit $CLOSED_STATUS; nothing was written"
+     exit 1 ;;
+esac
+
+DECLARED=$( (set +f; cd -- "$STAGE" && for f in GH-* AG-*; do [ -f "$f" ] && printf '%s\n' "$f"; done) | LC_ALL=C sort -V)
 
 # WHOSE EACH FILE IS, by the legacy set, in `generated_bad`'s words: a legacy
 # ID declared, an ID declared outside its own issue's file, a legacy file
@@ -236,12 +262,19 @@ DECLARED=$( (set +f; cd -- "$STAGE" && for f in GH-*; do [ -f "$f" ] && printf '
 # stale, and a run writes it.
 for id in $DECLARED; do
   rel=$(sed -n '$s/^- generated: //p' "$STAGE/$id")
-  n=${id#GH-}; n=${n%%.*}
+  fam=${id%%-*}; n=${id#*-}; n=${n%%.*}
+  if [ "$fam" = GH ]; then label="#$n"; else label="$fam-$n"; fi
   case "$LEGACY" in
     *" $id "*) printf '%s\n' "$id: declared in $rel, and a legacy entry, which stays hand-written" >> "$STAGE/.problems"; continue ;;
   esac
-  [ "$rel" = "checks/GH-$n.sh" ] \
-    || printf '%s\n' "$id: declared in $rel, where an entry of #$n is declared in checks/GH-$n.sh" >> "$STAGE/.problems"
+  if [ -n "$CLOSED" ] && [ "$fam" = GH ]; then
+    case "$CLOSED" in
+      *" $id "*) ;;
+      *) printf '%s\n' "$id: declared in $rel, and a GH- ID outside the closed set; GH- is clause-and-effect's numbering, and a new entry is AG-<n>" >> "$STAGE/.problems"; continue ;;
+    esac
+  fi
+  [ "$rel" = "checks/$fam-$n.sh" ] \
+    || printf '%s\n' "$id: declared in $rel, where an entry of $label is declared in checks/$fam-$n.sh" >> "$STAGE/.problems"
 done
 if [ -d "$SPLIT" ]; then
   while IFS= read -r f; do
@@ -253,7 +286,7 @@ if [ -d "$SPLIT" ]; then
       *) [ -f "$STAGE/$id" ] \
            || printf '%s\n' "requirements/$f: outside the legacy set, and no issue file declares it" >> "$STAGE/.problems" ;;
     esac
-  done < <( (set +f; cd -- "$SPLIT" && for f in GH-*.md; do [ -f "$f" ] && printf '%s\n' "$f"; done) | LC_ALL=C sort -V)
+  done < <( (set +f; cd -- "$SPLIT" && for f in GH-*.md AG-*.md; do [ -f "$f" ] && printf '%s\n' "$f"; done) | LC_ALL=C sort -V)
 fi
 
 if [ -s "$STAGE/.problems" ]; then

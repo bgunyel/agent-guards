@@ -182,7 +182,7 @@ printf '### GH-7.1\n- text: edited by hand\n- generated: checks/GH-7.sh\n' > "$R
 printf '### GH-1\n- text: legacy\n- generated: checks/GH-7.sh\n' > "$R205/bad/requirements/GH-1.md"
 printf '### GH-6\n- text: hand-written after the legacy set\n' > "$R205/bad/requirements/GH-6.md"
 tok 'generated_bad names each entry that is not its declaration or is declared outside its issue'"'"'s file, and each file outside the legacy set nothing declares' \
-'GH-07: declared in checks/GH-7.sh, and not an ID of the grammar GH-<n> or GH-<n>.<m>
+'GH-07: declared in checks/GH-7.sh, and not an ID of the grammar GH-<n>, GH-<n>.<m>, AG-<n> or AG-<n>.<m>
 GH-1: declared in checks/GH-7.sh, and a legacy entry, which stays hand-written
 GH-2: a legacy entry with no file, where an ID is never deleted
 GH-7: declared a second time, in checks/GH-8.sh
@@ -352,8 +352,8 @@ REQ
 FIX
 tok 'an ID outside the grammar is refused' \
 'generate-requirements.sh: refused, and nothing was written:
-  checks/GH-6.sh: line 1: GH-06 is not an ID of the grammar GH-<n> or GH-<n>.<m>
-  checks/GH-6.sh: line 4: GH-6.0 is not an ID of the grammar GH-<n> or GH-<n>.<m>
+  checks/GH-6.sh: line 1: GH-06 is not an ID of the grammar GH-<n>, GH-<n>.<m>, AG-<n> or AG-<n>.<m>
+  checks/GH-6.sh: line 4: GH-6.0 is not an ID of the grammar GH-<n>, GH-<n>.<m>, AG-<n> or AG-<n>.<m>
 exit 1|GH-4.md GH-5.1.md GH-5.md' "$(generator_run "$R205/grammar"; printf '|'; r205_after "$R205/grammar")"
 r205_refused twice
 issue_fixture "$R205/twice/checks/GH-6.sh" <<'FIX'
@@ -434,7 +434,7 @@ tok 'and a refusal writes nothing at all, not even the file it would have rewrit
 'exit 1|1' "$(bash "$HOOKS/generate-requirements.sh" "$R205/partial" > /dev/null 2>&1; printf 'exit %s|' "$?"; grep -c 'stale' "$R205/partial/requirements/GH-5.md")"
 tok 'and --check reports the refusal alone, not the stale file beside it' \
 'generate-requirements.sh: refused, and nothing was written:
-  checks/GH-6.sh: line 1: GH-06 is not an ID of the grammar GH-<n> or GH-<n>.<m>
+  checks/GH-6.sh: line 1: GH-06 is not an ID of the grammar GH-<n>, GH-<n>.<m>, AG-<n> or AG-<n>.<m>
 exit 1' "$(generator_run --check "$R205/partial")"
 tok 'a malformed argument list is a usage error, each way, an empty directory among them' '64 64 64' \
   "$(bash "$HOOKS/generate-requirements.sh" --bogus > /dev/null 2>&1; printf '%s ' "$?"

@@ -258,7 +258,8 @@ REQUIREMENTS_AWK=$(cat <<'AWK'
       else { isreq[id] = 1; order[++nreq] = id }
       if (id ~ /^GH-[0-9]+\.[0-9]+$/) { b = id; sub(/^GH-/, "", b); sub(/\..*$/, "", b); ghbase[b] = 1 }
       else if (id ~ /^GH-[0-9]+$/) { b = id; sub(/^GH-/, "", b); ghbase[b] = 1 }
-      else if (id !~ /^(US|FR)-[0-9]+$/) problem[++nproblem] = id ": not an ID of the US, FR or GH family"
+      else if (id ~ /^AG-[0-9]+(\.[0-9]+)?$/) { }
+      else if (id !~ /^(US|FR)-[0-9]+$/) problem[++nproblem] = id ": not an ID of the US, FR, GH or AG family"
     } else if (part == "prov") {
       if (id ~ /^#[0-9]+\.[0-9]+$/) {
         crit[++ncrit] = id
@@ -298,11 +299,11 @@ REQUIREMENTS_AWK=$(cat <<'AWK'
         if (++nh > 1) problem[++nproblem] = "requirements/" sname ": holds a second entry, " hid ", where a file holds one"
         else {
           if (sname != hid ".md") problem[++nproblem] = "requirements/" sname ": holds " hid ", and a file is named by the ID it holds"
-          if (hid !~ /^GH-[1-9][0-9]*(\.[1-9][0-9]*)?$/) problem[++nproblem] = hid ": not an ID of the grammar the split set holds, GH-<n> or GH-<n>.<m>"
+          if (hid !~ /^(GH|AG)-[1-9][0-9]*(\.[1-9][0-9]*)?$/) problem[++nproblem] = hid ": not an ID of the grammar the split set holds, GH-<n>, GH-<n>.<m>, AG-<n> or AG-<n>.<m>"
         }
         open_entry(hid)
       } else if (part == "req" || part == "prov") {
-        if (part == "req" && hid ~ /^GH-/) problem[++nproblem] = hid ": a GH- entry in requirements.md, where each is a file of its own under requirements/"
+        if (part == "req" && hid ~ /^(GH|AG)-/) problem[++nproblem] = hid ": a " substr(hid, 1, 3) " entry in requirements.md, where each is a file of its own under requirements/"
         open_entry(hid)
       } else {
         cur = ""
@@ -419,8 +420,8 @@ REQUIREMENTS_AWK=$(cat <<'AWK'
       else if (kw == "gap") { if (st !~ /^gap → #[0-9]+$/) problem[++nproblem] = id ": a gap names no issue that owns it" }
       else problem[++nproblem] = id ": the status " kw " is not one this file defines"
       k = get(id, "kind")
-      if (id ~ /^GH-/) { if (k != "defect-permitting" && k != "defect-refusing" && k != "doc-claim") problem[++nproblem] = id ": the kind " (k == "" ? "is missing" : k " is not one this file defines") }
-      else if ((id, "kind") in field) problem[++nproblem] = id ": a kind on an entry that is not a GH- one"
+      if (id ~ /^(GH|AG)-/) { if (k != "defect-permitting" && k != "defect-refusing" && k != "doc-claim") problem[++nproblem] = id ": the kind " (k == "" ? "is missing" : k " is not one this file defines") }
+      else if ((id, "kind") in field) problem[++nproblem] = id ": a kind on an entry that is not a GH- or AG- one"
       if ((id, "direction") in field) {
         d = get(id, "direction"); dk = keyword(d)
         if (dk != "refuse-only" && dk != "permit-only" && dk != "static") problem[++nproblem] = id ": the direction " dk " is not one this file defines"
@@ -851,7 +852,7 @@ holds 'an ID used twice fails' "$OUT" "FAIL${TAB}FR-45${TAB}US-1: the ID is used
 req_mutant out-of-family requirements.md 's/^### FR-4$/### XR-4/'
 OUT=$(req_fixture "$REQ_FIX/out-of-family")
 holds 'a heading outside the three families fails' "$OUT" \
-  "FAIL${TAB}FR-45${TAB}XR-4: not an ID of the US, FR or GH family"
+  "FAIL${TAB}FR-45${TAB}XR-4: not an ID of the US, FR, GH or AG family"
 req_mutant unknown-status requirements.md '0,/^- status: active$/s//- status: pending/'
 OUT=$(req_fixture "$REQ_FIX/unknown-status")
 holds 'a status the file does not define fails' "$OUT" \
@@ -1220,7 +1221,7 @@ printf '### GH-05\n- text: an ID with a leading zero\n- from: the fixture\n- kin
 req_split_changed split-grammar
 OUT=$(req_fixture "$REQ_FIX/split-grammar")
 holds 'a file whose ID breaks the grammar fails' "$OUT" \
-  "FAIL${TAB}FR-45${TAB}GH-05: not an ID of the grammar the split set holds, GH-<n> or GH-<n>.<m>"
+  "FAIL${TAB}FR-45${TAB}GH-05: not an ID of the grammar the split set holds, GH-<n>, GH-<n>.<m>, AG-<n> or AG-<n>.<m>"
 lacks 'and the entries are not called well formed' "$OUT" 'every requirement entry is well formed'
 # The rest of "nothing else", and the entry written the old way.
 cp -r "$REQ_FIX/clean" "$REQ_FIX/split-preamble"
@@ -2073,8 +2074,8 @@ R205_DECLARED_IDS=$(while IFS= read -r -d '' R205_REC; do printf '%s\n' "${R205_
                       | LC_ALL=C sort -V | tr '\n' ' ' | sed 's/ $//')
 [ -n "$R205_DECLARED_IDS" ] \
   || fail static 'no issue file declared an entry, so the checks below ask about none'
-tok 'every GH- entry outside the legacy set is, byte for byte, its declaration as this run read it, in its own issue'"'"'s file, and every legacy entry is a hand-written file' \
-  '' "$(generated_bad "$SUITE_DECLARED" "$HOOKS/requirements" "$REQUIREMENTS_LEGACY")"
+tok 'every GH- and AG- entry outside the legacy set is, byte for byte, its declaration as this run read it, in its own issue'"'"'s file, every legacy entry is a hand-written file, and no GH- ID is outside the closed set' \
+  '' "$(generated_bad "$SUITE_DECLARED" "$HOOKS/requirements" "$REQUIREMENTS_LEGACY" "$REQUIREMENTS_GH_CLOSED")"
 # The script is the judged one, and it is run over the issue files this run
 # sourced and the judged requirements/, which `generator_view` puts in one
 # directory; the #205 issue file drives it against a judged side that has no
