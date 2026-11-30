@@ -4,13 +4,14 @@ Each repository that installs agent-guards says what is specific to it in one
 committed file, `.claude/agent-guards.json`. The hooks hold the rules; this
 file holds the repository's names for the things the rules are about.
 
-**Status (step 3d): both keys are read.** `cs_config` in
+**Status (step 3e): both keys are read.** `cs_config` in
 `hooks/lib/command-scan.sh` is the one reader, with every refusal below
 (requirement AG-1.1). Both append-only hooks guard the folders it declares and
 the file itself (AG-1.2, AG-1.3); the pytest and Alembic hooks pin their tool to
-the group it declares, and are off where it declares none (AG-1.5); and which
-hooks read it is derived (AG-1.4). This document marks what each later sub-step
-adds.
+the group it declares, and are off where it declares none (AG-1.5); which
+hooks read it is derived (AG-1.4); and `report-stale-branches.sh` reports on
+the project it is handed, the one the file is read from (AG-1.6). This document
+marks what each later sub-step adds.
 
 ## Where it is read from
 

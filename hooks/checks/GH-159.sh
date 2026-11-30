@@ -134,8 +134,9 @@ requirement GH-159.3 <<'REQ'
 - text: Which hooks are asked the checkout question is derived: every hook
   `settings.json` registers on a tool event under a matcher that reaches
   `Edit`, `Write` or `MultiEdit` -- by name, by a pattern, or by `*`, an
-  empty or an absent matcher -- and every registered hook whose code, with
-  whole-line `#` comments stripped, reads `CLAUDE_PROJECT_DIR`. A hook is the
+  empty or an absent matcher -- and every hook registered on a tool event
+  whose code, with whole-line `#` comments stripped, reads
+  `CLAUDE_PROJECT_DIR`. A hook is the
   file its registration's first word names, arguments after it ignored, and a
   registered hook that names no readable file is reached and is a failing row
   -- a `command` hook whose `command` is not a string among them, and a
@@ -158,7 +159,13 @@ requirement GH-159.3 <<'REQ'
   for an edit tool is not reached; reading its code for every such spelling
   is the text derivation #144 abandoned for a record. A hook naming the
   variable only in a trailing comment is reached and red until it has a
-  table: the accepted trade for not cutting a line at a quoted ` #`.
+  table: the accepted trade for not cutting a line at a quoted ` #`. A hook
+  on any other event, SessionStart among them, is handed no tool call and so
+  no path to resolve, and is not reached whatever it reads: since agent-guards'
+  step 3e `report-stale-branches.sh` reads `CLAUDE_PROJECT_DIR` to find the
+  repository it reports on, which AG-1.6 holds it to. A settings file jq
+  cannot read is read as a tool-event registration under `*`, since it could
+  hold one.
 REQ
 shape_pin 'GH-159.1 GH-159.2 GH-159.3:static'
 variants_pin 'GH-159.1:none GH-159.2:none'
@@ -196,7 +203,9 @@ r159_registered() {  # r159_registered <settings.json> -- <event> TAB <matcher> 
          | "\($e)\t\($m)\t\($h)"' "$1" 2>/dev/null)
   jq_status=$?
   [ -n "$out" ] && printf '%s\n' "$out"
-  [ "$jq_status" = 0 ] || printf 'jq\t*\t<jq-failed>\n'
+  # A file jq cannot read could hold any registration, an edit tool's among
+  # them, so its line is a tool event under `*`, which reaches.
+  [ "$jq_status" = 0 ] || printf 'PreToolUse\t*\t<jq-failed>\n'
 }
 # A matcher bash cannot compile -- `Edit|(`, or an inline flag such as `(?i)`
 # that is not POSIX ERE -- makes the test return 2, not 1. It is reached, by the
@@ -216,7 +225,13 @@ r159_reaches_edit() {  # r159_reaches_edit <matcher> -- 0 if it hands the hook a
 r159_rooted() {  # r159_rooted <settings.json> <hooks dir> -- the hooks the checkout question reaches, sorted
   local e m h
   while IFS=$'\t' read -r e m h; do
-    case "$e" in *ToolUse*) r159_reaches_edit "$m" && { printf '%s\n' "$h"; continue; } ;; esac
+    # Only a tool event hands a hook a tool call, and so a path to resolve: a
+    # hook on any other event is not asked the checkout question, whatever its
+    # code reads (agent-guards step 3e, the SessionStart report).
+    case "$e" in
+      *ToolUse*) r159_reaches_edit "$m" && { printf '%s\n' "$h"; continue; } ;;
+      *) continue ;;
+    esac
     [ -f "$2/$h" ] && [ -r "$2/$h" ] || { printf '%s\n' "$h"; continue; }
     # Not reached only when the read itself succeeded and found no root: the
     # last grep said 1 and the first read the file. A grep that failed, or is
@@ -308,6 +323,7 @@ for r159_h in x-edit x-star x-bare x-multi x-plain x-session x-badre x-flags; do
   printf '%s\n' '#!/bin/bash' 'exit 0' > "$R159_DERIVE/hooks/$r159_h.sh"
 done
 printf '%s\n' '#!/bin/bash' 'ROOT="${CLAUDE_PROJECT_DIR:-$(pwd)}"' > "$R159_DERIVE/hooks/x-root.sh"
+printf '%s\n' '#!/bin/bash' 'cd -- "${CLAUDE_PROJECT_DIR:-$(pwd)}"' > "$R159_DERIVE/hooks/x-session-root.sh"
 printf '%s\n' '#!/bin/bash' 'n=${#CLAUDE_PROJECT_DIR}' > "$R159_DERIVE/hooks/x-length.sh"
 printf '%s\n' '#!/bin/bash' 'ROOT="${CLAUDE_PROJECT_DIR:-$(pwd)}"' > "$R159_DERIVE/hooks/x-args.sh"
 printf '%s\n' '#!/bin/bash' '_M="root #"; _R="$CLAUDE_PROJECT_DIR"' > "$R159_DERIVE/hooks/x-hash.sh"
@@ -329,11 +345,11 @@ cat > "$R159_DERIVE/settings.json" <<JSON
   {"matcher":"MultiEdit","hooks":[$(r159_hook_json x-multi)]},
   {"matcher":"Edit|(","hooks":[$(r159_hook_json x-badre)]},
   {"matcher":"(?i)edit","hooks":[$(r159_hook_json x-flags)]}],
- "SessionStart":[{"hooks":[$(r159_hook_json x-session)]}]}}
+ "SessionStart":[{"hooks":[$(r159_hook_json x-session),$(r159_hook_json x-session-root)]}]}}
 JSON
 req GH-159.3
 R159_DERIVED=$(r159_rooted "$R159_DERIVE/settings.json" "$R159_DERIVE/hooks")
-tok 'the checkout question reaches every hook an edit tool is handed to, every hook whose code reads the root -- registered with an argument, or read after a quoted hash -- and every hook it cannot read, a command that is not a string among them, every hook under a matcher bash cannot compile, and none that names the root only in whole-line comments or runs no shell' \
+tok 'the checkout question reaches every hook an edit tool is handed to, every hook whose code reads the root -- registered with an argument, or read after a quoted hash -- and every hook it cannot read, a command that is not a string among them, every hook under a matcher bash cannot compile, and none that names the root only in whole-line comments, runs no shell, or is registered on an event that hands it no tool call, reading the root or not' \
     "$(printf '%s\n' '<no-command>' x-args.sh x-badre.sh x-bare.sh x-edit.sh x-flags.sh x-hash.sh x-length.sh x-missing.sh x-multi.sh x-root.sh x-star.sh x-trailing.sh)" \
     "$R159_DERIVED"
 tok 'a derived hook with no table of cases is found, every one of the fixture'"'"'s being one' \
@@ -345,9 +361,10 @@ printf '%s\n' '{"hooks":{"PreToolUse":[{"matcher":"Write|Edit","hooks":[{"type":
   > "$R159_DERIVE/prompt.json"
 tok 'a prompt or an http hook is no registration at all, where a command hook with no command would be <no-command>' \
     '' "$(r159_registered "$R159_DERIVE/prompt.json")"
-# And with no grep to read the hooks with, every registered hook is reached and
-# none drops out as "does not read the root": the Bash hooks that name it only in
-# prose or not at all, and the SessionStart hook, join the list. PATH holds jq
+# And with no grep to read the hooks with, every hook registered on a tool event
+# is reached and none drops out as "does not read the root": the Bash hooks that
+# name it only in prose or not at all join the list. The SessionStart hooks do
+# not, since no read is asked of them. PATH holds jq
 # and sort alone. Its "grep: command not found" lines are the condition set up:
 # stderr is discarded, and the suite's command_not_found_handle writes to a
 # record of this fixture's own instead of the run's -- the run's record fails
@@ -358,7 +375,7 @@ for r159_tool in jq sort; do
   ln -sf "$(command -v "$r159_tool")" "$R159_DERIVE/bin/$r159_tool"
 done
 tok 'and with no grep on PATH, a hook whose code cannot be read is reached, not dropped' \
-    "$(printf '%s\n' '<no-command>' x-args.sh x-badre.sh x-bare.sh x-edit.sh x-flags.sh x-hash.sh x-length.sh x-missing.sh x-multi.sh x-plain.sh x-prose.sh x-root.sh x-session.sh x-star.sh x-trailing.sh)" \
+    "$(printf '%s\n' '<no-command>' x-args.sh x-badre.sh x-bare.sh x-edit.sh x-flags.sh x-hash.sh x-length.sh x-missing.sh x-multi.sh x-plain.sh x-prose.sh x-root.sh x-star.sh x-trailing.sh)" \
     "$(PATH="$R159_DERIVE/bin"; NOT_FOUND="$R159_DERIVE/not-found"
        r159_rooted "$R159_DERIVE/settings.json" "$R159_DERIVE/hooks" 2>/dev/null)"
 tok 'and what was missing in that run was grep, and nothing else' \

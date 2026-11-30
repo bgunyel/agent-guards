@@ -163,7 +163,7 @@ R187_TAB=$'\t'
 # script -- so each side is driven under both names. Each row's label rests on
 # both properties of its copy, whether it is a byte copy and whether it has the
 # report's name, so the guard below holds both, for all four copies. Each copy
-# sits two levels down, as the report cds to its own grandparent. All are made
+# sits two levels down, as report_says hands it its grandparent. All are made
 # from $HOOKS, so under an override the two byte copies are still byte copies.
 R187_DIR="$FIXTURES/r187"
 R187_COPY="$R187_DIR/copy/.claude/hooks/report-stale-branches.sh"

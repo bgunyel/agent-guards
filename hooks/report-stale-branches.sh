@@ -159,9 +159,18 @@ echo "== branch lifecycle =="
 # the rev-parse below it, because the two causes are different sentences: a
 # machine with no git is one install away from a report, a directory that is not
 # a repository is not.
-cd "$(dirname "$0")/../.." || {
-  echo "branches: NOT READ -- this file could not reach the repository root from its"
-  echo "          own location, so neither staleness detector in"
+#
+# THE PROJECT is the directory Claude Code hands every hook as
+# CLAUDE_PROJECT_DIR, or the working directory where it is unset: where
+# cs_config reads the configuration from, so that the two never answer "which
+# repository is this" differently (AG-1, step 3e). Until then it was this
+# file's own grandparent, which was clause-and-effect's root because the file
+# stood in its .claude/hooks/. Installed as a plugin, the file stands in the
+# plugin's directory, and its grandparent is not the project at all.
+PROJECT="${CLAUDE_PROJECT_DIR:-$(pwd)}"
+cd -- "$PROJECT" 2>/dev/null || {
+  echo "branches: NOT READ -- this file could not enter the project directory"
+  echo "          $PROJECT, so neither staleness detector in"
   echo "          no-work-on-stale-branch.sh is armed for this session, and"
   echo "          no-pr-decisions.sh accepts any dev-NN base for want of a ref."
   exit 0

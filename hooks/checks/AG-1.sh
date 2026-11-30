@@ -202,7 +202,26 @@ requirement AG-1.5 <<'REQ'
   configuration, so every other check of the two hooks pins the same rules
   as before.
 REQ
-shape_pin 'AG-1.2:static AG-1.3:static AG-1.4:static AG-1.5:static'
+requirement AG-1.6 <<'REQ'
+- text: `report-stale-branches.sh` reports on the project it is handed as
+  `CLAUDE_PROJECT_DIR`, or on the working directory where that is unset --
+  where `cs_config` reads the configuration from -- and not on the directory
+  two levels above where the file stands, which installed as a plugin is the
+  plugin's and no repository. A copy standing outside any repository reports
+  on the repository it is handed; one standing in a repository, handed no
+  project, reports on its working directory; and one handed a directory that
+  is not there says the branches were not read, naming it, and exits 0.
+- from: AG-1
+- kind: defect-permitting
+- status: active
+- direction: static: it runs copies of the report standing where their
+  grandparent is not the project, through report_says
+- note: Every other run of the report stands its copy at
+  `<project>/.claude/hooks/`, clause-and-effect's layout, and report_says hands
+  it that grandparent as its project; a report that read its own location
+  passes all of them, and fails here.
+REQ
+shape_pin 'AG-1.2:static AG-1.3:static AG-1.4:static AG-1.5:static AG-1.6:static'
 
 ag1_bash() {  # ag1_bash <command> -- the Bash tool call
   jq -cn --arg c "$1" '{tool_name:"Bash",tool_input:{command:$c}}'
@@ -356,5 +375,28 @@ for ag1_h in pytest-via-uv-group.sh alembic-via-uv-group.sh; do
   REPO_ROOT="$AG1/broken" feed "$PATH" "$ag1_h" BLOCK "$ag1_h: a configuration that cannot be read refuses ls" "$(ag1_bash 'ls')"
   REPO_ROOT="$AG1/broken" feed_says "$PATH" "$ag1_h" 'the unknown key protected_folder' "$ag1_h: and names what is wrong" "$(ag1_bash 'ls')"
 done
+
+# STEP 3e: THE REPORT READS THE PROJECT IT IS HANDED.
+req AG-1.6
+AG1_PROJ="$AG1/report-project"
+AG1_PLUGIN="$AG1/plugin/hooks"
+mkdir -p "$AG1_PLUGIN" \
+  && git init -q -b dev-01 "$AG1_PROJ" \
+  && git -C "$AG1_PROJ" -c user.email=checks@example.invalid -c user.name=checks commit -q --allow-empty -m start \
+  && cp -- "$HOOKS/report-stale-branches.sh" "$AG1_PLUGIN/" \
+  && cp -- "$HOOKS/report-stale-branches.sh" "$AG1_PROJ/" || {
+  echo "the AG-1.6 project and report copies were not made; the checks against them would prove nothing" >&2
+  exit 1
+}
+AG1_SKIPPED='fetch: SKIPPED -- this repository has no remote named origin'
+REPORT_PROJECT="$AG1_PROJ" report_says "$PATH" "$AG1_PLUGIN/report-stale-branches.sh" "$AG1_SKIPPED" \
+  'a copy standing outside any repository reports on the repository it is handed'
+REPORT_PROJECT='' report_says "$PATH" "$AG1_PROJ/report-stale-branches.sh" "$AG1_SKIPPED" \
+  'a copy handed no project reports on its working directory, a repository, and not on its grandparent, which is none'
+REPORT_PROJECT="$AG1/absent" report_says "$PATH" "$AG1_PLUGIN/report-stale-branches.sh" \
+  'branches: NOT READ -- this file could not enter the project directory' \
+  'a project directory that is not there: the branches were not read, and it exits 0'
+REPORT_PROJECT="$AG1/absent" report_says "$PATH" "$AG1_PLUGIN/report-stale-branches.sh" "$AG1/absent, so neither" \
+  'and the report names the directory'
 
 sourced_to_end

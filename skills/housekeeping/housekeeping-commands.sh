@@ -63,7 +63,11 @@ PRS_TIMEOUT=10
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd) || exit 1
 cd "$ROOT" || exit 1
 
-REPORT=$(bash "$ROOT/.claude/hooks/report-stale-branches.sh" 2>/dev/null)
+# The report is handed the project this file decided on, as Claude Code hands it
+# to a hook: it reads CLAUDE_PROJECT_DIR, and not where it stands (agent-guards
+# AG-1.6), and an agent's shell need not carry that variable, or may carry
+# another project's.
+REPORT=$(CLAUDE_PROJECT_DIR="$ROOT" bash "$ROOT/.claude/hooks/report-stale-branches.sh" 2>/dev/null)
 
 if printf '%s\n' "$REPORT" | grep -q -e '^fetch: FAILED' -e '^fetch: SKIPPED'; then
   echo "# No commands: the fetch did not complete, so the report classified against"

@@ -6118,8 +6118,11 @@ anc_fixture() {  # anc_fixture <dir> <origin url> -- a repository with the repor
 # expectation of its to fail -- and an undriven reader is what that self-test's
 # derivation exists to refuse. The report's record comes from `report_says`,
 # nine times under GH-108.9, which asks for the status and the sentence both.
+# The repository is handed as CLAUDE_PROJECT_DIR, as Claude Code hands it and as
+# report_says does: the report reads its project from there, not from where it
+# stands (AG-1.6).
 anc_report() {  # anc_report <repo> -- the report's output, run as that repository's hook
-  ( cd / && PATH="$ANC_BIN:$PATH" "$1/.claude/hooks/report-stale-branches.sh" ) 2>/dev/null
+  ( cd / && CLAUDE_PROJECT_DIR="$1" PATH="$ANC_BIN:$PATH" "$1/.claude/hooks/report-stale-branches.sh" ) 2>/dev/null
 }
 # The line and its indented continuations, and nothing after them: a NOT is
 # three lines, and a phrase from the line after it must not count as its own.
@@ -6451,14 +6454,14 @@ printf '%s\t%s\t%s\t%s\n' \
 
 REPORT_READ="$FIXTURES/report-read.txt"
 REPORT_UNREAD="$FIXTURES/report-unread.txt"
-PATH="$FAKE_GH:$PATH" FAKE_GH_PRS="$REPORT_PRS" \
+PATH="$FAKE_GH:$PATH" FAKE_GH_PRS="$REPORT_PRS" CLAUDE_PROJECT_DIR="$REPORT_FIX" \
   "$REPORT_FIX/.claude/hooks/report-stale-branches.sh" > "$REPORT_READ" 2>&1
-PATH="$FAKE_GH:$PATH" FAKE_GH_PRS= \
+PATH="$FAKE_GH:$PATH" FAKE_GH_PRS= CLAUDE_PROJECT_DIR="$REPORT_FIX" \
   "$REPORT_FIX/.claude/hooks/report-stale-branches.sh" > "$REPORT_UNREAD" 2>&1
 # gh unreachable for the settings read, and a pull request list that would have
 # answered: the second read is skipped, not merely failed.
 REPORT_NOAPI="$FIXTURES/report-noapi.txt"
-PATH="$FAKE_GH:$PATH" FAKE_GH_PRS="$REPORT_PRS" FAKE_GH_API_FAIL=1 \
+PATH="$FAKE_GH:$PATH" FAKE_GH_PRS="$REPORT_PRS" FAKE_GH_API_FAIL=1 CLAUDE_PROJECT_DIR="$REPORT_FIX" \
   "$REPORT_FIX/.claude/hooks/report-stale-branches.sh" > "$REPORT_NOAPI" 2>&1
 grep -qxF 'fetch: pruned origin' "$REPORT_NOAPI" \
   && grep -qxF 'active dev branch: origin/dev-05' "$REPORT_NOAPI" || {
@@ -12904,7 +12907,8 @@ echo "--- report-stale-branches.sh says why it reported nothing ---"
 # main ancestry all say so -- and the argument is in its header.
 #
 # Driven against a COPY of the file, in a tree that is not a repository, because
-# the file cds to its own grandparent and this repository is one. The copy is the
+# report_says hands it its own grandparent as the project and this repository
+# is one. The copy is the
 # $HOOKS one, so an override judges the file it was pointed at.
 req GH-108.9
 ENV_REPORT_COPY="$ENV_REPOS/report-copy/.claude/hooks"
@@ -12926,21 +12930,21 @@ report_says "$PATH" "$ENV_REPORT_COPY/report-stale-branches.sh" \
 report_says "$ENV_NO_GIT_BIN" "$ENV_REPORT_COPY/report-stale-branches.sh" \
   'branches: NOT READ -- git is not on PATH' \
   'with git off PATH it names git rather than the tree'
-# The third cause, a root the file cannot reach, is checked as text and not as a
-# run: a directory unsearchable enough to fail that cd is one the file cannot be
-# read out of either, so bash exits 126 before the guard is reached. Measured, not
-# assumed -- and it is why this one line is held to the file rather than to a
-# verdict. On the lines, as the three after it are: it is an `echo` the report
-# runs, and where that message breaks is what it prints.
-written 'the unreachable-root guard says why it reported nothing too' \
+# The third cause, a project directory the file cannot enter, was checked here as
+# text, because the grandparent it once cd'd to could not fail that cd while the
+# file could still be read out of it. Since step 3e the directory is the one it
+# is handed, which can be absent, and AG-1.6 runs it. The line stays held to the
+# file, as the three after it are: it is an `echo` the report runs, and where
+# that message breaks is what it prints.
+written 'the unenterable-project guard says why it reported nothing too' \
   "$HOOKS/report-stale-branches.sh" \
-  'branches: NOT READ -- this file could not reach the repository root from its'
+  'branches: NOT READ -- this file could not enter the project directory'
 written 'the heading is printed before the first thing that can fail' \
   "$HOOKS/report-stale-branches.sh" \
   'echo "== branch lifecycle =="'
 unarmed 'no exit above the heading survives, which is what made it silent' \
   "$HOOKS/report-stale-branches.sh" \
-  'cd "$(dirname "$0")/../.." || exit 0'
+  'cd -- "$PROJECT" 2>/dev/null || exit 0'
 unarmed 'nor the rev-parse that exited with nothing said' \
   "$HOOKS/report-stale-branches.sh" \
   'git rev-parse --git-dir >/dev/null 2>&1 || exit 0'

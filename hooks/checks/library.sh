@@ -680,9 +680,24 @@ env_says() {  # env_says <dir> <PATH> <script|/absolute/hook> <fragment> <label>
 # argument order is the family's -- the environment first, then what is run, then
 # what is expected of it, then the label -- so that a reader moving between these
 # helpers does not have to check.
+#
+# THE PROJECT IT IS HANDED is the script's grandparent: every copy the suite runs
+# stands at <project>/.claude/hooks/, as clause-and-effect's file did, and is
+# handed that project as CLAUDE_PROJECT_DIR, as Claude Code hands it. The file
+# reads the project from that variable and not from where it stands (AG-1.6), so
+# a caller may hand another: REPORT_PROJECT set names it, and set empty leaves
+# the variable unset. The working directory stays the script's own directory,
+# which is not the project, so a report that read it would be read wrong.
 report_says() {  # report_says <PATH> <script> <literal> <label>
-  local path="$1" script="$2" want="$3" label="$4" out rc
-  out=$( cd "$(dirname "$script")" && PATH="$path" bash "$script" 2>&1 )
+  local path="$1" script="$2" want="$3" label="$4" out rc project
+  if [ "${REPORT_PROJECT+set}" = set ]; then
+    project=$REPORT_PROJECT
+  else
+    project=$(cd "$(dirname "$script")/../.." && pwd)
+  fi
+  out=$( cd "$(dirname "$script")" \
+         && if [ -n "$project" ]; then export CLAUDE_PROJECT_DIR="$project"; else unset CLAUDE_PROJECT_DIR; fi \
+         && PATH="$path" bash "$script" 2>&1 )
   rc=$?
   # Recorded after the run, and under the registered name, since this helper
   # runs the script itself and does not call `hook_path`. See `ran`.
