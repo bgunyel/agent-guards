@@ -8,6 +8,31 @@ declares the outcome it is expected to have, so a row that reports it agrees
 with clause-and-effect's registry, and one that does not is a disagreement to
 explain. Procedure: [README.md](README.md).
 
+## Result
+
+**The carry is proven: no row reports differently in agent-guards than in
+clause-and-effect at `e59a02d`.** 189 rows report what the registry declares;
+the two that do not were each run in clause-and-effect at `e59a02d` and report
+the same there. For the 189, clause-and-effect's result is the registry's
+declaration, not a run of its own: the hooks and the registry here are
+unchanged copies of `e59a02d`, so only the suite's inputs (the fixture host,
+`hooks.json`) differ, and a row they broke would have stopped reporting what it
+declares. The pass ran 2026-11-25 10:00 to
+2026-11-26 22:44, the subset and 26 chunks, stopped once overnight (chunk 13,
+re-run whole).
+
+| | Rows |
+|---|---|
+| Report what the registry declares: `caught` | 187 |
+| Report what the registry declares: the two self-tests (`did-not-apply`, `survived`) | 2 |
+| Do not, and do not in clause-and-effect either: `did-not-complete` where `caught` is declared | 2 |
+| Report differently from clause-and-effect | **0** |
+
+Every baseline was green over 278 requirements, and the hooks were
+byte-identical after every chunk. The two rows that do not match the registry
+are one inherited defect, described under Disagreements, to fix after the
+carry.
+
 ## How a chunk is judged
 
 Two questions, because they can answer differently:
@@ -34,7 +59,31 @@ guards are frozen.
 |---|---|---|---|---|
 | subset | 11 (the rows on `append-only-docs-edit.sh` and `report-stale-branches.sh`) | 10:00 → 11:31 | yes: all 11 caught | yes |
 | 00 | 7 | 11:42 → 12:31 | no: 6 caught; `bracket-opens-a-collating-element` did not complete | yes: that row does not complete there either |
-| 01–25 | 173 | running | | |
+| 01 | 7 | 12:31 → 13:24 | yes: all 7 caught | yes |
+| 02 | 7 | 13:24 → 14:23 | no: 6 caught; `pr-read-refused` did not complete | yes: that row does not complete there either |
+| 03 | 7 | 14:23 → 15:19 | yes: all 7 caught | yes |
+| 04 | 7 | 15:19 → 16:12 | yes: all 7 caught | yes |
+| 05 | 7 | 16:12 → 17:05 | yes: all 7 caught | yes |
+| 06 | 7 | 17:05 → 18:01 | yes: all 7 caught | yes |
+| 07 | 7 | 18:01 → 18:58 | yes: all 7 caught | yes |
+| 08 | 7 | 18:58 → 19:56 | yes: all 7 caught | yes |
+| 09 | 7 | 19:56 → 20:59 | yes: all 7 caught | yes |
+| 10 | 7 | 20:59 → 22:12 | yes: all 7 caught | yes |
+| 11 | 7 | 22:12 → 23:05 | yes: all 7 caught | yes |
+| 12 | 7 | 23:05 → 00:02 (11-26) | yes: all 7 caught | yes |
+| 13 | 7 | 11-26 10:54 → 12:00 (first try stopped 00:15, laptop off) | yes: all 7 caught | yes |
+| 14 | 7 | 12:00 → 13:05 | yes: all 7 caught | yes |
+| 15 | 7 | 13:05 → 14:13 | yes: all 7 caught | yes |
+| 16 | 7 | 14:13 → 15:29 | yes: all 7 caught | yes |
+| 17 | 7 | 15:29 → 16:37 | yes: all 7 caught | yes |
+| 18 | 7 | 16:37 → 17:34 | yes: all 7 caught | yes |
+| 19 | 7 | 17:34 → 18:38 | yes: all 7 caught | yes |
+| 20 | 7 | 18:38 → 19:41 | yes: all 7 caught | yes |
+| 21 | 7 | 19:41 → 20:20 | yes: all 7 caught | yes |
+| 22 | 7 | 20:20 → 21:00 | yes: all 7 caught | yes |
+| 23 | 7 | 21:00 → 21:40 | yes: all 7 caught | yes |
+| 24 | 7 | 21:40 → 22:19 | yes: all 7 caught | yes |
+| 25 | 5 | 22:19 → 22:44 | yes: 3 caught, and the two self-tests as declared (`did-not-apply`, `survived`) | yes |
 
 ## Disagreements
 
@@ -57,3 +106,21 @@ guards are frozen.
   fix after it: decide what the row should declare now that the guard stops
   the suite at load (and whether "the suite refuses to run" should count as
   the defect being caught), and re-run it.
+
+### `pr-read-refused` (chunk 02)
+
+- Declared: `caught`. Got: `did-not-complete`. The suite exited 1 before
+  printing a matrix, with `lib/command-scan.sh`'s load-time message
+  "CS_WRAP_OPTION_WORDS is empty; CS_WRAP_OPERAND_WORDS is empty. cs_split is
+  withdrawn, …". The same kind as the bracket row: the edit trips the library's
+  load-time validity guard, which now stops the suite at load.
+- **clause-and-effect at `e59a02d` reports the same** (checked 2026-11-25,
+  15:56 → 16:05, a throwaway clone, the row alone): baseline green over 278
+  requirements, then `did-not-complete` with the same message. Inherited, not
+  a defect of the move.
+- With the bracket row this is a class, not one row: a mutation that trips the
+  library's load-time validity guard now stops the suite at load, and the
+  harness never reads that as `caught`. The fix after the carry is one decision
+  for the class (what such rows declare, or whether a refusal to load counts as
+  the defect being caught), then a sweep of the registry for every row of it,
+  not a row-by-row repair.
