@@ -987,6 +987,10 @@ config-edit-permitted%append-only-docs-edit.sh%s@^  \*/\.claude/agent-guards\.js
 config-bash-permitted%append-only-docs.sh%s@^CONFIG_PATH_RE=.*$@CONFIG_PATH_RE='no-such-file-at-all'@%AG-1.3%caught
 malformed-config-permits%lib/command-scan.sh%/^    BAD\$'\\n'\*)$/,/return 2 ;;/s/return 2 ;;/return 0 ;;/%AG-1.1%caught
 refusal-cites-claude-md-again%no-commit-to-main.sh%s/^PUSH_REFUSE="Blocked: pushing to main\. main is/PUSH_REFUSE="Blocked: pushing to main. CLAUDE.md says main is/%AG-1.8%caught
+generator-closed-set-ignored%generate-requirements.sh%s/^  if \[ -n "\$CLOSED" \] && \[ "\$fam" = GH \]; then$/  if false; then/%AG-2.2%caught
+generator-unclosed-literal-read-as-open%generate-requirements.sh%s/  END { if (!found) exit 4; if (on) exit 3 }/  END { if (!found) exit 4 }/%AG-2.2%caught
+generator-names-an-ag-issue-as-a-c-and-e-number%generate-requirements.sh%s/else label="\$fam-\$n"; fi/else label="#$n"; fi/%AG-2.1%caught
+generator-refuses-the-ag-family%generate-requirements.sh%s/\^(GH|AG)-\[1-9\]/^(GH)-[1-9]/%AG-2.1%caught
 selftest-anchor-that-matches-nothing%lib/command-scan.sh%s/CS_NO_SUCH_VARIABLE_IS_DEFINED_HERE/x/%FR-4%did-not-apply
 selftest-registered-against-the-wrong-requirement%lib/command-scan.sh%/^CS_WRAP_OPTION_WORDS=/s/nohup|//%GH-100%survived
 MUTATIONS
