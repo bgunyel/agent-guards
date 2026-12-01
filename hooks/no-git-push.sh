@@ -152,7 +152,7 @@ REFUSE="Blocked: git push. An agent may push only the branch of the linked workt
 # refused. Written out rather than shared, for the reason given there.
 if echo "$COMMAND" | grep -qE "$CS_WRAPPER_RE" \
    && echo "$COMMAND" | grep -qE '["'"'"']*git["'"'"']*[[:space:]]+([^;&|]*[[:space:]])?push([^-A-Za-z0-9_]|$)'; then
-  echo "Blocked: git push inside a shell wrapper. The destination cannot be read through a quoted payload, so the worktree exception does not apply. Push plainly from the worktree, or leave it to Bertan." >&2
+  echo "Blocked: git push inside a shell wrapper. The destination cannot be read through a quoted payload, so the worktree exception does not apply. Push plainly from the worktree, or leave it to a person." >&2
   exit 2
 fi
 
@@ -202,7 +202,7 @@ if [ -z "$CURRENT" ]; then
   exit 2
 fi
 if [ "$CURRENT" = "main" ] || echo "$CURRENT" | grep -qE '^dev-[0-9]+$'; then
-  echo "$REFUSE This worktree is on $CURRENT, which is Bertan's to push." >&2
+  echo "$REFUSE This worktree is on $CURRENT, which is a person's to push." >&2
   exit 2
 fi
 

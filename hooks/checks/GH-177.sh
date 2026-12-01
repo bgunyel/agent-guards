@@ -364,7 +364,7 @@ REPO_ROOT="$HEAD_FIX" feed "$PATH" append-only-docs-edit.sh ALLOW 'control: an e
 # the suite green (review of #189, round 2). The whole sentence and not a
 # fragment of it, because a prefix keeps matching after the rest is deleted.
 REPO_ROOT="$HEAD_FIX" feed_says "$PATH" append-only-docs-edit.sh \
-  "The one exception (ADR 0003, #177) is an Edit that changes only the session segment of a docs/dev-log/ entry's first-line heading, to agree with the session the file is named for." \
+  "The one exception is an Edit, in a folder of kind dev-log, that changes only the session segment of an entry's first-line heading, to agree with the session the file is named for." \
   'and the refusal of a body edit names the one exception, whole' \
   "$(head_edit "$E_WRONG" 'Body line one.' 'Body line ONE.')"
 

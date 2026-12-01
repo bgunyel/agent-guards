@@ -96,7 +96,7 @@ fi
 SCAN=$(printf '%s\n' "$COMMAND" | cs_normalise)
 CMDS=$(printf '%s\n' "$SCAN" | cs_split)
 
-COMMIT_REFUSE="Blocked: committing to main. CLAUDE.md requires sequential dev-NN branches, merged into main by PR only. Create or switch to a dev-NN branch first."
+COMMIT_REFUSE="Blocked: committing to main. Work goes on sequential dev-NN branches, merged into main by pull request only. Create or switch to a dev-NN branch first."
 # PUSH_REFUSE NAMES NO PUSH, and that is a trade (#164). It said "Push your
 # dev-NN branch and open a PR instead", and no-git-push.sh refuses that push
 # from every checkout an agent can stand in, so an agent that did what it said
@@ -113,8 +113,8 @@ COMMIT_REFUSE="Blocked: committing to main. CLAUDE.md requires sequential dev-NN
 # knowingly: checks/GH-164.sh pins that as behaviour, comparing the message
 # shown there for equality, so any change to the remedy -- a push named here
 # again among them -- turns it red.
-PUSH_REFUSE="Blocked: pushing to main. CLAUDE.md requires that main is only ever updated by pull request. Leave the commits on the branch and say what is ready to push."
-ELSEWHERE_REFUSE="Blocked: this command moves git somewhere else before committing or pushing, so whether it lands on main cannot be judged from here. CLAUDE.md closes main to everything but a pull request. Run it plainly, from the branch it belongs on."
+PUSH_REFUSE="Blocked: pushing to main. main is only ever updated by pull request. Leave the commits on the branch and say what is ready to push."
+ELSEWHERE_REFUSE="Blocked: this command moves git somewhere else before committing or pushing, so whether it lands on main cannot be judged from here. main is closed to everything but a pull request. Run it plainly, from the branch it belongs on."
 
 # A commit or a push inside a wrapper is refused outright, as in both siblings.
 # The payload sits in quotes where no command position exists, so neither a
@@ -264,7 +264,7 @@ check_push() {
   # no-git-push.sh's answer to make -- it requires the branch to be named
   # outright -- and this file is not the place to re-derive it.
   if [ -z "$REFSPEC_SEEN" ] && [ "$BRANCH" = "main" ]; then
-    echo "Blocked: bare 'git push' while on main pushes main. CLAUDE.md requires that main is only ever updated by pull request." >&2
+    echo "Blocked: bare 'git push' while on main pushes main, and main is only ever updated by pull request." >&2
     return 1
   fi
 

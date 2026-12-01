@@ -59,7 +59,7 @@ CMDS=$(printf '%s\n' "$COMMAND" | cs_normalise | cs_split)
 
 # alembic standing where a command word goes.
 if printf '%s\n' "$CMDS" | grep -qE '^alembic([[:space:]]|$)'; then
-  echo "Blocked: bare alembic invocation. CLAUDE.md pins Alembic to the '$GROUP' dependency group. Run it as: uv run --group $GROUP alembic <args>" >&2
+  echo "Blocked: bare alembic invocation. This repository runs Alembic through the '$GROUP' dependency group (uv_groups.migrations in .claude/agent-guards.json). Run it as: uv run --group $GROUP alembic <args>" >&2
   exit 2
 fi
 
@@ -74,7 +74,7 @@ NAME='(^|[^A-Za-z0-9_.-])alembic([^A-Za-z0-9_.-]|$)'
 while IFS= read -r FRAGMENT; do
   echo "$FRAGMENT" | grep -qE "$NAME" || continue
   if echo "$FRAGMENT" | grep -qE "$OTHER_RUNNER"; then
-    echo "Blocked: that runner reaches alembic outside the '$GROUP' dependency group, which it cannot name. CLAUDE.md pins Alembic to that group. Run it as: uv run --group $GROUP alembic <args>" >&2
+    echo "Blocked: that runner reaches alembic outside the '$GROUP' dependency group, which it cannot name. This repository runs Alembic through that group. Run it as: uv run --group $GROUP alembic <args>" >&2
     exit 2
   fi
   echo "$FRAGMENT" | grep -qE "$UV_RUN" || continue
@@ -82,7 +82,7 @@ while IFS= read -r FRAGMENT; do
   # alembic, and this is what tells the two apart.
   if ! printf '%s' "${FRAGMENT%%alembic*}" \
        | grep -qE -e "--group[[:space:]]+$GROUP_RE([[:space:]]|\$)"; then
-    echo "Blocked: uv run reaches alembic without the '$GROUP' dependency group named first. CLAUDE.md pins Alembic to that group. Run it as: uv run --group $GROUP alembic <args>" >&2
+    echo "Blocked: uv run reaches alembic without the '$GROUP' dependency group named first. This repository runs Alembic through that group. Run it as: uv run --group $GROUP alembic <args>" >&2
     exit 2
   fi
 done <<CS_FRAGMENTS

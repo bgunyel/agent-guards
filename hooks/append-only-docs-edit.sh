@@ -532,7 +532,7 @@ if [ -n "$GUARDED_RE" ] && echo "$ABS" | grep -qE "$GUARDED_RE"; then
     if heading_correction "$ABS"; then
       exit 0
     fi
-    echo "Blocked: editing an existing file under an append-only docs directory ($SHOWN). CLAUDE.md treats docs/dev-log/, docs/lessons-learned/ and docs/eval-reports/ as history; corrections go in the newest entry, never backwards. Writing a new entry file is allowed. The one exception (ADR 0003, #177) is an Edit that changes only the session segment of a docs/dev-log/ entry's first-line heading, to agree with the session the file is named for." >&2
+    echo "Blocked: editing an existing file under an append-only folder ($SHOWN). This repository declares the folder history in .claude/agent-guards.json; corrections go in the newest entry, never backwards. Writing a new entry file is allowed. The one exception is an Edit, in a folder of kind dev-log, that changes only the session segment of an entry's first-line heading, to agree with the session the file is named for." >&2
     exit 2
   fi
 fi

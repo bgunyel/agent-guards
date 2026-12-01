@@ -244,17 +244,17 @@ judge_text() {
     # documented way to append and stays permitted; the check suite pins the
     # refusal so that it is a decision rather than a surprise.
     if echo "$1" | grep -qE "(^|[;&|]|\s)(rm|mv|cp|truncate|tee)\s+([^;&|]*[^;&|A-Za-z0-9_.-])?(-[A-Za-z]+)?$APPEND_ONLY_DIR"; then
-      echo "Blocked: removing or overwriting an append-only docs directory, or a file under one. CLAUDE.md treats docs/dev-log/, docs/lessons-learned/ and docs/eval-reports/ as history; corrections belong in a new entry." >&2
+      echo "Blocked: removing or overwriting an append-only folder, or a file under one. This repository declares it history in .claude/agent-guards.json; corrections belong in a new entry." >&2
       exit 2
     fi
     # in-place rewrite
     if echo "$1" | grep -qE "(^|[;&|]|\s)(sed|perl)\s+[^;&|]*-i" && echo "$1" | grep -qE "$APPEND_ONLY"; then
-      echo "Blocked: in-place edit of an append-only docs file. CLAUDE.md treats docs/dev-log/, docs/lessons-learned/ and docs/eval-reports/ as history; corrections belong in a new entry." >&2
+      echo "Blocked: in-place edit of a file in an append-only folder. This repository declares the folder history in .claude/agent-guards.json; corrections belong in a new entry." >&2
       exit 2
     fi
     # truncating redirect (single >), but not an >> append
     if echo "$1" | grep -qE "[^>]>\s*([^>|&]*[^>|&A-Za-z0-9_.-])?$APPEND_ONLY_DIR"; then
-      echo "Blocked: truncating redirect into an append-only docs file. Use >> to append, or write a new entry. CLAUDE.md treats these directories as history." >&2
+      echo "Blocked: truncating redirect into a file in an append-only folder. Use >> to append, or write a new entry. This repository declares the folder history in .claude/agent-guards.json." >&2
       exit 2
     fi
   fi

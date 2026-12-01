@@ -2378,18 +2378,18 @@ echo "--- the refusal says what the rule is ---"
 # `says_not` is green there for no good reason, since nothing refused the upload
 # at all. It is the pair with the `says` above it that means something.
 req GH-97.2 US-7
-says "$ON_DEV" no-pr-decisions.sh "any write to a release is Bertan's" \
-  'gh release refusal: a release write is Bertan'"'"'s' 'gh release upload v1 a.tgz'
+says "$ON_DEV" no-pr-decisions.sh "any write to a release is a person's" \
+  'gh release refusal: a release write is a person'"'"'s' 'gh release upload v1 a.tgz'
 says "$ON_DEV" no-pr-decisions.sh 'Reading one is permitted' \
   'gh release refusal: reading is permitted' 'gh release upload v1 a.tgz'
 says_not "$ON_DEV" no-pr-decisions.sh 'publishing or deleting' \
   'gh release refusal: an upload is not described as publishing or deleting' 'gh release upload v1 a.tgz'
-says "$ON_DEV" no-pr-decisions.sh "any write to a release is Bertan's" \
-  'unknown subcommand refusal: a release write is Bertan'"'"'s' 'gh release frobnicate v1'
+says "$ON_DEV" no-pr-decisions.sh "any write to a release is a person's" \
+  'unknown subcommand refusal: a release write is a person'"'"'s' 'gh release frobnicate v1'
 says "$ON_DEV" no-pr-decisions.sh 'Reading one is permitted' \
   'unknown subcommand refusal: reading is permitted' 'gh release frobnicate v1'
-says "$ON_DEV" no-pr-decisions.sh "any write to a release is Bertan's" \
-  'gh api refusal: a release write is Bertan'"'"'s' 'gh api -X PATCH repos/o/r/releases/1'
+says "$ON_DEV" no-pr-decisions.sh "any write to a release is a person's" \
+  'gh api refusal: a release write is a person'"'"'s' 'gh api -X PATCH repos/o/r/releases/1'
 says "$ON_DEV" no-pr-decisions.sh 'Reading one is permitted' \
   'gh api refusal: reading is permitted' 'gh api -X PATCH repos/o/r/releases/1'
 # Unlike the upload's, this `says_not` is red on dev-05: the gh api spelling was
@@ -3441,7 +3441,7 @@ says_not "$SUITE_DIR" no-pr-decisions.sh 'Reaching the merge or review endpoint'
 # whose quote-before-the-field-name span is unquoted into a /releases the
 # release rule then refuses. A reader that dropped every span permits this.
 req GH-130.1 US-15
-says "$SUITE_DIR" no-pr-decisions.sh 'any write to a release is Bertan' \
+says "$SUITE_DIR" no-pr-decisions.sh 'any write to a release is a person' \
   'a whole-word field is read, with the endpoint present so the arm stays out of it' \
   'gh api -X POST repos/o/r/issues -f "body=/releases"'
 
@@ -3456,7 +3456,7 @@ req GH-130.1 GH-130.2 US-15
 says "$SUITE_DIR" no-pr-decisions.sh 'Reaching the merge or review endpoint through gh api is the same decision by another name.' \
   'a release write and a merge: the merge message comes first' \
   'gh api -X POST repos/o/r/releases -f tag_name=v1 && gh api -X PUT repos/o/r/pulls/5/merge'
-says_not "$SUITE_DIR" no-pr-decisions.sh 'any write to a release is Bertan' \
+says_not "$SUITE_DIR" no-pr-decisions.sh 'any write to a release is a person' \
   'and the release message does not come back instead' \
   'gh api -X POST repos/o/r/releases -f tag_name=v1 && gh api -X PUT repos/o/r/pulls/5/merge'
 req GH-130.1 GH-130.3 US-15
@@ -3464,7 +3464,7 @@ says "$SUITE_DIR" no-pr-decisions.sh "Setting a pull request's state through gh 
   'a release write and a state write: the state message comes first' \
   'gh api -X POST repos/o/r/releases -f tag_name=v1 && gh api -X PATCH repos/o/r/pulls/5 -f state=closed'
 req GH-130.1 GH-130.5 US-15
-says "$SUITE_DIR" no-pr-decisions.sh 'any write to a release is Bertan' \
+says "$SUITE_DIR" no-pr-decisions.sh 'any write to a release is a person' \
   'a release write and a mutation: the release message comes first' \
   'gh api -X POST repos/o/r/releases -f tag_name=v1 && gh api graphql -f query="mutation{mergePullRequest(input:{x:1})}"'
 
@@ -4113,7 +4113,7 @@ check_in "$PUSH_WT/src"        no-git-push.sh BLOCK 'linked worktree, src/: a pu
   'git push origin dev-99'
 check_in "$PUSH_WT/src/deep"   no-git-push.sh BLOCK 'linked worktree, src/deep/: a push of a dev branch' \
   'git push origin dev-99'
-echo "--- a linked worktree standing on a branch that is Bertan's ---"
+echo "--- a linked worktree standing on a branch that is a person's ---"
 # The command names nothing this worktree does not own: a bare push, and then the
 # branch by its own name. Every other refusal here would permit both, so a
 # refusal can only be the test of $CURRENT, and `says` pins which one spoke.
@@ -4122,14 +4122,14 @@ check_in "$PUSH_WT_DEV"  no-git-push.sh BLOCK 'a worktree on a dev branch: a bar
   'git push'
 check_in "$PUSH_WT_DEV"  no-git-push.sh BLOCK 'a worktree on a dev branch: a push naming its own branch' \
   'git push origin dev-05'
-says "$PUSH_WT_DEV" no-git-push.sh 'This worktree is on dev-05, which is Bertan' \
+says "$PUSH_WT_DEV" no-git-push.sh 'This worktree is on dev-05, which is a person' \
   'and refused for standing on it, not for naming something else' 'git push'
 req GH-94.1 US-1
 check_in "$PUSH_WT_MAIN" no-git-push.sh BLOCK 'a worktree on main: a bare push' \
   'git push'
 check_in "$PUSH_WT_MAIN" no-git-push.sh BLOCK 'a worktree on main: a push naming its own branch' \
   'git push origin main'
-says "$PUSH_WT_MAIN" no-git-push.sh 'This worktree is on main, which is Bertan' \
+says "$PUSH_WT_MAIN" no-git-push.sh 'This worktree is on main, which is a person' \
   'and refused for standing on it, not for naming something else' 'git push'
 echo "--- both, reached through a symlink ---"
 # Resolving each path by the directory it names, and not by the spelling $PWD
@@ -12739,7 +12739,7 @@ env_stderr() {  # env_stderr <dir> <PATH> <script> <command> -- what the hook sa
   printf '%s' "$cmd" | jq -Rs '{tool_name:"Bash",tool_input:{command:.}}' \
     | ( cd "$dir" && PATH="$path" CLAUDE_PROJECT_DIR="$REPO_ROOT" "$hook" ) 2>&1 >/dev/null
 }
-PR_MERGE_REFUSAL="Blocked: deciding a pull request is Bertan's call, not an agent's. Opening a PR, commenting on it and editing it are allowed; accepting, rejecting, merging and reopening are not. Leave the PR open and say it is ready to merge."
+PR_MERGE_REFUSAL="Blocked: deciding a pull request is a person's call, not an agent's. Opening a PR, commenting on it and editing it are allowed; accepting, rejecting, merging and reopening are not. Leave the PR open and say it is ready to merge."
 env_says "$ENV_PLAIN" "$WITH_JQ_BIN" no-pr-decisions.sh "$PR_MERGE_REFUSAL" \
   'gh on PATH: the whole refusal, and it is this one the gh-less side is held to' \
   'gh pr merge 5'
@@ -13226,7 +13226,7 @@ echo "--- every refusal of no-git-push.sh says the rule it applies ---"
 req US-7 GH-109.2
 says "$PUSH_WT" no-git-push.sh 'An agent may push only the branch of the linked worktree it is working in, so that it can open a pull request.' \
   'every push refusal opens with the rule it applies' 'git push --force origin wt-branch'
-says "$PUSH_WT" no-git-push.sh 'The destination cannot be read through a quoted payload, so the worktree exception does not apply. Push plainly from the worktree, or leave it to Bertan.' \
+says "$PUSH_WT" no-git-push.sh 'The destination cannot be read through a quoted payload, so the worktree exception does not apply. Push plainly from the worktree, or leave it to a person.' \
   'a wrapped push says why, and to push plainly' "bash -c 'git push origin $PUSH_BRANCH'"
 says "$PUSH_WT" no-git-push.sh 'This command changes directory first, so where the push would land cannot be judged from here.' \
   'a push after cd says the directory moved' "cd src && git push origin $PUSH_BRANCH"
@@ -13268,7 +13268,7 @@ says "$PUSH_WT_DETACHED" no-git-push.sh 'This worktree has no branch checked out
 # this one's, and a prefix keeps matching after that half is deleted.
 says "$PUSH_MAIN" no-git-push.sh 'This is the main checkout, not a linked worktree. Leave the commits on the branch and say what is ready to push.' \
   'a push from the main checkout says what to do instead' 'git push origin feature-x'
-says "$PUSH_WT_DEV" no-git-push.sh "This worktree is on dev-05, which is Bertan's to push." \
+says "$PUSH_WT_DEV" no-git-push.sh "This worktree is on dev-05, which is a person's to push." \
   'a push from a worktree on dev-05 says whose the branch is' 'git push origin dev-05'
 says "$NOT_A_REPO" no-git-push.sh 'The repository directory git reports here could not be resolved, so whether this runs in a linked worktree cannot be judged from here.' \
   'a push where git reports no directory says what could not be judged' 'git push origin x'
@@ -13324,8 +13324,8 @@ for c in 'bash -c "gh pr merge 5"' \
          'gh api -X PATCH repos/o/r/pulls/5 -f state=closed' \
          'gh api graphql -f query="mutation { mergePullRequest(input:{x:1}) }"'
 do
-  says "$ON_DEV" no-pr-decisions.sh "Blocked: deciding a pull request is Bertan's call, not an agent's. Opening a PR, commenting on it and editing it are allowed; accepting, rejecting, merging and reopening are not." \
-    "$c: says a decision is Bertan's, and what stays allowed" "$c"
+  says "$ON_DEV" no-pr-decisions.sh "Blocked: deciding a pull request is a person's call, not an agent's. Opening a PR, commenting on it and editing it are allowed; accepting, rejecting, merging and reopening are not." \
+    "$c: says a decision is a person's, and what stays allowed" "$c"
 done
 says "$ON_DEV" no-pr-decisions.sh 'A shell wrapper does not change what the command decides, and its payload cannot be read. Run it unwrapped.' \
   'a wrapped decision says to run it unwrapped' 'bash -c "gh pr merge 5"'

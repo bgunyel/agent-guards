@@ -249,7 +249,7 @@ CMDS=$(printf '%s\n' "$SCAN" | cs_split)
 # text, and this is what every command rule and line_was_cut read. #202.
 CMDTEXT=$SCAN
 
-DECIDE="Blocked: deciding a pull request is Bertan's call, not an agent's. Opening a PR, commenting on it and editing it are allowed; accepting, rejecting, merging and reopening are not."
+DECIDE="Blocked: deciding a pull request is a person's call, not an agent's. Opening a PR, commenting on it and editing it are allowed; accepting, rejecting, merging and reopening are not."
 
 BASE="Blocked: a pull request may be proposed only into the active dev branch, and the base has to be named in the command. Write: gh pr create --base dev-NN --title ... --body ..."
 
@@ -1482,7 +1482,7 @@ fi
 # named view. A path word is matched whole, so `verify` does not admit
 # `verify-and-anything`.
 RELEASE_READ_VERBS="list view download verify verify-asset"
-RELEASE_WRITE="any write to a release is Bertan's call"
+RELEASE_WRITE="any write to a release is a person's call"
 RELEASE="Blocked: $RELEASE_WRITE, and this repository is public, so a release is visible the moment it changes. Reading one is permitted, as gh release followed by one of: $RELEASE_READ_VERBS. Help is gh help release, or gh help release <verb>."
 
 # Is this one command a gh release read? Asked of cs_gh_args once per verb, so

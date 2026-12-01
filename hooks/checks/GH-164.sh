@@ -54,7 +54,7 @@ section "=== issue #164: PUSH_REFUSE names no push another hook refuses ==="
 
 # NCM164_OPEN is the two sentences the fix kept, and NCM164_REMEDY the one it
 # wrote. NCM164_BARE is the message of the arm that adds no tail.
-NCM164_OPEN='Blocked: pushing to main. CLAUDE.md requires that main is only ever updated by pull request.'
+NCM164_OPEN='Blocked: pushing to main. main is only ever updated by pull request.'
 NCM164_REMEDY='Leave the commits on the branch and say what is ready to push.'
 NCM164_BARE="$NCM164_OPEN $NCM164_REMEDY"
 need_worktree "$PUSH_WT_DEV" 'push dev'

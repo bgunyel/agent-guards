@@ -270,7 +270,7 @@ else
   drift delete_branch_on_merge "$DELETE" true 'a merged branch is never seen as one whose upstream is gone'
   if [ -n "$MISMATCHED" ]; then
     echo "merge settings: DRIFTED from what the branch lifecycle rule requires:$DRIFTED"
-    echo "       Reported, not fixed -- changing a repository setting is Bertan's."
+    echo "       Reported, not fixed -- changing a repository setting is a person's."
   elif [ -n "$DRIFTED" ]; then
     echo "merge settings: NOT FULLY READ -- the API answered without these, so what"
     echo "       rests on them is unknown rather than wrong:$DRIFTED"

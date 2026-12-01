@@ -107,7 +107,7 @@ CMDS=$(printf '%s\n' "$COMMAND" | cs_normalise | cs_split)
 # pytest, or python -m pytest, standing where a command word goes.
 if printf '%s\n' "$CMDS" \
    | grep -qE '^(pytest|python[0-9.]*[[:space:]]+-m[[:space:]]+pytest)([[:space:]]|$)'; then
-  echo "Blocked: bare pytest invocation. CLAUDE.md runs tests through the '$GROUP' dependency group. Use: make test, or uv run --group $GROUP pytest tests/<file>::<test>" >&2
+  echo "Blocked: bare pytest invocation. This repository runs tests through the '$GROUP' dependency group (uv_groups.test in .claude/agent-guards.json). Use: uv run --group $GROUP pytest <args>" >&2
   exit 2
 fi
 
@@ -122,7 +122,7 @@ NAME='(^|[^A-Za-z0-9_.-])pytest([^A-Za-z0-9_.-]|$)'
 while IFS= read -r FRAGMENT; do
   echo "$FRAGMENT" | grep -qE "$NAME" || continue
   if echo "$FRAGMENT" | grep -qE "$OTHER_RUNNER"; then
-    echo "Blocked: that runner reaches pytest outside the '$GROUP' dependency group, which it cannot name. CLAUDE.md runs tests through that group. Use: make test, or uv run --group $GROUP pytest tests/<file>::<test>" >&2
+    echo "Blocked: that runner reaches pytest outside the '$GROUP' dependency group, which it cannot name. This repository runs tests through that group. Use: uv run --group $GROUP pytest <args>" >&2
     exit 2
   fi
   echo "$FRAGMENT" | grep -qE "$UV_RUN" || continue
@@ -130,7 +130,7 @@ while IFS= read -r FRAGMENT; do
   # pytest, and this is what tells the two apart.
   if ! printf '%s' "${FRAGMENT%%pytest*}" \
        | grep -qE -e "--group[[:space:]]+$GROUP_RE([[:space:]]|\$)"; then
-    echo "Blocked: uv run reaches pytest without the '$GROUP' dependency group named first. CLAUDE.md runs tests through that group. Use: make test, or uv run --group $GROUP pytest tests/<file>::<test>" >&2
+    echo "Blocked: uv run reaches pytest without the '$GROUP' dependency group named first. This repository runs tests through that group. Use: uv run --group $GROUP pytest <args>" >&2
     exit 2
   fi
 done <<CS_FRAGMENTS

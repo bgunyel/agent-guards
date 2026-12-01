@@ -556,7 +556,7 @@ check no-pr-decisions.sh BLOCK "TRADE: -f body=\"\$(cat <<'MD' ...)\" is doubt, 
 req GH-202.1 US-15
 check no-pr-decisions.sh BLOCK 'row 9: row 4 with <<MD unquoted, where bash runs the backticks' \
   $'cat > /tmp/new.md <<MD\nMeasured: `gh api -X POST repos/o/r/releases -f tag_name=v1` stays BLOCK.\nMD\ngh api -X PATCH repos/o/r/pulls/196 -F body=@/tmp/new.md'
-says "$SUITE_DIR" no-pr-decisions.sh 'any write to a release is Bertan' \
+says "$SUITE_DIR" no-pr-decisions.sh 'any write to a release is a person' \
   'and it is the release rule that refuses it, reading the backticked write as a command' \
   $'cat > /tmp/new.md <<MD\nMeasured: `gh api -X POST repos/o/r/releases -f tag_name=v1` stays BLOCK.\nMD\ngh api -X PATCH repos/o/r/pulls/196 -F body=@/tmp/new.md'
 req GH-202.1 US-15
@@ -574,7 +574,7 @@ check no-pr-decisions.sh BLOCK "sh <<'EOF' running a merge, beside a gh api read
 # this red either way.
 check no-pr-decisions.sh BLOCK "a quoted body and an unquoted one on one line: the unquoted body's merge still refuses" \
   $'cat > /tmp/a.md <<\'MD\'\n`gh api -X POST repos/o/r/releases -f tag_name=v1`\nMD\ncat > /tmp/b.md <<EOF\nx `gh pr merge 5` y\nEOF\ngh api -X PATCH repos/o/r/pulls/196 -F body=@/tmp/a.md'
-says "$SUITE_DIR" no-pr-decisions.sh "deciding a pull request is Bertan's call" \
+says "$SUITE_DIR" no-pr-decisions.sh "deciding a pull request is a person's call" \
   'and it is the merge that refuses it, not the quoted release write before it' \
   $'cat > /tmp/a.md <<\'MD\'\n`gh api -X POST repos/o/r/releases -f tag_name=v1`\nMD\ncat > /tmp/b.md <<EOF\nx `gh pr merge 5` y\nEOF\ngh api -X PATCH repos/o/r/pulls/196 -F body=@/tmp/a.md'
 

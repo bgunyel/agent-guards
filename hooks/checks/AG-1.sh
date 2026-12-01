@@ -243,7 +243,26 @@ requirement AG-1.7 <<'REQ'
   stops the run, though, at its guard that the report classified the fixture,
   and these rows are the ones that name the requirement.
 REQ
-shape_pin 'AG-1.2:static AG-1.3:static AG-1.4:static AG-1.5:static AG-1.6:static AG-1.7:static'
+requirement AG-1.8 <<'REQ'
+- text: No registered hook, and nothing under `lib/`, names
+  clause-and-effect's `CLAUDE.md`, its `make test`, or Bertan outside its
+  comments. A refusal states its rule as the repository's, and names
+  `.claude/agent-guards.json` where the rule's value is read from there; a
+  decision that is not an agent's is a person's. Which files are read is
+  derived from `hooks.json` and `lib/`, and a file of either that cannot be
+  read is named, not passed.
+- from: AG-1
+- kind: doc-claim
+- status: active
+- direction: static: it reads the registered hooks' and the library's code,
+  comments set aside, and runs the same reader over a fixture that plants each
+  name
+- note: Comments keep their history: a hook's header citing the issue or
+  review that shaped it is the record of why, and is clause-and-effect's
+  history as much as agent-guards'. The skills' prose still says Bertan, and is
+  not a block message; that is a later step's.
+REQ
+shape_pin 'AG-1.2:static AG-1.3:static AG-1.4:static AG-1.5:static AG-1.6:static AG-1.7:static AG-1.8:static'
 
 ag1_bash() {  # ag1_bash <command> -- the Bash tool call
   jq -cn --arg c "$1" '{tool_name:"Bash",tool_input:{command:$c}}'
@@ -384,7 +403,7 @@ done
 for ag1_c in 'uv run --group test pytest tests/' 'uv run --group checkXsuite pytest' 'pytest tests/' 'uvx pytest' 'uv run pytest --group check.suite'; do
   REPO_ROOT="$AG1C" feed "$PATH" pytest-via-uv-group.sh BLOCK "with check.suite declared: $ag1_c" "$(ag1_bash "$ag1_c")"
 done
-REPO_ROOT="$AG1C" feed_says "$PATH" pytest-via-uv-group.sh "uv run --group check.suite pytest tests/<file>::<test>" \
+REPO_ROOT="$AG1C" feed_says "$PATH" pytest-via-uv-group.sh "uv run --group check.suite pytest <args>" \
   'the refusal names the declared group' "$(ag1_bash 'uv run --group test pytest')"
 for ag1_c in 'alembic upgrade head' 'uvx alembic upgrade head' 'uv run alembic upgrade head'; do
   REPO_ROOT="$AG1C" feed "$PATH" alembic-via-uv-group.sh ALLOW "no migrations group declared, the guard is off: $ag1_c" "$(ag1_bash "$ag1_c")"
@@ -456,5 +475,33 @@ holds 'a project directory that is not there: no plan, and the reason' "$AG1_HK_
 holds 'naming the directory' "$AG1_HK_ABSENT" "# $AG1/absent, so it has no repository to read."
 holds 'and it exits 1' "$AG1_HK_ABSENT" 'exit=1'
 tok 'and prints no command' '0' "$(printf '%s\n' "$AG1_HK_ABSENT" | grep -c '^git ')"
+
+# STEP 3f: NO MESSAGE CITES CLAUSE-AND-EFFECT'S CLAUDE.md, ITS make test, OR BERTAN.
+req AG-1.8
+ag1_cited() {  # ag1_cited <hooks.json> <hooks dir> -- <file>: <line> for each name in code, or <file>: unread
+  local f
+  { jq -r '.hooks[][] | .hooks[] | .command? // empty' "$1" \
+      | sed -n 's|.*/hooks/\([^/" ]*\.sh\).*|\1|p'
+    ( cd -- "$2" && for f in lib/*.sh; do [ -e "$f" ] && printf '%s\n' "$f"; done )
+  } | LC_ALL=C sort -u | while IFS= read -r f; do
+    if [ ! -r "$2/$f" ]; then printf '%s: unread\n' "$f"; continue; fi
+    grep -v '^[[:space:]]*#' "$2/$f" | grep -oE 'CLAUDE\.md|make test|Bertan' | sed "s|^|$f: |"
+  done
+}
+AG1_CITED_N=$( { jq -r '.hooks[][] | .hooks[] | .command? // empty' "$SETTINGS" \
+  | sed -n 's|.*/hooks/\([^/" ]*\.sh\).*|\1|p'; ls "$HOOKS"/lib/*.sh; } | sort -u | grep -c .)
+tok 'the files read are derived, and are more than a handful' 'yes' "$([ "$AG1_CITED_N" -ge 5 ] && echo yes || echo "no: $AG1_CITED_N")"
+tok 'no registered hook, and nothing under lib/, names CLAUDE.md, make test or Bertan in its code' '' "$(ag1_cited "$SETTINGS" "$HOOKS")"
+AG1_CITE="$AG1/cited"
+mkdir -p "$AG1_CITE/lib"
+printf '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"bash ${CLAUDE_PLUGIN_ROOT}/hooks/a.sh"},{"type":"command","command":"bash ${CLAUDE_PLUGIN_ROOT}/hooks/gone.sh"}]}]}}' > "$AG1_CITE/hooks.json"
+printf '#!/bin/bash\n# CLAUDE.md and Bertan in a comment are history\necho "Blocked: CLAUDE.md says so. Use: make test"\n  # make test, indented\n' > "$AG1_CITE/a.sh"
+printf 'X="it is Bertan'"'"'s"\n' > "$AG1_CITE/lib/l.sh"
+printf 'echo "CLAUDE.md, but not registered"\n' > "$AG1_CITE/unregistered.sh"
+tok 'the reader names each name in code, a registered hook that cannot be read, and the library; comments and unregistered files are not read' \
+'a.sh: CLAUDE.md
+a.sh: make test
+gone.sh: unread
+lib/l.sh: Bertan' "$(ag1_cited "$AG1_CITE/hooks.json" "$AG1_CITE")"
 
 sourced_to_end
