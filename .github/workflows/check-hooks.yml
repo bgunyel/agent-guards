@@ -120,6 +120,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # THE CI SCRIPT'S OWN TESTS (agent-guards step 4b), carried from
+  # clause-and-effect's tests/ at e59a02d, where its pytest suite ran them. A job
+  # of its own, not a step before the suite: a failing step there would skip
+  # the suite and its report and leave a red check-hooks that says nothing
+  # about the suite. The runner's python3 is the 3.12 the tests require, and
+  # pipx, on the runner image, runs a pinned pytest without a project.
+  ci-script-tests:
+    name: check_hooks_ci.py tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: run the tests
+        run: |
+          python3.12 --version
+          pipx run --spec 'pytest==8.3.5' pytest -q -p no:cacheprovider tests/test_check_hooks_ci.py
+
   check-hooks:
     name: check-hooks
     runs-on: ubuntu-24.04
