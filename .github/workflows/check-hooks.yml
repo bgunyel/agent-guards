@@ -86,15 +86,31 @@
 # #203 will add `merge_group`. For that event `github.sha` is the merge-queue
 # commit, which is what the checkout falls back to, and verify-merge is scoped
 # to pull_request because a merge-queue commit is a different shape.
+#
+# AGENT-GUARDS RUNS IT ON A PUSH TO A DEV BRANCH TOO (agent-guards step 4a).
+# clause-and-effect reaches dev-NN only through pull requests; agent-guards'
+# work is pushed to dev-NN directly, so a pull_request trigger alone never ran
+# the suite here. A push run tests the commit pushed, `github.sha`, which the
+# checkout already falls back to, and skips verify-merge, which is about a
+# pull request's merge. Its title opens with `push`, never `#<n> `, and
+# rerun-on-base-move.sh lists only `event=pull_request` runs, so it never
+# takes one for a pull request's own run. Pull requests into dev-* keep
+# everything above.
 name: hook checks
 # The pull request's number opens every run's title, because a run's REST record
-# names the pull request that started it nowhere else (#208).
-run-name: '#${{ github.event.pull_request.number }} ${{ github.event.pull_request.title }}'
+# names the pull request that started it nowhere else (#208). A push run's
+# opens with `push`, and names the branch.
+run-name: >-
+  ${{ github.event_name == 'pull_request'
+      && format('#{0} {1}', github.event.pull_request.number, github.event.pull_request.title)
+      || format('push to {0}', github.ref_name) }}
 
 on:
   pull_request:
     branches: ['dev-*']
     types: [opened, synchronize, reopened, edited]
+  push:
+    branches: ['dev-*']
 
 permissions:
   contents: read
@@ -177,7 +193,7 @@ jobs:
           # so the suite gets the runner's user and paths and nothing else.
           sudo unshare --net -- sudo -u "$(id -un)" \
             env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 \
-            bash -c 'echo "network inside the suite'\''s namespace:"; cat /proc/net/dev; exec bash .claude/hooks/check-hooks.sh' \
+            bash -c 'echo "network inside the suite'\''s namespace:"; cat /proc/net/dev; exec bash hooks/check-hooks.sh' \
             2>&1 | tee "$out/check-hooks.log"
           echo "${PIPESTATUS[0]}" > "$out/exit_status"
           exit 0

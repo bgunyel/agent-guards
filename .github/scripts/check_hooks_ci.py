@@ -67,7 +67,7 @@ Two subcommands, one per thing a green run has to be true about:
     line right before it is that check's own message at column 0, and the
     suite exits right after it; no run measured so far has taken that path.
     Two sweeps found no other, and each is evidence only of what it read: one
-    over the text of `.claude/hooks/` for `echo`, `printf`, `awk` and
+    over the text of `hooks/` for `echo`, `printf`, `awk` and
     `sed 's/^/…/'` printers and heredocs, whose every other hit writes into a
     `fail` message or into output a check captures, and one over the logs of
     four full runs of the suite, none of which took that path either (review
@@ -120,7 +120,7 @@ logger = logging.getLogger(__name__)
 
 OK_PREFIX = "  ok   "
 FAIL_PREFIX = "  FAIL "
-# What `fail` in .claude/hooks/checks/library.sh puts in front of every line of
+# What `fail` in hooks/checks/library.sh puts in front of every line of
 # its message after the first (#224). Seven spaces, the width of FAIL_PREFIX, so
 # a continuation line stands under the message's first character. It has to be
 # three or more, or a row line would open with it. The library spells it too,
