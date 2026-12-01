@@ -979,6 +979,14 @@ a-writer-wrapped-under-a-name-with-a-hyphen%no-git-push.sh%s/^check_push() {$/wr
 a-writer-wrapped-after-a-separator%no-git-push.sh%s/^check_push() {$/: ; wrap() { check_push "$1" "$2"; }\ncheck_push() {/;s/^    check_push "\$CMD" "\$ARGS" || exit 2$/    wrap "$CMD" "$ARGS" || exit 2; wrap "$CMD" "$ARGS" || exit 2/%GH-181.2%caught
 a-writer-wrapped-by-an-indented-keyword%no-git-push.sh%s/^check_push() {$/  function wrap { check_push "$1" "$2"; }\ncheck_push() {/;s/^    check_push "\$CMD" "\$ARGS" || exit 2$/    wrap "$CMD" "$ARGS" || exit 2; wrap "$CMD" "$ARGS" || exit 2/%GH-181.2%caught
 a-writer-wrapped-with-a-blank-in-its-parentheses%no-git-push.sh%s/^check_push() {$/wrap ( ) {\n  check_push "$1" "$2"\n}\ncheck_push() {/;s/^    check_push "\$CMD" "\$ARGS" || exit 2$/    wrap "$CMD" "$ARGS" || exit 2; wrap "$CMD" "$ARGS" || exit 2/%GH-181.2%caught
+report-reads-its-grandparent%report-stale-branches.sh%s@^PROJECT="\${CLAUDE_PROJECT_DIR:-\$(pwd)}"$@PROJECT="$(cd "$(dirname "$0")/../.." \&\& pwd)"@%AG-1.6%caught
+test-group-dot-unescaped%pytest-via-uv-group.sh%s@^GROUP_RE=\${GROUP//\./\[\.\]}$@GROUP_RE=$GROUP@%AG-1.5%caught
+undeclared-test-group-not-off%pytest-via-uv-group.sh%s/^\[ -n "\$GROUP" \] || exit 0$/[ -n "$GROUP" ] || GROUP=test/%AG-1.5%caught
+undeclared-migrations-group-not-off%alembic-via-uv-group.sh%s/^\[ -n "\$GROUP" \] || exit 0$/[ -n "$GROUP" ] || GROUP=migrations/%AG-1.5%caught
+config-edit-permitted%append-only-docs-edit.sh%s@^  \*/\.claude/agent-guards\.json)$@  */.claude/no-such-file-at-all.json)@%AG-1.3%caught
+config-bash-permitted%append-only-docs.sh%s@^CONFIG_PATH_RE=.*$@CONFIG_PATH_RE='no-such-file-at-all'@%AG-1.3%caught
+malformed-config-permits%lib/command-scan.sh%/^    BAD\$'\\n'\*)$/,/return 2 ;;/s/return 2 ;;/return 0 ;;/%AG-1.1%caught
+refusal-cites-claude-md-again%no-commit-to-main.sh%s/^PUSH_REFUSE="Blocked: pushing to main\. main is/PUSH_REFUSE="Blocked: pushing to main. CLAUDE.md says main is/%AG-1.8%caught
 selftest-anchor-that-matches-nothing%lib/command-scan.sh%s/CS_NO_SUCH_VARIABLE_IS_DEFINED_HERE/x/%FR-4%did-not-apply
 selftest-registered-against-the-wrong-requirement%lib/command-scan.sh%/^CS_WRAP_OPTION_WORDS=/s/nohup|//%GH-100%survived
 MUTATIONS

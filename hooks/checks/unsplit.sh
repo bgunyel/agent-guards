@@ -7693,10 +7693,23 @@ HK_HELD=$(hk_run "$HK" "$HK_PRS_R" "$HK_PRS_HELD")
 HK_DUE=$(hk_run "$HK" "$HK_PRS_R" "$HK_PRS_DUE")
 # Seven worktree branches and four rotated-past dev branches are stale; main,
 # dev-05 and hk-gone-open are clear; hk-gone-unclassified has no pull request.
-case "$HK_NOTDUE" in *'# report: 3 other branch(es) are clear; 11 stale, 1 unclassified.'*) ;; *)
-  echo "the housekeeping fixture's report did not classify its branches as built; the checks against it prove nothing" >&2
-  printf '%s\n' "$HK_NOTDUE" >&2
-  exit 1 ;;
+#
+# A FIXTURE NOT CLASSIFIED AS BUILT IS A FAIL, AND THE RUN GOES ON. Every check
+# below reads this fixture, so where the report did not classify it they prove
+# nothing, and this FAIL comes first to say so; the ones after it fail too, on a
+# plan that prints no command, so nothing below runs anything against the
+# fixture. It stopped the run until 3g: the report put back on its own
+# grandparent misses this fixture, which stands in a plugin layout outside it,
+# and stopping here hid AG-1.6's checks, sourced later, from the mutation
+# harness, which reads a run that prints no matrix as did-not-complete and never
+# as caught. A failing run that completes names every requirement it breaks.
+req GH-70.2 GH-100
+case "$HK_NOTDUE" in
+  *'# report: 3 other branch(es) are clear; 11 stale, 1 unclassified.'*)
+    pass static 'the housekeeping fixture'"'"'s report classifies its branches as built' ;;
+  *) fail static '%s\n%s' \
+       "the housekeeping fixture's report did not classify its branches as built; the checks against it prove nothing" \
+       "$HK_NOTDUE" ;;
 esac
 
 echo "--- the sweep ---"
@@ -11824,7 +11837,7 @@ MUT_ROWS=$(awk '/^MUTATIONS=\$\(cat <</ { f = 1; next }
 # moves when a mutation is registered, which is the edit it is here to make
 # visible.
 tok 'the registry holds as many mutations as this suite expects' \
-    '191' "$(printf '%s\n' "$MUT_ROWS" | grep -c '%')"
+    '199' "$(printf '%s\n' "$MUT_ROWS" | grep -c '%')"
 MUT_BAD=
 MUT_OUTCOMES=
 mapfile -t MUT_REQ_SPLIT < <(requirements_split "$HOOKS/requirements.md")
@@ -11953,7 +11966,7 @@ tok 'one registered mutation is expected not to apply' \
 tok 'and one is expected to survive, being registered against the wrong requirement' \
     '1' "$(printf '%s' "$MUT_OUTCOMES" | grep -c '^survived$')"
 tok 'and every other registered mutation is expected to be caught' \
-    '189' "$(printf '%s' "$MUT_OUTCOMES" | grep -c '^caught$')"
+    '197' "$(printf '%s' "$MUT_OUTCOMES" | grep -c '^caught$')"
 
 # ISSUE #148: EVERY COUNT ABOUT THE REGISTRY IS DERIVED BY `--list`, AND THE
 # DISTINCTION THAT SAYS WHICH NUMBERS THIS FILE STILL WRITES AS LITERALS.
