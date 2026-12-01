@@ -1,0 +1,137 @@
+# The mutation harness, run on demand and split across parallel jobs
+# (agent-guards step 4c).
+#
+# hooks/mutate-hooks.sh re-runs every mutation claim the suite makes: one full
+# run of check-hooks.sh per registered row, plus a baseline. A whole-registry
+# pass is about 200 runs, a day of one machine, and a hosted job stops at six
+# hours. So the rows are dealt round-robin into shards, each shard is a job of
+# its own with its own baseline, and the jobs run side by side. Round-robin
+# rather than in blocks because the registry is grouped by file, and a block of
+# one file's rows would put that file's slow ones in one shard.
+#
+# ON DEMAND ONLY. It runs when started -- before a dev-NN -> main merge is the
+# plan (decided 2026-12-01) -- and on no push or schedule, so it costs nothing
+# when not run. `rows` takes row IDs to run a few; empty is the whole registry.
+#
+# THE SAME ISOLATION AS check-hooks.yml: a read-only token, no credential left
+# by checkout, and the harness run under `env -i` in a network namespace with
+# only a downed loopback. The harness runs the suite, and the suite needs
+# neither a token nor a network; a mutation that reached for one should fail
+# here rather than succeed against the world.
+name: mutations
+run-name: >-
+  ${{ format('mutations on {0}: {1}', github.ref_name, inputs.rows != '' && inputs.rows || 'the whole registry') }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      rows:
+        description: 'Row IDs to run, separated by spaces; empty for the whole registry'
+        required: false
+        default: ''
+      shards:
+        description: 'How many parallel jobs, 1 to 20'
+        required: false
+        default: '20'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutations-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: deal the rows into shards
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.deal.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The inputs reach the shell through the environment, never through the
+      # script's text. Every ID asked for must be a row of the registry as
+      # `--list` prints it, and the shard count a number from 1 to 20.
+      - name: deal
+        id: deal
+        env:
+          ROWS: ${{ inputs.rows }}
+          SHARDS: ${{ inputs.shards }}
+        run: |
+          set -euo pipefail
+          all=$(bash hooks/mutate-hooks.sh --list \
+            | awk 'NR > 1 && $3 ~ /^(caught|survived|did-not-apply|did-not-complete)$/ { print $1 }')
+          [ -n "$all" ] || { echo "::error::--list named no rows"; exit 1; }
+          if [ -n "$ROWS" ]; then
+            ids=$(printf '%s\n' $ROWS)
+            unknown=$(printf '%s\n' "$ids" | grep -vxF -f <(printf '%s\n' "$all") || true)
+            [ -z "$unknown" ] || { echo "::error::not rows of the registry: $(echo $unknown)"; exit 1; }
+          else
+            ids=$all
+          fi
+          case "$SHARDS" in ''|*[!0-9]*) echo "::error::shards is not a number: $SHARDS"; exit 1 ;; esac
+          [ "$SHARDS" -ge 1 ] && [ "$SHARDS" -le 20 ] || { echo "::error::shards is not 1 to 20: $SHARDS"; exit 1; }
+          n=$(printf '%s\n' "$ids" | grep -c .)
+          [ "$SHARDS" -le "$n" ] || SHARDS=$n
+          echo "$n rows into $SHARDS shards"
+          matrix=$(printf '%s\n' "$ids" | jq -Rnc --argjson k "$SHARDS" '
+            [inputs] | to_entries | group_by(.key % $k)
+            | map({shard: (.[0].key % $k + 1), rows: (map(.value) | join(" "))})
+            | {include: .}')
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$matrix" | jq -r '.include[] | "shard \(.shard): \(.rows)"'
+
+  mutate:
+    name: shard ${{ matrix.shard }}
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: refuse a credential the harness could reach
+        run: |
+          if [ -n "${GITHUB_TOKEN:-}${GH_TOKEN:-}" ]; then
+            echo "::error::a token is in the harness's environment"
+            exit 1
+          fi
+          found=0
+          git config --get-regexp '^http\..*\.extraheader$' || found=$?
+          [ "$found" -eq 1 ] || { echo "::error::checkout left a credential, or git config exited $found"; exit 1; }
+
+      - name: run the shard's rows
+        env:
+          ROWS: ${{ matrix.rows }}
+        run: |
+          out="$RUNNER_TEMP/mutations"
+          mkdir -p "$out"
+          echo "rows: $ROWS"
+          set +e
+          sudo unshare --net -- sudo -u "$(id -un)" \
+            env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 ROWS="$ROWS" \
+            bash -c 'exec bash hooks/mutate-hooks.sh -v $ROWS' \
+            2>&1 | tee "$out/mutations.log"
+          status=${PIPESTATUS[0]}
+          echo "mutate-hooks.sh exited $status"
+          exit "$status"
+
+      - name: upload the log
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        with:
+          name: mutations-shard-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/mutations/mutations.log
+          if-no-files-found: error
