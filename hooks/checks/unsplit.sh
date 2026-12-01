@@ -7539,7 +7539,7 @@ done
 set +f
 
 section "=== the housekeeping generator prints only what the sweep and rotation permit ==="
-# .claude/skills/housekeeping/housekeeping-commands.sh turns the report into
+# skills/housekeeping/housekeeping-commands.sh turns the report into
 # commands for Bertan to run: `git worktree remove`, `git branch -d` and
 # `git push origin --delete`. It runs none of them, but a person pasting its
 # output runs all of them, so what it prints is held here the way a hook's
@@ -7556,12 +7556,19 @@ section "=== the housekeeping generator prints only what the sweep and rotation 
 # check that a plan CONTAINS a command is no evidence that the plan succeeds --
 # the limit the sweep section names for its own literals.
 #
-# The generator and the real report are copied into a fixture repository whose
-# origin is a bare repository beside it, as the #100 section does. gh is a
+# The generator and the real report are copied into a plugin layout of their
+# own, outside every fixture repository, as the plugin installs them (AG-1.7):
+# the generator is handed the repository as CLAUDE_PROJECT_DIR and run from /.
+# The repository's origin is a bare repository beside it, as the #100 section
+# does. gh is a
 # stand-in answering the report's read and the generator's read from separate
 # files, dispatched on the fields asked for. The --jq filters are not run by it
 # and are pinned as literals at the end.
 HK_GEN="$SUITE_DIR/../skills/housekeeping/housekeeping-commands.sh"
+HK_PLUGIN="$FIXTURES/hk-plugin"
+mkdir -p "$HK_PLUGIN/hooks" "$HK_PLUGIN/skills/housekeeping"
+cp "$HOOKS/report-stale-branches.sh" "$HK_PLUGIN/hooks/"
+cp "$HK_GEN" "$HK_PLUGIN/skills/housekeeping/"
 HK="$FIXTURES/hk"
 HK_ORIGIN="$FIXTURES/hk-origin.git"
 HK_BIN="$FIXTURES/hk-bin"
@@ -7596,10 +7603,6 @@ done
 git clone -q --bare "$HK" "$HK_ORIGIN"
 $HG remote add origin "$HK_ORIGIN"
 $HG fetch -q origin
-mkdir -p "$HK/.claude/hooks" "$HK/.claude/skills/housekeeping"
-cp "$HOOKS/report-stale-branches.sh" "$HK/.claude/hooks/"
-cp "$HK_GEN" "$HK/.claude/skills/housekeeping/"
-echo '.claude/' >> "$HK/.git/info/exclude"
 # The main checkout stands on dev-04, the shape of the #126 repro.
 $HG checkout -q dev-04
 for b in hk-merged hk-dirty hk-broken hk-live hk-gone hk-gone-unclassified hk-gone-open dev-02; do
@@ -7681,8 +7684,8 @@ cp "$HK_PRS_BASE" "$HK_PRS_DUE"
 printf '20\tdev-05\tmain\tMERGED\n' >> "$HK_PRS_DUE"
 
 hk_run() {  # hk_run <repo> <report prs file> <generator prs file> -- output, then the exit status
-  ( cd / && PATH="$HK_BIN:$PATH" HK_PRS_REPORT="$2" HK_PRS_GEN="$3" \
-      bash "$1/.claude/skills/housekeeping/housekeeping-commands.sh" 2>/dev/null
+  ( cd / && PATH="$HK_BIN:$PATH" HK_PRS_REPORT="$2" HK_PRS_GEN="$3" CLAUDE_PROJECT_DIR="$1" \
+      bash "$HK_PLUGIN/skills/housekeeping/housekeeping-commands.sh" 2>/dev/null
     echo "exit=$?" )
 }
 HK_NOTDUE=$(hk_run "$HK" "$HK_PRS_R" "$HK_PRS_BASE")
@@ -7808,10 +7811,7 @@ req GH-100
 hk_bare_fixture() {  # hk_bare_fixture <dir> [origin url]
   git init -q -b main "$1"
   git -C "$1" -c user.email=checks@example.invalid -c user.name=checks commit -q --allow-empty -m base
-  [ -n "$2" ] && git -C "$1" remote add origin "$2"
-  mkdir -p "$1/.claude/hooks" "$1/.claude/skills/housekeeping"
-  cp "$HOOKS/report-stale-branches.sh" "$1/.claude/hooks/"
-  cp "$HK_GEN" "$1/.claude/skills/housekeeping/"
+  if [ -n "$2" ]; then git -C "$1" remote add origin "$2"; fi
 }
 hk_bare_fixture "$FIXTURES/hk-noorigin"
 hk_bare_fixture "$FIXTURES/hk-unreachable" "$FIXTURES/hk-no-such-origin.git"

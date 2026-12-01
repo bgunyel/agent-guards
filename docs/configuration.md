@@ -4,14 +4,15 @@ Each repository that installs agent-guards says what is specific to it in one
 committed file, `.claude/agent-guards.json`. The hooks hold the rules; this
 file holds the repository's names for the things the rules are about.
 
-**Status (step 3e): both keys are read.** `cs_config` in
+**Status (step 3e′): both keys are read.** `cs_config` in
 `hooks/lib/command-scan.sh` is the one reader, with every refusal below
 (requirement AG-1.1). Both append-only hooks guard the folders it declares and
 the file itself (AG-1.2, AG-1.3); the pytest and Alembic hooks pin their tool to
 the group it declares, and are off where it declares none (AG-1.5); which
 hooks read it is derived (AG-1.4); and `report-stale-branches.sh` reports on
-the project it is handed, the one the file is read from (AG-1.6). This document
-marks what each later sub-step adds.
+the project it is handed, the one the file is read from (AG-1.6), as does the
+housekeeping skill's generator, which runs the report beside it in the plugin
+(AG-1.7). This document marks what each later sub-step adds.
 
 ## Where it is read from
 
@@ -119,3 +120,4 @@ protected; it does not change *how* a path is matched.
 | 3c | Both append-only hooks read `protected_folders`; the file guards itself. |
 | 3d | The pytest and Alembic hooks read `uv_groups`. |
 | 3e | `report-stale-branches.sh` finds the project from `CLAUDE_PROJECT_DIR`. |
+| 3e′ | The housekeeping generator finds it the same way, and the report in the plugin's `hooks/`. |

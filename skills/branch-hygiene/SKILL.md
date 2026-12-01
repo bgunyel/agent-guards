@@ -27,7 +27,7 @@ rather than argued about: `git worktree prune` removes worktree entries too,
 and deciding whether pruning an administrative file is really *removing a
 worktree* is a distinction a reader would have to get right unprompted, for no
 gain over simply reserving both.
-`.claude/hooks/no-git-push.sh` refuses both of the pushes a rotation needs — the
+`hooks/no-git-push.sh` refuses both of the pushes a rotation needs — the
 first push of `dev-NN+1`, and the remote deletion of `dev-NN` — from anywhere,
 correctly. Issue #41 considered carving a hook exception for this skill and
 rejected it: the exception would reopen the wholesale and deletion forms that
@@ -56,7 +56,7 @@ closed-without-merge pull request would discard the work.
 
 ### 2. Report what is stale
 
-Part of this now runs on its own. `.claude/hooks/report-stale-branches.sh` is a
+Part of this now runs on its own. `hooks/report-stale-branches.sh` is a
 `SessionStart` hook that does the pruning fetch, reads every pull request, and
 reports stale branches and the worktrees standing on them — the read-only half
 of this step, and nothing else: it removes nothing, which is why it is named
@@ -68,9 +68,9 @@ commit dates, and any pull request merged or closed since the session started.
 Bertan's, for the reason the rotation is, and an agent that has produced the
 report stops there.
 
-That fetch is also what arms `.claude/hooks/no-work-on-stale-branch.sh`, which
+That fetch is also what arms `hooks/no-work-on-stale-branch.sh`, which
 refuses a commit on a branch whose work is over, and — since #144 —
-`.claude/hooks/no-pr-decisions.sh`, which judges a pull request's base against
+`hooks/no-pr-decisions.sh`, which judges a pull request's base against
 the active dev branch it derives from those same refs. Both hooks are exactly as
 fresh as that fetch; when the report says the fetch failed, neither of the stale
 guard's two detectors is armed for that session, and a base is judged against
@@ -209,7 +209,7 @@ branch* entry states the lifetime this enforces: a worktree branch exists for
 one pull request, and the worktree that produced it is not reused afterwards.
 
 Also Bertan's. Removing a worktree is one of the acts that entry names, which is
-why `.claude/hooks/report-stale-branches.sh` names what is over and removes
+why `hooks/report-stale-branches.sh` names what is over and removes
 nothing, and why its name is `report-`.
 
 **Cadence: manual, and unscheduled.** Nothing runs this and nothing reminds
@@ -217,7 +217,7 @@ anyone to. That is a deliberate position rather than an omission: a merged
 worktree branch left lying about locally costs nothing except a line in the
 report, and the one way it could cost something — work committed onto it after
 its pull request merged — is refused by
-`.claude/hooks/no-work-on-stale-branch.sh` whether or not anyone has swept. So
+`hooks/no-work-on-stale-branch.sh` whether or not anyone has swept. So
 this is run when the report has accumulated enough to be worth clearing, and a
 rotation is the natural moment: every branch in flight was merged or retargeted
 before it, so the report just after one names very nearly the whole backlog.
@@ -364,7 +364,7 @@ against `git worktree list` rather than inferred from the exit codes above.
 
 There is no `git push origin --delete` in this procedure.
 `delete_branch_on_merge` has already taken the remote half, and if it had not,
-`.claude/hooks/no-git-push.sh` would refuse the deletion form anyway.
+`hooks/no-git-push.sh` would refuse the deletion form anyway.
 
 What must be true at the end: every branch the report called stale is gone
 locally, every worktree that stood on one is gone, every unclassified branch is

@@ -221,7 +221,29 @@ requirement AG-1.6 <<'REQ'
   it that grandparent as its project; a report that read its own location
   passes all of them, and fails here.
 REQ
-shape_pin 'AG-1.2:static AG-1.3:static AG-1.4:static AG-1.5:static AG-1.6:static'
+requirement AG-1.7 <<'REQ'
+- text: The housekeeping skill's `housekeeping-commands.sh` plans for the
+  project it is handed as `CLAUDE_PROJECT_DIR`, or for the working directory
+  where that is unset, and runs the report that ships beside it in the
+  plugin, `../../hooks/report-stale-branches.sh`; not the repository three
+  levels above where it stands, nor a report under that repository's
+  `.claude/hooks/`, which installed as a plugin are the plugin cache's and
+  nothing. A copy in a plugin layout outside every repository plans for the
+  repository it is handed; one handed no project, run from a linked worktree,
+  plans for that worktree's repository and names its main checkout; and one
+  handed a directory that is not there prints no command, says it could not
+  enter the directory, naming it, and exits 1.
+- from: AG-1
+- kind: defect-permitting
+- status: active
+- direction: static: it runs the generator from a plugin layout of copies,
+  against a fixture repository and a gh stand-in
+- note: The housekeeping section's fixture is the same plugin layout since
+  this entry, so a generator that read its own location fails there too; it
+  stops the run, though, at its guard that the report classified the fixture,
+  and these rows are the ones that name the requirement.
+REQ
+shape_pin 'AG-1.2:static AG-1.3:static AG-1.4:static AG-1.5:static AG-1.6:static AG-1.7:static'
 
 ag1_bash() {  # ag1_bash <command> -- the Bash tool call
   jq -cn --arg c "$1" '{tool_name:"Bash",tool_input:{command:$c}}'
@@ -398,5 +420,41 @@ REPORT_PROJECT="$AG1/absent" report_says "$PATH" "$AG1_PLUGIN/report-stale-branc
   'a project directory that is not there: the branches were not read, and it exits 0'
 REPORT_PROJECT="$AG1/absent" report_says "$PATH" "$AG1_PLUGIN/report-stale-branches.sh" "$AG1/absent, so neither" \
   'and the report names the directory'
+
+# STEP 3e′: THE HOUSEKEEPING SKILL PLANS FOR THE PROJECT IT IS HANDED.
+req AG-1.7
+AG1_HK="$AG1/hk-project"
+AG1_HKG="git -C $AG1_HK -c user.email=checks@example.invalid -c user.name=checks"
+git init -q -b main "$AG1_HK" \
+  && $AG1_HKG commit -q --allow-empty -m base \
+  && git clone -q --bare "$AG1_HK" "$AG1/hk-origin.git" \
+  && $AG1_HKG remote add origin "$AG1/hk-origin.git" \
+  && $AG1_HKG fetch -q origin \
+  && $AG1_HKG worktree add -q -b ag1-wt "$AG1/hk-worktree" \
+  && [ -x "$HK_BIN/gh" ] && [ -f "$HK_PLUGIN/skills/housekeeping/housekeeping-commands.sh" ] || {
+  echo "the AG-1.7 repository, worktree and plugin layout were not made; the checks against them would prove nothing" >&2
+  exit 1
+}
+ag1_hk() {  # ag1_hk <cwd> <project, empty for none> -- the generator's output, then its exit status
+  ( cd -- "$1" || exit
+    if [ -n "$2" ]; then export CLAUDE_PROJECT_DIR="$2"; else unset CLAUDE_PROJECT_DIR; fi
+    PATH="$HK_BIN:$PATH" HK_PRS_REPORT="$HK_PRS_R" HK_PRS_GEN="$HK_PRS_BASE" \
+      bash "$HK_PLUGIN/skills/housekeeping/housekeeping-commands.sh" 2>/dev/null
+    echo "exit=$?" )
+}
+AG1_HK_HANDED=$(ag1_hk / "$AG1_HK")
+AG1_HK_CWD=$(ag1_hk "$AG1/hk-worktree" '')
+AG1_HK_ABSENT=$(ag1_hk / "$AG1/absent")
+holds 'a copy in a plugin layout outside every repository plans for the repository it is handed' \
+  "$AG1_HK_HANDED" '# Housekeeping for hk-project, from a report run just now.'
+holds 'and that plan is a plan: exit 0' "$AG1_HK_HANDED" 'exit=0'
+holds 'one handed no project, run from a linked worktree, plans for its repository and names the main checkout' \
+  "$AG1_HK_CWD" '# Housekeeping for hk-project, from a report run just now.'
+holds 'and exits 0' "$AG1_HK_CWD" 'exit=0'
+holds 'a project directory that is not there: no plan, and the reason' "$AG1_HK_ABSENT" \
+  '# No commands: this file could not enter the project directory'
+holds 'naming the directory' "$AG1_HK_ABSENT" "# $AG1/absent, so it has no repository to read."
+holds 'and it exits 1' "$AG1_HK_ABSENT" 'exit=1'
+tok 'and prints no command' '0' "$(printf '%s\n' "$AG1_HK_ABSENT" | grep -c '^git ')"
 
 sourced_to_end

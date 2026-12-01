@@ -5,11 +5,17 @@ description: Print the exact housekeeping commands this repository needs right n
 
 # Housekeeping commands
 
-Run the generator and relay what it prints:
+Run the generator from any checkout of the repository, and relay what it
+prints:
 
 ```bash
-bash .claude/skills/housekeeping/housekeeping-commands.sh
+bash "${CLAUDE_SKILL_DIR}/housekeeping-commands.sh"
 ```
+
+It plans for the project in `CLAUDE_PROJECT_DIR`, or for the working directory
+where that is unset, and reads the main checkout from `git worktree list`, so a
+linked worktree is as good a place to run it from as the main checkout. Paths
+below such as `hooks/report-stale-branches.sh` are the agent-guards plugin's.
 
 Then stop. Every command it prints is a *reserved act* in `CONTEXT.md` —
 removing a worktree, deleting a worktree branch, rotating the dev branch — so
@@ -32,13 +38,13 @@ never as *nothing to do*.
 ## Why it is a script and not a procedure
 
 Which worktree branch is stale is decided once, by
-`.claude/hooks/report-stale-branches.sh`, and the generator reads that report's
+`hooks/report-stale-branches.sh`, and the generator reads that report's
 lines rather than re-deriving them. What it adds is only the checks a person
 would make before removing something: whether a lock's session is still alive,
 whether a worktree holds uncommitted files, whether a branch is checked out in
 the main checkout, and whether a dev branch may be deleted. The script's header
 states each rule and which way it errs when it cannot tell — always toward
-printing no removal. `.claude/hooks/check-hooks.sh` drives it against a fixture
+printing no removal. `hooks/check-hooks.sh` drives it against a fixture
 repository and executes the plan it prints.
 
 A dev branch is deleted on the same four conditions whether it is the active one

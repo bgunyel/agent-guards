@@ -60,14 +60,29 @@
 # to, so a caller can tell "nothing to do" from "could not tell".
 PRS_TIMEOUT=10
 
-ROOT=$(cd "$(dirname "$0")/../../.." && pwd) || exit 1
-cd "$ROOT" || exit 1
+# THE PROJECT AND THE REPORT (agent-guards AG-1.7). This file ships in the
+# agent-guards plugin, at skills/housekeeping/, and installed the directory
+# three levels above it is the plugin cache's, which is no repository. So the
+# project is the one Claude Code hands a hook, CLAUDE_PROJECT_DIR, or the
+# working directory where that is unset, as report-stale-branches.sh and
+# cs_config find it. An agent's shell does not carry the variable, so the
+# working directory is the usual answer, and any checkout of the repository
+# will do: the main checkout is read from `git worktree list` below, not from
+# where this file stands. The report is the one beside this file in the
+# plugin, at hooks/.
+HERE=$(cd -- "$(dirname -- "$0")" && pwd) || exit 1
+ROOT=${CLAUDE_PROJECT_DIR:-$(pwd)}
+cd -- "$ROOT" 2>/dev/null || {
+  echo "# No commands: this file could not enter the project directory"
+  echo "# $ROOT, so it has no repository to read."
+  exit 1
+}
 
 # The report is handed the project this file decided on, as Claude Code hands it
 # to a hook: it reads CLAUDE_PROJECT_DIR, and not where it stands (agent-guards
 # AG-1.6), and an agent's shell need not carry that variable, or may carry
 # another project's.
-REPORT=$(CLAUDE_PROJECT_DIR="$ROOT" bash "$ROOT/.claude/hooks/report-stale-branches.sh" 2>/dev/null)
+REPORT=$(CLAUDE_PROJECT_DIR="$ROOT" bash "$HERE/../../hooks/report-stale-branches.sh" 2>/dev/null)
 
 if printf '%s\n' "$REPORT" | grep -q -e '^fetch: FAILED' -e '^fetch: SKIPPED'; then
   echo "# No commands: the fetch did not complete, so the report classified against"
