@@ -7008,7 +7008,7 @@ written 'where a gone upstream is stale by ref state' \
 # unclassified by the report. Extracted for the reason the sweep is: the head
 # test is stated in the sweep already, so a file-wide grep would pass with this
 # section still saying the old thing. Stopped at the next heading of depth two
-# or three, which is `## Bertan's procedure`.
+# or three, which is `## The person's procedure`.
 STALE_SECTION="$FIXTURES/branch-hygiene-report.md"
 awk '/^### 2\. Report what is stale/ {f=1; print; next} f && /^###? / {exit} f {print}' \
     "$SKILL_MD" > "$STALE_SECTION"
@@ -7016,7 +7016,7 @@ req GH-100 US-29
 written 'the extracted section is Report what is stale' \
   "$(prose "$STALE_SECTION")" 'Report what is stale'
 unarmed 'and it stops before the procedure that follows it' \
-  "$(prose "$STALE_SECTION")" "Bertan's procedure"
+  "$(prose "$STALE_SECTION")" "The person's procedure"
 written 'it defines stale with the head test the report applies' \
   "$(prose "$STALE_SECTION")" "at or behind that pull request's head commit"
 written 'and calls a name matched off a head it is ahead of unclassified' \
@@ -7317,7 +7317,7 @@ written 'the second: a branch in the main checkout can be given the name the rul
 written 'and it tells the next reader not to fix it into one' \
   "$(prose "$WORKTREE_ENTRY")" '"fix" this into a rule about the name.'
 
-echo "--- issue #105: the rotation is Bertan's, and the agent's half is reads ---"
+echo "--- issue #105: the rotation is a person's, and the agent's half is reads ---"
 # US-27, US-28, FR-24, FR-25 and FR-26. The sweep half of this skill is already
 # checked, by #100's block above and by the housekeeping generator's section
 # below; the rotation half and the invariant the file opens with were read by
@@ -7364,20 +7364,20 @@ written 'and the skill cites the entry that holds the list rather than counting 
   "$(prose "$HYGIENE_HEAD")" '*reserved act* entry holds the list'
 written 'it says the hooks refuse both pushes a rotation needs, and are right to' \
   "$(prose "$HYGIENE_HEAD")" 'refuses both of the pushes a rotation needs'
-written 'and that Bertan runs it where no hook applies' \
-  "$(prose "$HYGIENE_HEAD")" 'Bertan runs the procedure'
-written 'from his own terminal' "$(prose "$HYGIENE_HEAD")" 'from his own terminal, where no hook applies.'
+written 'and that a person runs it where no hook applies' \
+  "$(prose "$HYGIENE_HEAD")" 'A person runs the procedure'
+written 'from their own terminal' "$(prose "$HYGIENE_HEAD")" 'from their own terminal, where no hook applies.'
 # FR-25 and US-29: the half that stays, and that it is a read of the remote
 # rather than of the command that ran.
 AGENT_SECTION="$FIXTURES/branch-hygiene-agent.md"
-awk '/^## What an agent does$/ {f=1} f && /^## Bertan/ {exit} f {print}' \
+awk '/^## What an agent does$/ {f=1} f && /^## The person/ {exit} f {print}' \
     "$SKILL_MD" > "$AGENT_SECTION"
 req FR-25 US-27 US-29
 # The headings on the lines, for the reason the head's are above.
 written 'the extracted section is what an agent does' \
   "$AGENT_SECTION" '## What an agent does'
 unarmed 'and it stops before the procedure that is not an agent'"'"'s' \
-  "$AGENT_SECTION" "## Bertan's procedure"
+  "$AGENT_SECTION" "## The person's procedure"
 written 'both steps are reads, and the agent stops after them' \
   "$(prose "$AGENT_SECTION")" 'Both steps are reads. Report the answers and stop'
 written 'naming the four acts it is not to take, nor offer to' \
@@ -7540,7 +7540,7 @@ set +f
 
 section "=== the housekeeping generator prints only what the sweep and rotation permit ==="
 # skills/housekeeping/housekeeping-commands.sh turns the report into
-# commands for Bertan to run: `git worktree remove`, `git branch -d` and
+# commands for a person to run: `git worktree remove`, `git branch -d` and
 # `git push origin --delete`. It runs none of them, but a person pasting its
 # output runs all of them, so what it prints is held here the way a hook's
 # verdict is -- as a process, against a fixture, with the expected lines written

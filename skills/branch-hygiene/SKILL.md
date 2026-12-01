@@ -1,6 +1,6 @@
 ---
 name: branch-hygiene
-description: Report whether the active dev branch is ready to rotate and what branches are stale, and hold Bertan's two procedures - rotating the dev branch, and sweeping merged worktree branches and the worktrees standing on them. Use after a dev-NN pull request lands in main, after a worktree branch's pull request merges, or when branches beyond main, one active dev branch and the worktree branches in flight against it are lying around. Both procedures are Bertan's; an agent runs only the read-only half and reports what it found.
+description: Report whether the active dev branch is ready to rotate and what branches are stale, and hold the two procedures a person runs - rotating the dev branch, and sweeping merged worktree branches and the worktrees standing on them. Use after a dev-NN pull request lands in main, after a worktree branch's pull request merges, or when branches beyond main, one active dev branch and the worktree branches in flight against it are lying around. Both procedures are a person's; an agent runs only the read-only half and reports what it found.
 ---
 
 # Branch hygiene
@@ -21,7 +21,7 @@ dev branch, advancing the active dev branch on the remote, and removing a
 worktree or deleting a worktree branch are each reserved. `CONTEXT.md`'s
 *reserved act* entry holds the list; this file cites it rather than counting it,
 so that a number here cannot go stale while the list grows there. What it makes
-Bertan's is every step of either procedure that changes something — the whole
+a person's is every step of either procedure that changes something — the whole
 of the rotation below, and steps 2 and 3 of the sweep. Step 3 is included
 rather than argued about: `git worktree prune` removes worktree entries too,
 and deciding whether pruning an administrative file is really *removing a
@@ -31,8 +31,8 @@ gain over simply reserving both.
 first push of `dev-NN+1`, and the remote deletion of `dev-NN` — from anywhere,
 correctly. Issue #41 considered carving a hook exception for this skill and
 rejected it: the exception would reopen the wholesale and deletion forms that
-PR #35 closed, for a procedure run every few weeks. Bertan runs the procedure
-from his own terminal, where no hook applies.
+PR #35 closed, for a procedure run every few weeks. A person runs the procedure
+from their own terminal, where no hook applies.
 
 An agent keeps the half that is genuinely useful and changes nothing: confirm
 from the remote that the merge actually happened, and report what is stale.
@@ -65,7 +65,7 @@ running the commands below, and run them for what it does not cover — the last
 commit dates, and any pull request merged or closed since the session started.
 
 **The sweep** below is the other half — what acts on that report. It is
-Bertan's, for the reason the rotation is, and an agent that has produced the
+a person's, for the reason the rotation is, and an agent that has produced the
 report stops there.
 
 That fetch is also what arms `hooks/no-work-on-stale-branch.sh`, which
@@ -114,7 +114,7 @@ Two more things to name in the report rather than act on:
 - **A branch that was never merged.** Its commits exist nowhere else. Report it;
   losing them should be a decision, not a side effect.
 
-## Bertan's procedure
+## The person's procedure
 
 Run from a terminal, where no hook applies. Each step's verification is what
 makes the next one safe.
@@ -208,7 +208,7 @@ half `delete_branch_on_merge` performs automatically. `CONTEXT.md`'s *worktree
 branch* entry states the lifetime this enforces: a worktree branch exists for
 one pull request, and the worktree that produced it is not reused afterwards.
 
-Also Bertan's. Removing a worktree is one of the acts that entry names, which is
+Also a person's. Removing a worktree is one of the acts that entry names, which is
 why `hooks/report-stale-branches.sh` names what is over and removes
 nothing, and why its name is `report-`.
 
@@ -373,20 +373,20 @@ untouched, and `git worktree list` names no worktree without a branch.
 ## Notes
 
 - A new worktree branch starts at `origin/dev-NN`, set when the worktree is
-  created — the rule is in CLAUDE.md's boundary section — so every worktree
+  created, so every worktree
   made after a rotation branches from the new dev branch. One made before it
   does not, which is the second reason a rotation waits for the branches in
   flight.
 - Rotate only after a merge, not after each session. A dev branch spanning
   several sessions is normal; two dev branches at once is not.
-- Between step 3 and step 4 of **Bertan's procedure** above -- the steps in this
+- Between step 3 and step 4 of **The person's procedure** above -- the steps in this
   note are that procedure's and not the sweep's, which runs 1 to 3 -- both
   `origin/dev-NN` and `origin/dev-NN+1` exist, and so they do in any agent
   session that fetched in that window. For an agent the window closes at step 4,
   where `git push origin --delete dev-NN` takes the remote half: the next
   SessionStart `git fetch --prune` in `report-stale-branches.sh` drops
-  `origin/dev-NN` from that session's refs. Step 5 is where Bertan's own
-  remote-tracking ref is pruned, which is a later moment and his, not an
+  `origin/dev-NN` from that session's refs. Step 5 is where the person's own
+  remote-tracking ref is pruned, which is a later moment and theirs, not an
   agent's. Nothing in this procedure has to change for it: since #144
   `no-pr-decisions.sh` refuses a pull request based on the older of the two and
   names the newer, deriving the active dev branch from the same

@@ -14,6 +14,5 @@
   name
 - note: Comments keep their history: a hook's header citing the issue or
   review that shaped it is the record of why, and is clause-and-effect's
-  history as much as agent-guards'. The skills' prose still says Bertan, and is
-  not a block message; that is a later step's.
+  history as much as agent-guards'. The skills are AG-1.9's.
 - generated: checks/AG-1.sh

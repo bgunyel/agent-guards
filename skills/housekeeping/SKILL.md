@@ -1,6 +1,6 @@
 ---
 name: housekeeping
-description: Print the exact housekeeping commands this repository needs right now — the branch-hygiene sweep of merged worktree branches and their worktrees, pruning of worktree entries whose directory is gone, and the dev-branch rotation when it is due — filled in with real names and paths, for Bertan to run. Runs nothing. Use when asked for housekeeping commands, cleanup commands, what to sweep, or whether the dev branch is ready to rotate.
+description: Print the exact housekeeping commands this repository needs right now — the branch-hygiene sweep of merged worktree branches and their worktrees, pruning of worktree entries whose directory is gone, and the dev-branch rotation when it is due — filled in with real names and paths, for a person to run. Runs nothing. Use when asked for housekeeping commands, cleanup commands, what to sweep, or whether the dev branch is ready to rotate.
 ---
 
 # Housekeeping commands
@@ -19,7 +19,7 @@ below such as `hooks/report-stale-branches.sh` are the agent-guards plugin's.
 
 Then stop. Every command it prints is a *reserved act* in `CONTEXT.md` —
 removing a worktree, deleting a worktree branch, rotating the dev branch — so
-the output is for Bertan's own terminal, where no hook applies. Do not run any
+the output is for a person's own terminal, where no hook applies. Do not run any
 of it, and do not run it "just the safe part".
 
 ## What to relay

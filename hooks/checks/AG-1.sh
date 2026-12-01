@@ -259,10 +259,21 @@ requirement AG-1.8 <<'REQ'
   name
 - note: Comments keep their history: a hook's header citing the issue or
   review that shaped it is the record of why, and is clause-and-effect's
-  history as much as agent-guards'. The skills' prose still says Bertan, and is
-  not a block message; that is a later step's.
+  history as much as agent-guards'. The skills are AG-1.9's.
 REQ
-shape_pin 'AG-1.2:static AG-1.3:static AG-1.4:static AG-1.5:static AG-1.6:static AG-1.7:static AG-1.8:static'
+requirement AG-1.9 <<'REQ'
+- text: No skill names clause-and-effect's `CLAUDE.md`, its `make test`, or
+  Bertan: not a `SKILL.md`, whose every line is read, prose and front matter
+  alike, and not a script beside one, outside its comments. A procedure that is
+  not an agent's is a person's. Which files are read is derived from
+  `skills/`, and there must be some.
+- from: AG-1
+- kind: doc-claim
+- status: active
+- direction: static: it reads the plugin's skills, and runs the same reader
+  over a fixture that plants each name
+REQ
+shape_pin 'AG-1.2:static AG-1.3:static AG-1.4:static AG-1.5:static AG-1.6:static AG-1.7:static AG-1.8:static AG-1.9:static'
 
 ag1_bash() {  # ag1_bash <command> -- the Bash tool call
   jq -cn --arg c "$1" '{tool_name:"Bash",tool_input:{command:$c}}'
@@ -503,5 +514,30 @@ tok 'the reader names each name in code, a registered hook that cannot be read, 
 a.sh: make test
 gone.sh: unread
 lib/l.sh: Bertan' "$(ag1_cited "$AG1_CITE/hooks.json" "$AG1_CITE")"
+
+# STEP 3f′: NOR DOES A SKILL.
+req AG-1.9
+ag1_skill_cited() {  # ag1_skill_cited <skills dir> -- <file>: <name> for each, or no skills
+  local f n=0
+  for f in "$1"/*/SKILL.md "$1"/*/*.sh; do
+    [ -e "$f" ] || continue
+    n=$((n + 1))
+    case "$f" in
+      *.md) grep -oE 'CLAUDE\.md|make test|Bertan' "$f" ;;
+      *) grep -v '^[[:space:]]*#' "$f" | grep -oE 'CLAUDE\.md|make test|Bertan' ;;
+    esac | sed "s|^|${f#"$1"/}: |"
+  done
+  [ "$n" -gt 0 ] || echo 'no skills'
+}
+tok 'no skill names CLAUDE.md, make test or Bertan' '' "$(ag1_skill_cited "$SUITE_DIR/../skills")"
+AG1_SKILLS="$AG1/skills"
+mkdir -p "$AG1_SKILLS/s" "$AG1_SKILLS/empty"
+printf -- '---\ndescription: for Bertan to run\n---\nSee CLAUDE.md.\n' > "$AG1_SKILLS/s/SKILL.md"
+printf '#!/bin/bash\n# Bertan, in a comment\necho "make test"\n' > "$AG1_SKILLS/s/run.sh"
+tok 'the reader names each, in front matter and prose, and in a script outside its comments' \
+'s/SKILL.md: Bertan
+s/SKILL.md: CLAUDE.md
+s/run.sh: make test' "$(ag1_skill_cited "$AG1_SKILLS")"
+tok 'and a directory with no skills is named, not passed' 'no skills' "$(ag1_skill_cited "$AG1_SKILLS/empty")"
 
 sourced_to_end
