@@ -1,0 +1,117 @@
+# agent-guards
+
+Guards for coding agents in [Claude Code](https://code.claude.com/docs), as a
+plugin. They refuse the repository operations an agent should leave to a
+person — committing to `main`, pushing, deciding a pull request — and the
+edits that would rewrite a folder kept as history. Each refusal says what was
+refused and what is allowed instead.
+
+They read the command, not a pattern of it. A permission rule matches text;
+these guards parse the shell an agent writes — wrappers such as `sudo`,
+`timeout`, `env` and `bash -c`, `git -C` and other global options, quoting,
+heredocs, command substitution — so `bash -c "git push origin main"` is
+judged as the push it is. Where a guard cannot judge a call, it refuses it.
+
+## What it guards
+
+Before every Bash call:
+
+| Hook | Refuses | Allows |
+|---|---|---|
+| `no-commit-to-main.sh` | A commit on `main`, and any push that lands on `main` | Commits on `dev-NN` and worktree branches |
+| `no-git-push.sh` | `git push`, except from a linked worktree pushing its own worktree branch | `git push origin <that branch>` from that worktree |
+| `no-pr-decisions.sh` | Merging, approving, requesting changes on, closing or reopening a pull request; writes to a release | Opening a pull request, commenting on it, editing it |
+| `no-work-on-stale-branch.sh` | A commit on a worktree branch whose work is over | Catching the branch up, or a new worktree |
+| `append-only-docs.sh` | `rm`, `mv`, `cp`, `sed -i`, `>` and the like on an existing file in a protected folder | Writing a new file; appending with `>>` |
+| `pytest-via-uv-group.sh` | `pytest` outside the repository's test dependency group | `uv run --group <test group> pytest …` |
+| `alembic-via-uv-group.sh` | `alembic` outside the repository's migrations group | `uv run --group <migrations group> alembic …` |
+
+Before every Edit and Write: `append-only-docs-edit.sh` refuses changing an
+existing file in a protected folder; a new file is allowed.
+
+At the start of every session: `report-stale-branches.sh` reports branches and
+worktrees whose work is over. It changes nothing.
+
+Two skills come with it: `branch-hygiene` (what is stale, and the procedures
+for rotating the dev branch and sweeping merged worktree branches) and
+`housekeeping` (prints those procedures' commands, filled in for the
+repository, and runs none of them).
+
+## The branch model it assumes
+
+`main` changes only through pull requests. Work goes on `dev-01`, `dev-02`, …,
+one active at a time, each merged into `main` by pull request; agents work on
+worktree branches off the active `dev-NN`. This model is not configurable yet.
+
+## Install
+
+In the repository, commit this to `.claude/settings.json`:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "agent-guards": {
+      "source": { "source": "github", "repo": "bgunyel/agent-guards" }
+    }
+  },
+  "enabledPlugins": {
+    "agent-guards@agent-guards": true
+  }
+}
+```
+
+Then, once per clone, after accepting the folder's trust dialog in Claude Code:
+
+```bash
+claude plugin install agent-guards@agent-guards --scope project
+```
+
+Enabling the plugin in the settings does not install it; until the install,
+`/plugin` reports it as enabled but not installed here.
+
+## Configure
+
+What is specific to a repository goes in `.claude/agent-guards.json`, committed:
+
+```json
+{
+  "protected_folders": [
+    {"path": "docs/dev-log",         "kind": "dev-log"},
+    {"path": "docs/lessons-learned", "kind": "append-only"}
+  ],
+  "uv_groups": {"test": "test", "migrations": "migrations"}
+}
+```
+
+No file means nothing is protected and no dependency group is pinned; the
+branch guards work either way. The full rules are in
+[docs/configuration.md](docs/configuration.md). As a repository grows:
+
+- **A new protected folder is added to the file by a person.** The guards
+  refuse an agent's edit of `.claude/agent-guards.json`, creating it included,
+  so that emptying the list is never one agent edit away. A folder is
+  unprotected until it is declared.
+- **Choose the kind when the folder is created.** `append-only`: existing files
+  are never changed, moved or removed. `dev-log`: the same, and entries are
+  named `devlog_YYYY-MM-DD_SESSION-NAME.md`, the one edit allowed being the
+  correction of the session segment of an entry's first-line heading onto the
+  name the file carries.
+- **A dependency group switches its guard on when declared.** Until `test` is
+  declared, pytest runs unguarded; after, only through that group.
+- **A file that cannot be read refuses every guarded call**, with a message
+  naming the file and what is wrong with it, rather than protecting nothing.
+
+## Requirements and limits
+
+- Linux. The hooks need bash 4 or later, GNU coreutils, `git` and `jq`; the
+  session report also uses `gh`. macOS ships bash 3.2 and BSD tools, and the
+  guards have not been tested there.
+- The `dev-NN` branch model above.
+
+## How it is tested
+
+The guards carry their own check suite, about 8,600 checks, run on every push
+to a `dev-NN` branch, with no network and no token. A mutation harness
+re-introduces about 200 known defects into the hooks, one at a time, and
+requires the suite to catch each one; the whole registry runs, in parallel
+jobs, on every pull request into `main`.
