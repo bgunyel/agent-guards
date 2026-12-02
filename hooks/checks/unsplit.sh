@@ -14114,6 +14114,16 @@ tok 'the cross-hook checks run seven hooks, in registered order' \
     "$(printf '%s\n' "$XH_HOOKS" | tr '\n' ' ' | sed 's/ $//')"
 need_worktree "$WT_WORK" 'work'
 need_worktree "$WT_STALE" 'stale'
+# THE CROSS-HOOK PROJECT DECLARES BOTH uv GROUPS (AG-5). A group hook
+# whose group is not declared exits before it reads the command (AG-1.5), so
+# in a project with no configuration these checks reached the pytest and
+# Alembic hooks' first lines and nothing after them: the mutation gate's first
+# run, on AG-4, found `second-hook-refuses-a-permitted-read` surviving, where the
+# 2026-11-26 pass, before step 3d, caught it. The host's configuration declares
+# both, and the check after it holds that, so the gap cannot reopen unseen.
+host_config "$WT_WORK"
+tok 'the cross-hook project declares both uv groups, so every group hook is run past its group read' \
+  'migrations test' "$(jq -r '.uv_groups | keys | join(" ")' "$WT_WORK/.claude/agent-guards.json" 2>/dev/null)"
 [ "$(git -C "$WT_WORK" branch --show-current)" = work-branch ] || {
   echo "the work worktree is not on work-branch; the push spelling below would name the wrong branch" >&2
   exit 1
