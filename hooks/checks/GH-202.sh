@@ -645,19 +645,33 @@ sed 's/^  cs_drop_heredocs keep-unquoted$/  cs_drop_heredocs keep-nothing-known/
 # permits an ordinary read, as mk_halflib asks that what is left still loads: a
 # fixture refusing everything would pass both rows below for a reason of its
 # own. A guard and not a row, so GH-202.3 stays refuse-only.
-grep -q '^  cs_drop_heredocs keep-nothing-known$' "$R202_FAILING/lib/command-scan.sh" \
+#
+# A FIXTURE THAT FAILS THE GUARD IS A FAIL, AND THE RUN GOES ON (AG-6). It
+# stopped the run until then, and a mutation of no-pr-decisions.sh that
+# refuses a pull request read -- `pr-read-refused` -- tripped it: the fixture
+# is a copy of that hook, so it refused the guard's ordinary read, and the run
+# stopped before US-13's checks went red; the mutation harness reads a run that
+# prints no matrix as did-not-complete, never as caught. So did a mutation of
+# the library that withdraws cs_split, since the fixture copies the library as
+# well: `bracket-opens-a-collating-element` stopped here (AG-7), and not at the
+# library's load-time message, which was only the first line of the run's
+# standard error, the one line the harness quotes. Now a failed guard
+# records a FAIL and skips the two rows, which against such a fixture would
+# pass for a reason of their own; a fixture that passes it prints nothing, as
+# before, so GH-202.3 stays refuse-only in a green run.
+if grep -q '^  cs_drop_heredocs keep-nothing-known$' "$R202_FAILING/lib/command-scan.sh" \
   && ! grep -q '^  cs_drop_heredocs keep-unquoted$' "$R202_FAILING/lib/command-scan.sh" \
   && [ -x "$R202_FAILING/no-pr-decisions.sh" ] \
   && printf '%s' 'gh pr view 5' | jq -Rs '{tool_name:"Bash",tool_input:{command:.}}' \
-     | ( cd "$SUITE_DIR" && "$R202_FAILING/no-pr-decisions.sh" ) >/dev/null 2>&1 || {
-  echo "the #202 failing-mode fixture was not built, or refuses an ordinary read; the checks against it prove nothing" >&2
-  exit 1
-}
-check_in "$SUITE_DIR" "$R202_FAILING/no-pr-decisions.sh" BLOCK \
-  "with the call failing, row 4's quoted release write is re-read from the raw command and refused" \
-  $'cat > /tmp/new.md <<\'MD\'\nMeasured: `gh api -X POST repos/o/r/releases -f tag_name=v1` stays BLOCK.\nMD\ngh api -X PATCH repos/o/r/pulls/196 -F body=@/tmp/new.md'
-check_in "$SUITE_DIR" "$R202_FAILING/no-pr-decisions.sh" BLOCK \
-  "with the call failing, an unquoted body's merge beside a gh api read is still refused" \
-  $'cat <<EOF\nx $(gh pr merge 5) y\nEOF\ngh api repos/o/r/pulls/196'
+     | ( cd "$SUITE_DIR" && "$R202_FAILING/no-pr-decisions.sh" ) >/dev/null 2>&1; then
+  check_in "$SUITE_DIR" "$R202_FAILING/no-pr-decisions.sh" BLOCK \
+    "with the call failing, row 4's quoted release write is re-read from the raw command and refused" \
+    $'cat > /tmp/new.md <<\'MD\'\nMeasured: `gh api -X POST repos/o/r/releases -f tag_name=v1` stays BLOCK.\nMD\ngh api -X PATCH repos/o/r/pulls/196 -F body=@/tmp/new.md'
+  check_in "$SUITE_DIR" "$R202_FAILING/no-pr-decisions.sh" BLOCK \
+    "with the call failing, an unquoted body's merge beside a gh api read is still refused" \
+    $'cat <<EOF\nx $(gh pr merge 5) y\nEOF\ngh api repos/o/r/pulls/196'
+else
+  fail static '%s' "the #202 failing-mode fixture was not built, or refuses an ordinary read; the two checks against it were skipped, since they would prove nothing"
+fi
 
 sourced_to_end

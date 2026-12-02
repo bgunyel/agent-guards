@@ -124,3 +124,27 @@ guards are frozen.
   for the class (what such rows declare, or whether a refusal to load counts as
   the defect being caught), then a sweep of the registry for every row of it,
   not a row-by-row repair.
+
+## Correction (2026-12-02)
+
+Both diagnoses above are wrong about where the suite stopped. The message each
+quotes is the first line of the run's standard error, which is the one line
+the harness prints for a `did-not-complete` row. Load-time messages like it
+also appear in every green run, from the fixtures that are built with a
+broken library on purpose. The library's load-time guard does not stop the
+suite.
+
+Both rows stopped at the same place: the guard on the #202 failing-mode
+fixture in `hooks/checks/GH-202.sh`, which ended the run with `exit 1`. That
+fixture is a copy of `no-pr-decisions.sh` and of the library. With
+`pr-read-refused` the hook refuses the guard's ordinary read, `gh pr view 5`.
+With `bracket-opens-a-collating-element` the library withdraws `cs_split`, and
+the hook refuses everything. So this was one class after all, but the class
+is "a fixture guard that exits", not "a library that refuses to load".
+
+The guard now records a FAIL and the run continues (agent-guards issues AG-6
+and AG-7, the same convention as step 3g). Measured 2026-12-02 with the change,
+`bracket-opens-a-collating-element` was run by hand the way the harness runs
+it, under `env -i` and `LANG=C.UTF-8`. The suite printed a matrix with 14
+failing checks under GH-134, so the harness reads the row as `caught`. The
+pull-request gate's runs record what both rows return now.
