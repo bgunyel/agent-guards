@@ -1,17 +1,31 @@
-# The mutation harness, run on demand and split across parallel jobs
-# (agent-guards step 4c).
+# The mutation harness, run on every pull request into main and split across
+# parallel jobs (agent-guards step 4c).
 #
 # hooks/mutate-hooks.sh re-runs every mutation claim the suite makes: one full
 # run of check-hooks.sh per registered row, plus a baseline. A whole-registry
 # pass is about 200 runs, a day of one machine, and a hosted job stops at six
 # hours. So the rows are dealt round-robin into shards, each shard is a job of
-# its own with its own baseline, and the jobs run side by side. Round-robin
+# its own with its own baseline, and the jobs run side by side: 30 by default,
+# about ten minutes a run on a hosted runner and seven or eight runs a shard,
+# which leaves ten of a GitHub Pro account's 40 concurrent jobs to everything
+# else (decided 2026-12-02). Round-robin
 # rather than in blocks because the registry is grouped by file, and a block of
 # one file's rows would put that file's slow ones in one shard.
 #
-# ON DEMAND ONLY. It runs when started -- before a dev-NN -> main merge is the
-# plan (decided 2026-12-01) -- and on no push or schedule, so it costs nothing
-# when not run. `rows` takes row IDs to run a few; empty is the whole registry.
+# IT IS THE GATE OF A dev-NN -> main PULL REQUEST (decided 2026-12-02). A test
+# fails on dev-NN, before main, so the whole registry runs on the merge result
+# of every pull request into main, when it is opened, pushed to, reopened or
+# retargeted, and a new push cancels the run it supersedes. Those pull requests
+# are rare, and a merge waits for this the way it waits for check-hooks.
+# A pull_request run takes this file from the pull request itself, so the gate
+# needs nothing on main first; a workflow_dispatch one is offered only for a
+# file already on main, which is why the first version, on demand only, could
+# not be started from dev-01 at all.
+#
+# BY HAND AS WELL, once this file is on main: `rows` runs a few rows by ID on
+# any branch, empty is the whole registry, and `shards` is 1 to 40. A run by
+# hand is an extra, never the gate. `mutations` is the one check a ruleset
+# would require: it is green only when every shard is.
 #
 # THE SAME ISOLATION AS check-hooks.yml: a read-only token, no credential left
 # by checkout, and the harness run under `env -i` in a network namespace with
@@ -20,9 +34,14 @@
 # here rather than succeed against the world.
 name: mutations
 run-name: >-
-  ${{ format('mutations on {0}: {1}', github.ref_name, inputs.rows != '' && inputs.rows || 'the whole registry') }}
+  ${{ github.event_name == 'pull_request'
+      && format('#{0} mutations: {1}', github.event.pull_request.number, github.event.pull_request.title)
+      || format('mutations on {0}: {1}', github.ref_name, inputs.rows != '' && inputs.rows || 'the whole registry') }}
 
 on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
     inputs:
       rows:
@@ -30,16 +49,16 @@ on:
         required: false
         default: ''
       shards:
-        description: 'How many parallel jobs, 1 to 20'
+        description: 'How many parallel jobs, 1 to 40'
         required: false
-        default: '20'
+        default: '30'
 
 permissions:
   contents: read
 
 concurrency:
-  group: mutations-${{ github.ref }}
-  cancel-in-progress: false
+  group: mutations-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   plan:
@@ -57,12 +76,12 @@ jobs:
 
       # The inputs reach the shell through the environment, never through the
       # script's text. Every ID asked for must be a row of the registry as
-      # `--list` prints it, and the shard count a number from 1 to 20.
+      # `--list` prints it, and the shard count a number from 1 to 40.
       - name: deal
         id: deal
         env:
           ROWS: ${{ inputs.rows }}
-          SHARDS: ${{ inputs.shards }}
+          SHARDS: ${{ inputs.shards || '30' }}
         run: |
           set -euo pipefail
           all=$(bash hooks/mutate-hooks.sh --list \
@@ -76,7 +95,7 @@ jobs:
             ids=$all
           fi
           case "$SHARDS" in ''|*[!0-9]*) echo "::error::shards is not a number: $SHARDS"; exit 1 ;; esac
-          [ "$SHARDS" -ge 1 ] && [ "$SHARDS" -le 20 ] || { echo "::error::shards is not 1 to 20: $SHARDS"; exit 1; }
+          [ "$SHARDS" -ge 1 ] && [ "$SHARDS" -le 40 ] || { echo "::error::shards is not 1 to 40: $SHARDS"; exit 1; }
           n=$(printf '%s\n' "$ids" | grep -c .)
           [ "$SHARDS" -le "$n" ] || SHARDS=$n
           echo "$n rows into $SHARDS shards"
@@ -135,3 +154,21 @@ jobs:
           name: mutations-shard-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/mutations/mutations.log
           if-no-files-found: error
+
+  # The one check a ruleset would require: a matrix reports a check per shard,
+  # named by its number, and a count of shards is not a name to require.
+  mutations:
+    name: mutations
+    needs: [plan, mutate]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: every shard reported what the registry expects
+        env:
+          PLAN: ${{ needs.plan.result }}
+          MUTATE: ${{ needs.mutate.result }}
+        run: |
+          echo "plan: $PLAN, shards: $MUTATE"
+          [ "$PLAN" = success ] && [ "$MUTATE" = success ]
