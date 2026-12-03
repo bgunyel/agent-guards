@@ -101,6 +101,34 @@ branch guards work either way. The full rules are in
 - **A file that cannot be read refuses every guarded call**, with a message
   naming the file and what is wrong with it, rather than protecting nothing.
 
+## Check it in CI
+
+The plugin's own tests run against its fixtures, not against your
+repository, so a wrong configuration would pass them and still leave the
+repository unprotected. The config check runs against your repository's own
+files. Add it to your CI, pinned to a release:
+
+```yaml
+jobs:
+  agent-guards:
+    uses: bgunyel/agent-guards/.github/workflows/config-check.yml@agent-guards--v0.1.0
+```
+
+It runs the hooks of the release you pinned, and fails when:
+
+- `.claude/settings.json` does not declare the marketplace, enable
+  `agent-guards@agent-guards`, or set `worktree.baseRef` to `"fresh"`;
+- `.claude/agent-guards.json` is refused by the hooks;
+- a protected folder is declared and does not exist (a misspelt path protects
+  nothing), or a declared uv group is not in `pyproject.toml`;
+- a guard does not fire under your configuration: a commit on `main`, an
+  edit or `rm` of an existing entry in each protected folder, `pytest` or
+  `alembic` outside its declared group. A new entry in a protected folder
+  must stay allowed.
+
+The check is named `config-check`. To run it locally from a clone of
+agent-guards: `bash hooks/tools/check-config.sh <your repository>`.
+
 ## Requirements and limits
 
 - Linux. The hooks need bash 4 or later, GNU coreutils, `git` and `jq`; the
