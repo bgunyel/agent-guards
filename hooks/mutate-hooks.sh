@@ -640,14 +640,20 @@ TOOLING='^(check-hooks[.]sh|mutate-hooks[.]sh|checks/([^/.][^/]*|[.][^/.][^/]*|[
 # which --list prints too and RUN_BOUND below is derived from. Round 5 of the
 # review of PR #260 found the comment carrying the quiet figure under a rule
 # it broke. The quiet set's day is MEASURED_ON's, and stands only there.
-MEASURED_SECONDS_PER_RUN=430
+# RE-MEASURED in agent-guards on step 5's rows (AG-8), which took the suite past
+# a quarter over 6892 and turned the staleness check red: three runs the same
+# way, against the tree at c14a5d6 with AG-8 added, at load averages of 2.5,
+# 1.6 and 2.2: 411 s, 460 s, 449 s, each with 8641 check results on its
+# matrix line. The slowest is carried, and the size moves with it. The rate
+# under load was not taken again, and still stands on PR #260's runs.
+MEASURED_SECONDS_PER_RUN=460
 MEASURED_SECONDS_UNDER_LOAD=1272
 # The day it was taken, printed by --list beside it. It stood as a literal inside
 # that printf until the re-measurement above, which moved the rate and left the
 # printed date naming the previous measurement -- a second copy of one fact,
 # which went stale the first time the fact moved. So it is a constant here,
 # moved with the rate.
-MEASURED_ON=2026-09-28
+MEASURED_ON=2026-12-02
 # The suite's size when the rate was last CONFIRMED, as the number of check
 # results its OWN matrix line reports -- which is a little under the total it
 # prints, because the last findings are appended after the record is copied for
@@ -662,7 +668,7 @@ MEASURED_ON=2026-09-28
 # shape as correcting a stale count in prose rather than deriving it. It moves
 # here because the rate above was actually re-taken at this size, not because
 # the tree grew.
-MEASURED_AT_RESULTS=6892
+MEASURED_AT_RESULTS=8641
 
 # WHAT MAKES A ROW RUNNABLE, asked in one place because two callers need the
 # same answer and gave different ones. Pass one below refuses a row for each
@@ -991,6 +997,12 @@ generator-closed-set-ignored%generate-requirements.sh%s/^  if \[ -n "\$CLOSED" \
 generator-unclosed-literal-read-as-open%generate-requirements.sh%s/  END { if (!found) exit 4; if (on) exit 3 }/  END { if (!found) exit 4 }/%AG-2.2%caught
 generator-names-an-ag-issue-as-a-c-and-e-number%generate-requirements.sh%s/else label="\$fam-\$n"; fi/else label="#$n"; fi/%AG-2.1%caught
 generator-refuses-the-ag-family%generate-requirements.sh%s/\^(GH|AG)-\[1-9\]/^(GH)-[1-9]/%AG-2.1%caught
+config-check-marketplace-any-repo%tools/check-config.sh%s/ and \.repo == "bgunyel\/agent-guards"//%AG-8.1%caught
+config-check-plugin-set-at-all%tools/check-config.sh%s/\.enabledPlugins\["agent-guards@agent-guards"\] == true/.enabledPlugins["agent-guards@agent-guards"] != null/%AG-8.1%caught
+config-check-fail-exits-0%tools/check-config.sh%s/^  \[ "\$FAILS" -eq 0 \]$/  true/%AG-8.1%caught
+config-check-absent-folder-passes%tools/check-config.sh%s/^    if \[ -d "\$REPO\/\$path" \]; then$/    if true; then/%AG-8.2%caught
+config-check-group-read-from-project%tools/check-config.sh%s/tomllib\.load(f)\.get("dependency-groups", {})/tomllib.load(f).get("project", {})/%AG-8.2%caught
+config-check-verdict-ignored%tools/check-config.sh%s/^  if \[ "\$got" = "\$want" \]; then$/  if true; then/%AG-8.3%caught
 selftest-anchor-that-matches-nothing%lib/command-scan.sh%s/CS_NO_SUCH_VARIABLE_IS_DEFINED_HERE/x/%FR-4%did-not-apply
 selftest-registered-against-the-wrong-requirement%lib/command-scan.sh%/^CS_WRAP_OPTION_WORDS=/s/nohup|//%GH-100%survived
 MUTATIONS

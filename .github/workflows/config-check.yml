@@ -1,0 +1,99 @@
+# The config check as a reusable workflow (agent-guards step 5, AG-8). A
+# repository that installs agent-guards calls it from its own CI, pinned to a
+# release tag:
+#
+#   jobs:
+#     agent-guards:
+#       uses: bgunyel/agent-guards/.github/workflows/config-check.yml@agent-guards--v0.1.0
+#
+# and it answers whether the guards protect that repository under its own
+# .claude/settings.json and .claude/agent-guards.json. What it requires is the
+# header of hooks/tools/check-config.sh, which this runs.
+#
+# THE HOOKS RUN ARE THE ONES THE PINNED TAG SHIPS. A called workflow's `github`
+# context is the caller's, so agent-guards is checked out by
+# `job.workflow_repository` at `job.workflow_sha`: the repository and commit
+# this file was read from, which GitHub documents as the reusable workflow's own
+# for a job defined in one. A caller moving its pin moves the hooks with it,
+# and no input repeats the tag, so the two cannot disagree. An empty value is
+# refused rather than defaulted, because a default would test some other
+# commit's hooks and say nothing about which.
+#
+# THE CHECK NAME IS `config-check` AND STAYS THAT. A caller's ruleset would
+# require it as `<caller job> / config-check`; renaming this job would leave
+# such a rule waiting for a check that no longer comes.
+#
+# THE SAME ISOLATION AS check-hooks.yml: a read-only token, no credential left
+# by either checkout, and the check run under `env -i` in a network namespace
+# with only a downed loopback. It reads two checkouts and runs the hooks, which
+# need neither a token nor a network.
+name: config check
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  config-check:
+    name: config-check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: refuse an unknown agent-guards commit
+        env:
+          AG_REPOSITORY: ${{ job.workflow_repository }}
+          AG_SHA: ${{ job.workflow_sha }}
+        run: |
+          if [ -z "$AG_REPOSITORY" ] || [ -z "$AG_SHA" ]; then
+            echo "::error::job.workflow_repository or job.workflow_sha is empty, so which agent-guards to run is unknown"
+            exit 1
+          fi
+          echo "agent-guards: $AG_REPOSITORY at $AG_SHA"
+
+      - name: check out the repository under check
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          path: repo
+          persist-credentials: false
+
+      - name: check out agent-guards at the commit this workflow was called at
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: agent-guards
+          persist-credentials: false
+
+      - name: refuse a credential the check could reach
+        run: |
+          if [ -n "${GITHUB_TOKEN:-}${GH_TOKEN:-}" ]; then
+            echo "::error::a token is in the check's environment"
+            exit 1
+          fi
+          for d in repo agent-guards; do
+            found=0
+            git -C "$d" config --get-regexp '^http\..*\.extraheader$' || found=$?
+            [ "$found" -eq 1 ] || { echo "::error::checkout left a credential in $d, or git config exited $found"; exit 1; }
+          done
+
+      - name: run the config check
+        run: |
+          set +e
+          sudo unshare --net -- sudo -u "$(id -un)" \
+            env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 \
+            bash agent-guards/hooks/tools/check-config.sh repo \
+            2>&1 | tee "$RUNNER_TEMP/config-check.log"
+          status=${PIPESTATUS[0]}
+          {
+            echo '### agent-guards config check'
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/config-check.log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "check-config.sh exited $status"
+          exit "$status"

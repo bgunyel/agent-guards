@@ -5,7 +5,7 @@
 #
 # READ-ONLY, and the reason is the same as report-stale-branches.sh's: removing
 # a worktree, deleting a worktree branch and rotating the dev branch are each a
-# reserved act in CONTEXT.md. What an agent may do is read and report; this
+# reserved act in docs/agent-rules.md. What an agent may do is read and report; this
 # file makes the report specific enough to paste. Every line that is not a
 # command begins with `#`, so a block can be copied whole.
 #

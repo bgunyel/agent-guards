@@ -115,7 +115,7 @@
 #     a call rather than a definition.
 #   - A writer defined in a file the hook sources is not in the hook's own
 #     table, so a call to it is not a call to a writer. This is the stance
-#     CLAUDE.md's consequence 6 takes: no amount of reading one file's text says
+#     docs/agent-rules.md's consequence 6 takes: no amount of reading one file's text says
 #     what another defines. Neither hook defines a writer outside its own file.
 # One is text the counters drop:
 #   - A call inside a heredoc body, `$(speaks "$1")` under an unquoted
@@ -149,7 +149,7 @@
 # trailing comment reads as a call, and a definition line that closes its
 # body neither with `;` `}` nor on a later `}` in column 1 leaves the lines
 # after it attributed to that function. Both are false reds, visible and one
-# edit away, the trade CLAUDE.md's consequence 3 takes.
+# edit away, the trade docs/agent-rules.md's consequence 3 takes.
 #
 # WHAT IT TAKES FROM ELSEWHERE: $FIXTURES and $HOOKS from check-hooks.sh's
 # prelude; $STDERR_WRITE, which `fn_writes` reads, from #109's section in the
@@ -185,7 +185,7 @@ requirement GH-181.1 <<'REQ'
   shape the derivations read, which GH-181.2 holds. Not seen, and asserted as
   such: a call through a variable, a call through `eval` that builds the name,
   a call whose name is spelled across quotes, a writer defined in a sourced
-  file (CLAUDE.md's consequence 6), and a call inside a heredoc body, which
+  file (docs/agent-rules.md's consequence 6), and a call inside a heredoc body, which
   the counters drop (#182). Attributed to the wrong function, each a
   misleading red since the table gains a row that reads harmless: a writer
   `fn_writes` calls silent because its write stands on a definition line

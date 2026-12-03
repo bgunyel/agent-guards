@@ -9,8 +9,9 @@ At any time this repository holds `main`, exactly one **active dev branch**
 named `dev-NN`, and however many **worktree branches** are in flight against it.
 Work never lands on `main` directly — only through a pull request from the
 active dev branch — and an agent's work reaches the active dev branch the same
-way, by a pull request from the worktree branch it was done on. `CONTEXT.md`
-defines all three terms.
+way, by a pull request from the worktree branch it was done on. The plugin's
+rules file, `${CLAUDE_SKILL_DIR}/../../docs/agent-rules.md`, defines all three
+terms under *Terms*.
 
 When that pull request into `main` is merged, the dev branch has served its
 purpose and is rotated: the next branch takes the next number, and the merged
@@ -18,7 +19,7 @@ one is deleted from both the local repository and the remote.
 
 **Rotation is a reserved act, and so are the sweep's removals.** Rotating the
 dev branch, advancing the active dev branch on the remote, and removing a
-worktree or deleting a worktree branch are each reserved. `CONTEXT.md`'s
+worktree or deleting a worktree branch are each reserved. The rules'
 *reserved act* entry holds the list; this file cites it rather than counting it,
 so that a number here cannot go stale while the list grows there. What it makes
 a person's is every step of either procedure that changes something — the whole
@@ -104,7 +105,7 @@ branch moved is `ahead == 0`, and an abandoned one carrying a commit of its own
 is `ahead > 0`, so the count that would condemn the first exonerates the second.
 Only whoever cut it knows. Report it by name with its ahead/behind and its last
 commit date, call it unclassified rather than stale, and stop — the *reserved
-act* entry in `CONTEXT.md` says what to do where nothing enforces.
+act* entry in the rules says what to do where nothing enforces.
 
 Two more things to name in the report rather than act on:
 
@@ -204,7 +205,7 @@ delete.
 ## The sweep
 
 The local half of a worktree branch's end, and the counterpart of the remote
-half `delete_branch_on_merge` performs automatically. `CONTEXT.md`'s *worktree
+half `delete_branch_on_merge` performs automatically. The rules' *worktree
 branch* entry states the lifetime this enforces: a worktree branch exists for
 one pull request, and the worktree that produced it is not reused afterwards.
 

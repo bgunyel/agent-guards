@@ -248,7 +248,7 @@ requirement GH-144.6 <<'REQ'
   moves the command and not the hook, so the sentence named the wrong directory in
   the one case where the two differ. The verdicts were right and only the account
   of them was wrong, which is why the correction is a wording change and two more
-  rows rather than a fix. `CLAUDE.md` lists it as the eighth consequence left
+  rows rather than a fix. `docs/agent-rules.md` lists it as the eighth consequence left
   open, since round 5 of the review after the merge across the split: the first
   there that comes from reading refs rather than a command's text.
 REQ

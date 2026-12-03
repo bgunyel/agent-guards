@@ -28,7 +28,7 @@
 # `gh $'api'` -- are #135's, whose fix site is cs_git_args and cs_gh_args'
 # path comparison; they stay permitted when this closes, and #135 is to call
 # the reader this lifts rather than grow a fourth answer. Plain expansion and
-# command substitution in a command position are CLAUDE.md's consequence 6.
+# command substitution in a command position are docs/agent-rules.md's consequence 6.
 # #118's three boundary rows for an option in these quotes are flips now, and
 # were moved here from #118's issue file: a check lives in the file of the
 # issue whose work wrote it, and the flip -- verdict, label and tag -- is this
@@ -439,7 +439,7 @@ check_in "$ON_DEV" no-commit-to-main.sh BLOCK 'the control on a dev branch: the 
 # wants the wrapper word at a line start or after a separator, and `$''` stands
 # between, so the wrapper arm is suppressed with the ordinary rule. The two
 # controls fix the mechanism: a wrapper in a command position with a push
-# anywhere on the line is refused, which is CLAUDE.md's consequence 2, and the
+# anywhere on the line is refused, which is docs/agent-rules.md's consequence 2, and the
 # push as prose with no wrapper is not.
 req GH-166
 check_in "$PUSH_WT" no-git-push.sh ALLOW 'an empty ANSI-C span in front of a wrapper suppresses the wrapper arm too' \

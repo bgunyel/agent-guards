@@ -17,7 +17,8 @@ where that is unset, and reads the main checkout from `git worktree list`, so a
 linked worktree is as good a place to run it from as the main checkout. Paths
 below such as `hooks/report-stale-branches.sh` are the agent-guards plugin's.
 
-Then stop. Every command it prints is a *reserved act* in `CONTEXT.md` —
+Then stop. Every command it prints is a *reserved act* in the plugin's rules,
+`${CLAUDE_SKILL_DIR}/../../docs/agent-rules.md` —
 removing a worktree, deleting a worktree branch, rotating the dev branch — so
 the output is for a person's own terminal, where no hook applies. Do not run any
 of it, and do not run it "just the safe part".

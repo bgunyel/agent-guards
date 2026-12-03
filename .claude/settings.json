@@ -1,4 +1,12 @@
 {
+  "extraKnownMarketplaces": {
+    "agent-guards": {
+      "source": { "source": "github", "repo": "bgunyel/agent-guards" }
+    }
+  },
+  "enabledPlugins": {
+    "agent-guards@agent-guards": true
+  },
   "worktree": {
     "baseRef": "fresh"
   }

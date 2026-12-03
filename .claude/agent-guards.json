@@ -1,0 +1,5 @@
+{
+  "protected_folders": [
+    {"path": "docs/dev-log", "kind": "dev-log"}
+  ]
+}

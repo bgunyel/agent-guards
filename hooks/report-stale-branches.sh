@@ -16,8 +16,8 @@
 # survives its deletion on the remote, `[gone]` never appears, and the first
 # detector silently never fires.
 #
-# READ-ONLY, by name and by content. Removing a worktree or a branch is Bertan's
-# -- a reserved act in CONTEXT.md, and issue #41 declined to carve a hook
+# READ-ONLY, by name and by content. Removing a worktree or a branch is a person's
+# -- a reserved act in docs/agent-rules.md, and issue #41 declined to carve a hook
 # exception for the sweep. The name is report- and never sweep- because the
 # filename is where that constraint survives the next reader. The half that does
 # remove things is "The sweep" in the branch-hygiene skill, which reads the
@@ -112,9 +112,9 @@
 # name and not a commit; and identity would call unclassified every merged branch
 # whose local copy lagged its remote.
 #
-# WHERE A NEW WORKTREE BRANCH STARTS is a rule in CLAUDE.md, not argued here.
+# WHERE A NEW WORKTREE BRANCH STARTS is a rule in docs/agent-rules.md, not argued here.
 # It starts at the remote-tracking ref the fetch below writes, and why that ref
-# and never the local dev-NN is CONTEXT.md's *active dev branch* entry.
+# and never the local dev-NN is the *active dev branch* entry of its Terms.
 #
 # Exits 0 always. A SessionStart hook that fails is a session that does not
 # start, and nothing here is worth that.
@@ -331,7 +331,7 @@ else
 fi
 
 # Whether origin/main is an ancestor of the active dev branch. This is the one
-# place the argument for reading it is made; check-hooks.sh and CLAUDE.md point
+# place the argument for reading it is made; check-hooks.sh and docs/agent-rules.md point
 # here. A worktree whose creation skipped the step that sets its fork point
 # starts wherever worktree.baseRef in settings.json puts it, and `fresh` puts it
 # at origin/main -- behind the dev branch, and refused at its first commit by

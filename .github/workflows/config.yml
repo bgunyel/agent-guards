@@ -1,0 +1,30 @@
+# agent-guards held to its own config check (step 5, AG-8), as every
+# repository that installs it is: its .claude/settings.json enables the plugin
+# and its .claude/agent-guards.json is read by the hooks. Its sessions run the
+# working tree with `claude --plugin-dir .`, which replaces the installed
+# release, but the files checked are the same as anyone's.
+#
+# Called by path, so the workflow and the hooks it runs are this commit's own:
+# a change to the check is tested here before any tag ships it.
+name: config
+run-name: >-
+  ${{ github.event_name == 'pull_request'
+      && format('#{0} config: {1}', github.event.pull_request.number, github.event.pull_request.title)
+      || format('config on {0}', github.ref_name) }}
+
+on:
+  pull_request:
+    branches: ['dev-*', main]
+  push:
+    branches: ['dev-*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: config-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  agent-guards:
+    uses: ./.github/workflows/config-check.yml
