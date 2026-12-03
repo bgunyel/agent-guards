@@ -454,7 +454,7 @@ ABS=$(norm_path "$ABS")
 # NOT this one is now refused as well -- an existing `docs/dev-log/<entry>` in
 # any checkout of anything. The comment above declined that, and it is taken now
 # because a refusal is visible and one edit away from being routed around, while
-# a silently permitted rewrite of history is neither; CLAUDE.md's consequence 3
+# a silently permitted rewrite of history is neither; docs/agent-rules.md's consequence 3
 # accepts a refused comment on the same reasoning. It is also where the Bash half,
 # append-only-docs.sh, already stood: it matches path spellings in a command and
 # resolves them against no root at all, so the two halves now agree about which

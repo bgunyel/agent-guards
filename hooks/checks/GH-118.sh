@@ -467,7 +467,7 @@ check_in "$SUITE_DIR" no-pr-decisions.sh ALLOW 'a valued option with its value, 
 #     5` is permitted at dev-05 too and is GH-135.
 #   - an option inside a command substitution in BACKTICKS. cs_split cuts
 #     there, so the option is in a fragment of its own and no walk sees it at
-#     all. That is CLAUDE.md deliberately-left-open consequence 4 and 6, and
+#     all. That is docs/agent-rules.md's deliberately-left-open consequences 4 and 6, and
 #     closing it means resolving a substitution from text, which cannot be done.
 #   - the same written as `$(`, which is not the same case: the cut leaves a `$`
 #     stump in the PATH position, the walk reaches it and compares it as a path
@@ -506,7 +506,7 @@ check_in "$SUITE_DIR" no-pr-decisions.sh ALLOW 'a valued option with its value, 
 req GH-118 US-13
 check_in "$SUITE_DIR" no-pr-decisions.sh ALLOW 'BOUNDARY: a quoted group word, which is #135 and not this' \
   'gh "pr" merge 5'
-check_in "$SUITE_DIR" no-pr-decisions.sh ALLOW 'BOUNDARY: the option itself inside a substitution; CLAUDE.md consequences 4 and 6' \
+check_in "$SUITE_DIR" no-pr-decisions.sh ALLOW 'BOUNDARY: the option itself inside a substitution; docs/agent-rules.md consequences 4 and 6' \
   'gh pr `echo -t` view merge 5'
 check_in "$SUITE_DIR" no-pr-decisions.sh ALLOW 'BOUNDARY: the option inside a $( ) substitution, a stump in the path position; #241' \
   'gh pr $(echo -t) view merge 5'
@@ -645,9 +645,10 @@ says_not "$SUITE_DIR" no-pr-decisions.sh 'deciding a pull request' \
   'and does not tell an unreadable issue command that it decides a pull request' \
   'gh --squash view issue list'
 
-# CLAUDE.md RECORDS THE TRADE, as its ninth deliberately-left-open consequence.
+# THE RULES DOCUMENT RECORDS THE TRADE (CLAUDE.md's until step 5, docs/agent-rules.md
+# since, AG-8), as its ninth deliberately-left-open consequence.
 # Round 5 of the review found the refused reads recorded in the library and in
-# GH-118's entry and nowhere in the document that grants them: CLAUDE.md grants
+# GH-118's entry and nowhere in the document that grants them: it grants
 # reading a pull request "through `gh pr view`", and its consequence 2 says this
 # hook asks only for the `pr|release|api` group, while `gh pr --json title view
 # 5` and `gh --paginate issue list` are both refused. Consequence 1 is the
@@ -672,10 +673,10 @@ flip "$SUITE_DIR" no-pr-decisions.sh ALLOW BLOCK 'an unreadable option before an
 # the indented `#118,` does lose its mark. None of this section's pins holds a
 # `#`, so either reader would do today; that it still reads bare
 # comment_reflow, and so splits a phrase at a tab, is #323's.
-R118_LEFT_OPEN=$(awk '/^\*\*Deliberately left open\.\*\*/ { f = 1 } f && /^## / { exit } f' \
-  "$REPO_ROOT/CLAUDE.md" | comment_reflow)
-holds 'CLAUDE.md names the refused pull request read as a left-open consequence' \
-  "$R118_LEFT_OPEN" '`gh pr --json title view 5` although the paragraph above grants'
+R118_LEFT_OPEN=$(awk '/^## Deliberately left open$/ { f = 1; print; next } f && /^## / { exit } f' \
+  "$SUITE_DIR/../docs/agent-rules.md" | comment_reflow)
+holds 'the rules document names the refused pull request read as a left-open consequence' \
+  "$R118_LEFT_OPEN" '`gh pr --json title view 5` although the boundary paragraph grants'
 holds 'and the refused read of a group no rule guards' \
   "$R118_LEFT_OPEN" '`gh --paginate issue list` is refused although'
 holds 'and the one edit that corrects both' \

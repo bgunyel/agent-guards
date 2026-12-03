@@ -37,6 +37,12 @@ for rotating the dev branch and sweeping merged worktree branches) and
 `housekeeping` (prints those procedures' commands, filled in for the
 repository, and runs none of them).
 
+The rules an agent works under are written out in
+[docs/agent-rules.md](docs/agent-rules.md): what it may push and decide, where
+a worktree branch starts, the working policy nothing enforces, and what the
+guards deliberately leave open. A repository's own `CLAUDE.md` can point
+there instead of restating them.
+
 ## The branch model it assumes
 
 `main` changes only through pull requests. Work goes on `dev-01`, `dev-02`, …,

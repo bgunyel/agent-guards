@@ -566,7 +566,7 @@ cs_config() {  # cs_config folders | uv_group <name> -- stdout: the answer; stat
 # the code: it passes what it does not name. `$(` outside double quotes is
 # read against the review's suggestion, and says why beside `dollar()`.
 #
-# A NAME IS NOT RESOLVED, and that is taken knowingly, as CLAUDE.md's
+# A NAME IS NOT RESOLVED, and that is taken knowingly, as docs/agent-rules.md's
 # consequence 6 takes it for a command word: a variable set to /dev/fd, a
 # symlink to /dev/stdout, a FIFO a background shell reads, or a function named
 # `cat`, each turns `cat > F` into a reader, and nothing reading the text can
@@ -860,7 +860,7 @@ cs_drop_heredocs() {  # cs_drop_heredocs [keep-unquoted] -- stdin: lines; stdout
     # this comment and of the pull request said it was. Nothing reading the
     # text can say what a name is: a variable set to /dev/fd, a symlink to
     # /dev/stdout, a FIFO a background shell reads, or a function named `cat`
-    # each makes a plain path a reader. That is the family of CLAUDE.md
+    # each makes a plain path a reader. That is the family of docs/agent-rules.md
     # consequence 6 -- a name is not resolved -- and it is taken knowingly
     # here as there; GH-202.1 pins one row of each as permitted.
     #
@@ -2766,7 +2766,7 @@ cs_git_args() {
 # recognises the two root flags and nothing else: --help at every level, and
 # --version in front of the group only, for the reasons written at ghopt. So
 # the whole set is those five, one of them at one position; every statement of
-# it -- the refusal below, GH-118's text, CLAUDE.md's ninth consequence -- names
+# it -- the refusal below, GH-118's text, docs/agent-rules.md's ninth consequence -- names
 # all five, which round 8 of the review of PR #184 found the first three did
 # not. Nothing else is recognised, `--` and an unknown longhand included,
 # because the point is not to be right about cobra but to stop reading where
@@ -2783,7 +2783,7 @@ cs_git_args() {
 # not only this paragraph.
 #
 # The second part of the trade is paid on these files themselves, and it is
-# CLAUDE.md's deliberately-left-open consequence 3 rather than anything new: a
+# docs/agent-rules.md's deliberately-left-open consequence 3 rather than anything new: a
 # quoted multi-line string whose continuation line begins with one of these
 # commands is refused although it is only prose. What #118 adds to that class is
 # the READS -- a line of check-hooks.sh carrying `gh pr -t view view 5` is

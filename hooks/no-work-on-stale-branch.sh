@@ -12,12 +12,12 @@
 # what belongs here is the consequence. The sweep is not triggered by the merge,
 # so the window this guard covers opens when the pull request merges and closes
 # only when someone gets round to sweeping -- it is bounded by nothing, and the
-# guard is what makes that safe rather than merely untidy. CONTEXT.md's
-# *worktree branch* entry carries the lifetime the two halves enforce together.
+# guard is what makes that safe rather than merely untidy. The
+# *worktree branch* entry of docs/agent-rules.md carries the lifetime the two halves enforce together.
 #
 # Keyed on running in a linked worktree, the same keying no-git-push.sh uses and
-# deliberately not on the branch's name. CONTEXT.md's *worktree branch* entry
-# says why at length: worktrees are made two ways here and only one of them
+# deliberately not on the branch's name. That *worktree branch* entry says
+# why at length: worktrees are made two ways and only one of them
 # prefixes the branch, and a branch in the main checkout can be given whatever
 # name a rule looks for.
 #

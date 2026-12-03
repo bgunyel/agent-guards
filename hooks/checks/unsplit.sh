@@ -2022,7 +2022,7 @@ check_in "$SUITE_DIR" no-pr-decisions.sh ALLOW 'a wrapped my-gh is still a diffe
 check_in "$SUITE_DIR" no-pr-decisions.sh ALLOW 'and a wrapped my-gh whose name is quoted' \
   'bash -c '"'"'"my-gh" pr merge 5'"'"''
 # The permitting direction of the wrapper rule itself: a wrapper whose payload
-# decides nothing stays permitted, which is the row CLAUDE.md names in
+# decides nothing stays permitted, which is the row docs/agent-rules.md names in
 # consequence 1.
 check_in "$SUITE_DIR" no-pr-decisions.sh ALLOW 'a wrapped gh issue list, the name double quoted' \
   'bash -c '"'"'"gh" issue list'"'"''
@@ -2098,7 +2098,7 @@ check_in "$PUSH_WT" no-git-push.sh ALLOW 'a directory named for the command is n
 # A wrapper word is not a wrapper, and a path ending in one is not either. The
 # widened CS_WRAPPER_RE must not read `mybash` as bash, nor a bare path that
 # merely holds the letters.
-# CONSEQUENCE 6 OF CLAUDE.md's DELIBERATELY-LEFT-OPEN LIST, as verdicts. A
+# CONSEQUENCE 6 OF docs/agent-rules.md's DELIBERATELY-LEFT-OPEN LIST, as verdicts. A
 # command word that is a parameter or a command substitution is not resolved,
 # and these are the commands that says are permitted. They are checks and not
 # just a paragraph because #117's triage raised the question as one to settle
@@ -6550,12 +6550,12 @@ armed 'in the column order the stand-in above answers in' \
 # The skill's side of #100 is asserted with the rest of the sweep's text, below,
 # where that section is extracted.
 
-section "=== CLAUDE.md names every hook that carries the boundary ==="
+section "=== the rules document names every hook that carries the boundary ==="
 # A third kind of check, and the second here that reads a file rather than
 # driving a process: this one asks whether the document agrees with the
 # configuration.
 #
-# CLAUDE.md's boundary section exists so that the boundary can be audited
+# The rules document's boundary exists so that the boundary can be audited
 # without reading the hooks, which only works while the section names all of
 # them. Issue #63 found it naming two of four: #43 rebuilt no-commit-to-main.sh
 # on lib/command-scan.sh and #44 added no-work-on-stale-branch.sh, and neither
@@ -6573,29 +6573,38 @@ section "=== CLAUDE.md names every hook that carries the boundary ==="
 # turns this red; adding a hook about documents or commands means adding it
 # here, deliberately, with a reason.
 
+#
+# WHICH DOCUMENT, SINCE STEP 5 (AG-8). The rules were a section of
+# clause-and-effect's CLAUDE.md, read here off the fixture host's frozen copy,
+# so these checks held a snapshot of another repository's text to this
+# repository's hooks. They moved into agent-guards as docs/agent-rules.md, the
+# one copy every repository with the plugin points to, and the checks below
+# read that file: the document and the hooks it describes now change in one
+# commit, under one suite. CLAUDE_MD stays for what is clause-and-effect's own
+# (its Domain docs section, GH-143.5).
 CLAUDE_MD="$REPO_ROOT/CLAUDE.md"
+AGENT_RULES="$SUITE_DIR/../docs/agent-rules.md"
 SECTION="$FIXTURES/boundary-section.md"
-# awk rather than `sed -n '/start/,/^## /p' | sed '$d'`: that pair drops the last
-# line unconditionally, and when the boundary section is the last in the file
-# there is no following heading to drop -- so it would eat a real line of the
-# section, silently, in the permitting direction.
-awk '/^## What an unattended agent may do to this repository$/ {f=1; print; next}
-     f && /^## / {exit}
-     f {print}' "$CLAUDE_MD" > "$SECTION"
+# The whole document, from its title: every section of it is about the
+# boundary. awk from the title rather than a copy, so a renamed title is an
+# empty extraction and a red row below, not a silent read of whatever is there.
+awk '/^# What an unattended agent may do to a repository$/ {f=1} f' \
+  "$AGENT_RULES" > "$SECTION"
 # The extraction is itself a claim about a heading that can be renamed, so it is
-# checked from both ends before anything is asserted against it: the heading is
-# in what came out, and a line from another section is not.
+# checked before anything is asserted against it: the title is in what came
+# out, and clause-and-effect's CLAUDE.md, which held this section before, is not
+# what was read.
 req GH-63 US-16
-written 'the extracted section is the boundary section' \
-  "$(prose "$SECTION")" 'What an unattended agent may do to this repository'
-unarmed 'and it is that section rather than the whole file' \
+written 'the extracted document is the rules document' \
+  "$(prose "$SECTION")" 'What an unattended agent may do to a repository'
+unarmed 'and it is agent-guards'"'"' own rather than clause-and-effect'"'"'s CLAUDE.md' \
   "$(prose "$SECTION")" 'Import cost is a design constraint'
 
 # Narrowed again, to the paragraph that says what is enforced. The section's last
 # paragraph is about what is deliberately NOT guarded, and it discusses
 # .claude/ by name; a hook named only there would satisfy a section-wide grep
 # while telling a reader the opposite of what the grep was taken to prove. This
-# is also what CLAUDE.md now claims -- "this paragraph names every hook that
+# is also what the document claims -- "this paragraph names every hook that
 # carries it" -- and a check that asserted something wider would be the same
 # drift one paragraph along.
 PARAGRAPH="$FIXTURES/boundary-paragraph.md"
@@ -6670,7 +6679,7 @@ tok 'one hook runs on an Edit, which is the number the section claims' \
 # checked for being self-consistent, and the arithmetic is the half that has
 # actually drifted. The narrowing above still keeps the hook-name audit off this
 # paragraph, which is a separate question and stays answered the same way.
-LEFT_OPEN=$(awk '/^\*\*Deliberately left open\.\*\*/ {f=1} f' "$SECTION")
+LEFT_OPEN=$(awk '/^## Deliberately left open$/ {f=1; print; next} f && /^## / {exit} f' "$SECTION")
 CLAIMED_WORD=$(printf '%s\n' "$LEFT_OPEN" \
   | sed -n 's/.*[^A-Za-z]\([A-Za-z][a-z]*\) consequences.*/\1/p' | head -1)
 # Spelled out rather than a numeral, so the word is what has to be read. An
@@ -6804,7 +6813,9 @@ section "=== the documents answer the citations the hooks make into them ==="
 # carried is gone rather than raised: #99 added a fourth citation, and a count
 # corrected to four is the skill's `four acts` again, one file along.
 #
-# CONTEXT.md's entries are extracted rather than grepped whole, for the reason
+# The glossary entries -- clause-and-effect's CONTEXT.md until step 5, the
+# Terms of docs/agent-rules.md since (AG-8) -- are extracted rather than
+# grepped whole, for the reason
 # the boundary paragraph is narrowed above: a glossary-wide grep is satisfied by
 # the word turning up in a neighbouring entry, which is the failure being fixed
 # rather than a check on it -- #70's finding was that the lifetime rule was
@@ -6826,7 +6837,7 @@ entry() {  # entry <file> <bolded name> -- one glossary entry, name to _Avoid_
 }
 
 WORKTREE_ENTRY="$FIXTURES/context-worktree-branch.md"
-entry "$CONTEXT_MD" 'Worktree branch' > "$WORKTREE_ENTRY"
+entry "$AGENT_RULES" 'Worktree branch' > "$WORKTREE_ENTRY"
 req GH-70.1 FR-27 US-24 FR-37
 written 'the extracted entry is the worktree branch entry' \
   "$(prose "$WORKTREE_ENTRY")" '**Worktree branch**:'
@@ -6843,7 +6854,7 @@ written 'and that the worktree it was made in is not reused after it' \
   "$(prose "$WORKTREE_ENTRY")" 'is not reused'
 
 RESERVED_ENTRY="$FIXTURES/context-reserved-act.md"
-entry "$CONTEXT_MD" 'Reserved act' > "$RESERVED_ENTRY"
+entry "$AGENT_RULES" 'Reserved act' > "$RESERVED_ENTRY"
 req GH-70.3 FR-27 US-26
 written 'the extracted entry is the reserved act entry' \
   "$(prose "$RESERVED_ENTRY")" '**Reserved act**:'
@@ -7039,20 +7050,20 @@ written 'the extracted header is the report header' \
   "$(prose "$REPORT_HEADER")" 'THE ARMING PROPERTY IS NOT SELF-ANNOUNCING'
 unarmed 'and it stops at the first line of code' "$REPORT_HEADER" 'FETCH_TIMEOUT='
 written 'the report points at the rule for where a worktree branch starts' \
-  "$(prose "$REPORT_HEADER")" 'WHERE A NEW WORKTREE BRANCH STARTS is a rule in CLAUDE.md, not argued here'
+  "$(prose "$REPORT_HEADER")" 'WHERE A NEW WORKTREE BRANCH STARTS is a rule in docs/agent-rules.md, not argued here'
 written 'and at the glossary entry that says what the tip is' \
-  "$(prose "$REPORT_HEADER")" "CONTEXT.md's *active dev branch* entry"
+  "$(prose "$REPORT_HEADER")" "the *active dev branch* entry of its Terms"
 unarmed 'and does not carry the first route itself' "$REPORT_HEADER" '--no-track'
 unarmed 'nor the second' "$(prose "$REPORT_HEADER")" 'reset --hard'
 
 # #99 Q1: what the tip is. The entry is where a reader of the pointer arrives.
 ACTIVE_ENTRY="$FIXTURES/context-active-dev-branch.md"
-entry "$CONTEXT_MD" 'Active dev branch' > "$ACTIVE_ENTRY"
+entry "$AGENT_RULES" 'Active dev branch' > "$ACTIVE_ENTRY"
 req GH-99.1 FR-27 US-24
 written 'the extracted entry is the active dev branch entry' \
   "$(prose "$ACTIVE_ENTRY")" '**Active dev branch**:'
 unarmed 'and it is that entry rather than the whole glossary' \
-  "$ACTIVE_ENTRY" '**Check**:'
+  "$(prose "$ACTIVE_ENTRY")" '**Reserved act**:'
 written 'the entry says the tip is the remote-tracking ref as the last fetch left it' \
   "$(prose "$ACTIVE_ENTRY")" 'as the last fetch left it'
 written 'and that the local dev branch is a working copy' \
@@ -7164,13 +7175,18 @@ written 'and points at the glossary rather than re-arguing it' \
   "$(prose "$SECTION")" '*active dev branch*'
 # Pointing, not re-arguing, counted in the direction a retelling takes: the
 # commands that pass every hook are the glossary's to list, once. Counted over
-# the whole of CLAUDE.md rather than the section, which is stricter. Counted
-# in its prose: a restatement that wraps inside the command is still one, and
-# over the lines it counted 0 (#192).
-tok 'CLAUDE.md does not restate the glossary'"'"'s fetch into a local branch' \
-    '0' "$(prose_occurrences "$CLAUDE_MD" 'git fetch origin dev-NN:dev-NN')"
+# the whole document up to its Terms, the glossary that lists them, rather
+# than over the section, which is stricter. Counted in its prose: a
+# restatement that wraps inside the command is still one, and over the lines
+# it counted 0 (#192).
+RULES_BEFORE_TERMS="$FIXTURES/agent-rules-before-terms.md"
+awk '/^## Terms$/ {exit} {print}' "$SECTION" > "$RULES_BEFORE_TERMS"
+written 'the rules up to the glossary hold the worktree rule' \
+  "$(prose "$RULES_BEFORE_TERMS")" 'Where a worktree branch starts'
+tok 'the rules do not restate the glossary'"'"'s fetch into a local branch' \
+    '0' "$(prose_occurrences "$RULES_BEFORE_TERMS" 'git fetch origin dev-NN:dev-NN')"
 tok 'nor its forced branch move' \
-    '0' "$(prose_occurrences "$CLAUDE_MD" 'git branch -f')"
+    '0' "$(prose_occurrences "$RULES_BEFORE_TERMS" 'git branch -f')"
 # #99 Q13: not a sixth consequence. Those are consequences of the hooks, and
 # this rule has no hook. $LEFT_OPEN is a string, so the string helpers, over
 # the string as prose_reflow reads it: the library's reader for a pin on prose,
@@ -7354,7 +7370,7 @@ written 'and gives that branch the name the rest of the file uses' \
   "$(prose "$HYGIENE_HEAD")" 'named `dev-NN`'
 written 'with however many worktree branches in flight against it' \
   "$(prose "$HYGIENE_HEAD")" 'however many **worktree branches** are in flight against it'
-written 'and sends a reader to CONTEXT.md for all three terms' \
+written 'and sends a reader to the plugin'"'"'s rules for all three terms' \
   "$(prose "$HYGIENE_HEAD")" 'defines all three terms'
 # US-28 and FR-24: whose the rotation is, and that it is reserved rather than
 # merely discouraged.
@@ -11665,7 +11681,7 @@ req GH-107.1
 TEXT_CHECK_ARGS=$(text_check_faults "${SUITE_FILES[@]}")
 TEXT_CHECK_BAD=$(printf '%s\n' "$TEXT_CHECK_ARGS" | grep -v '^COUNT ')
 tok 'this suite makes as many text checks as it expects' \
-    '328' "${TEXT_CHECK_ARGS##*COUNT }"
+    '329' "${TEXT_CHECK_ARGS##*COUNT }"
 if [ -z "$TEXT_CHECK_BAD" ]; then
   pass static 'every text check names its file through a variable, so an override moves what it reads'
 else
@@ -13492,7 +13508,7 @@ says "$ON_DEV" no-pr-decisions.sh 'This names main, which is not a dev-NN branch
 #
 # Comments are stripped whole-line only. An `echo ... >&2` written as a trailing
 # comment on a live line inflates the count and turns the run red for nothing.
-# That is left, and it is the same trade CLAUDE.md's consequence 3 takes -- a
+# That is left, and it is the same trade docs/agent-rules.md's consequence 3 takes -- a
 # false red is visible and one edit away, a new arm that nothing reads is neither
 # -- and closing it means deciding where a `#` is a comment and where it is
 # inside a string, which is the thing that cannot be read out of the text.

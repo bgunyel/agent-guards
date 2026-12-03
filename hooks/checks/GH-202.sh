@@ -146,7 +146,7 @@ requirement GH-202.1 <<'REQ'
   And `-f body="$(cat <<'MD' ...)"`, whose opener stands inside `"$(`, is
   doubt, so its body is kept and a merge named in it is refused, as before
   #202: 2 of 372 `gh api` heredoc commands taken from local session
-  transcripts. And a NAME is not resolved, the family of CLAUDE.md
+  transcripts. And a NAME is not resolved, the family of docs/agent-rules.md's
   consequence 6: a plain path is not shown to be a regular file, so a
   variable set to /dev/fd, a symlink to /dev/stdout, a FIFO a background
   shell reads, or a function named `cat`, each turns `cat > F` into a reader,
@@ -535,7 +535,7 @@ check no-pr-decisions.sh BLOCK 'a stderr component: /dev/stderr in a group with 
   $'( cat > /dev/stderr <<\'EOF\'\ngh pr merge 5\nEOF\n) 2>&1 | sh\ngh api repos/o/r/pulls/5'
 # THE THIRD TRADE, pinned where it is permitted: a name that is not what it
 # looks like. Nothing reading the text resolves a variable, a symlink, a FIFO
-# or a function, as CLAUDE.md's consequence 6 says of a command word. Each
+# or a function, as docs/agent-rules.md's consequence 6 says of a command word. Each
 # was refused before #202 by the re-read, and is permitted now.
 req GH-202.1 US-14
 check no-pr-decisions.sh ALLOW 'TRADE: a variable set to /dev/fd names the pipe as "$S/1"' \

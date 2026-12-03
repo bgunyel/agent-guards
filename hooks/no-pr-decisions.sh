@@ -731,7 +731,7 @@ CMDLIST
 # GH-202.1 pins the staged script as permitted, and those as refused.
 #
 # And one more in the permitting direction: a name is not resolved, which is
-# CLAUDE.md's consequence 6 reached through a file name rather than a command
+# docs/agent-rules.md's consequence 6 reached through a file name rather than a command
 # word. A variable set to /dev/fd, a symlink to /dev/stdout, a FIFO a
 # background shell reads, or a function named `cat` turns `cat > F` into a
 # reader, refused before #202 by the re-read and permitted now. Round 3 of the
