@@ -1003,6 +1003,12 @@ config-check-fail-exits-0%tools/check-config.sh%s/^  \[ "\$FAILS" -eq 0 \]$/  tr
 config-check-absent-folder-passes%tools/check-config.sh%s/^    if \[ -d "\$REPO\/\$path" \]; then$/    if true; then/%AG-8.2%caught
 config-check-group-read-from-project%tools/check-config.sh%s/tomllib\.load(f)\.get("dependency-groups", {})/tomllib.load(f).get("project", {})/%AG-8.2%caught
 config-check-verdict-ignored%tools/check-config.sh%s/^  if \[ "\$got" = "\$want" \]; then$/  if true; then/%AG-8.3%caught
+version-check-fail-exits-0%tools/check-version.sh%s/^  \[ "\$FAILS" -eq 0 \]$/  true/%AG-13.1%caught
+version-check-shallow-clone-passes%tools/check-version.sh%s/--is-shallow-repository 2>\/dev\/null)" = true/--is-shallow-repository 2>\/dev\/null)" = never/%AG-13.1%caught
+version-check-marketplace-version-ignored%tools/check-version.sh%s/^        if \[ -n "\$mv" \] && /        if false \&\& /%AG-13.1%caught
+version-check-released-version-passes%tools/check-version.sh%s/^  "\$LATEST") bad /  "$LATEST") ok  /%AG-13.2%caught
+version-check-any-step-passes%tools/check-version.sh%s/^  \*)         bad /  *)         ok  /%AG-13.2%caught
+version-check-tags-ordered-as-text%tools/check-version.sh%s/| sort -V |/| sort |/%AG-13.2%caught
 selftest-anchor-that-matches-nothing%lib/command-scan.sh%s/CS_NO_SUCH_VARIABLE_IS_DEFINED_HERE/x/%FR-4%did-not-apply
 selftest-registered-against-the-wrong-requirement%lib/command-scan.sh%/^CS_WRAP_OPTION_WORDS=/s/nohup|//%GH-100%survived
 MUTATIONS

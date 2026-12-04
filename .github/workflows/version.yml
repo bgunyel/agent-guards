@@ -1,0 +1,75 @@
+# The version check on every pull request into main (AG-13). Every dev-NN merge
+# into main is a release (decided 2026-12-03), so the merge result must carry
+# a version in .claude-plugin/plugin.json one step above the latest release
+# tag. What the step is, and why, is the header of hooks/tools/check-version.sh,
+# which this runs.
+#
+# THE CHECK NAME IS `version-check` AND STAYS THAT, so a rule on main can
+# require it: a merge then waits for the bump the way it waits for the
+# mutation gate.
+#
+# THE TAGS ARE THE INPUT. The checkout fetches the whole history with its tags
+# (fetch-depth 0); the script refuses a shallow clone rather than read a
+# missing tag as a first release.
+#
+# THE SAME ISOLATION AS check-hooks.yml: a read-only token, no credential left
+# by checkout, and the check run under `env -i` in a network namespace with
+# only a downed loopback. It reads two files and `git tag`, and needs neither
+# a token nor a network.
+name: version
+run-name: >-
+  ${{ format('#{0} version: {1}', github.event.pull_request.number, github.event.pull_request.title) }}
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: version-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  version-check:
+    name: version-check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: check out the merge result, with every tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: refuse a credential the check could reach
+        run: |
+          if [ -n "${GITHUB_TOKEN:-}${GH_TOKEN:-}" ]; then
+            echo "::error::a token is in the check's environment"
+            exit 1
+          fi
+          found=0
+          git config --get-regexp '^http\..*\.extraheader$' || found=$?
+          [ "$found" -eq 1 ] || { echo "::error::checkout left a credential, or git config exited $found"; exit 1; }
+
+      - name: run the version check
+        run: |
+          set +e
+          sudo unshare --net -- sudo -u "$(id -un)" \
+            env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 \
+            bash hooks/tools/check-version.sh . \
+            2>&1 | tee "$RUNNER_TEMP/version-check.log"
+          status=${PIPESTATUS[0]}
+          {
+            echo '### agent-guards version check'
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/version-check.log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "check-version.sh exited $status"
+          exit "$status"

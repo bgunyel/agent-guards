@@ -135,6 +135,20 @@ It runs the hooks of the release you pinned, and fails when:
 The check is named `config-check`. To run it locally from a clone of
 agent-guards: `bash hooks/tools/check-config.sh <your repository>`.
 
+## Versions
+
+Every release is tagged `agent-guards--vx.y.z`, and each raises exactly one
+part of the version:
+
+- `z` when nothing that works for you can stop working: fixes, messages,
+  documentation, tests.
+- `y` when something that worked may not: a guard that refuses a call it used
+  to allow, a closed bypass included; a configuration key whose meaning
+  changes; a hook, skill or check renamed or removed.
+- `x` stays 0 until the first stable release, `1.0.0`.
+
+Before moving a CI pin across a `y`, read what the release changed.
+
 ## Requirements and limits
 
 - Linux. The hooks need bash 4 or later, GNU coreutils, `git` and `jq`; the
