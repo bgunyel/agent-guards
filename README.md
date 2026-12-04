@@ -75,6 +75,19 @@ claude plugin install agent-guards@agent-guards --scope project
 Enabling the plugin in the settings does not install it; until the install,
 `/plugin` reports it as enabled but not installed here.
 
+Where no trust dialog is ever shown (a scripted or headless setup), the
+marketplace in `settings.json` is not registered, and the install fails with
+`Plugin "agent-guards" not found in marketplace "agent-guards"`. Register it
+first, then install:
+
+```bash
+claude plugin marketplace add bgunyel/agent-guards --scope project
+claude plugin install agent-guards@agent-guards --scope project
+```
+
+The first command rewrites `.claude/settings.json` with the same content and
+its keys in another order, so the committed file shows a diff afterwards.
+
 ## Configure
 
 What is specific to a repository goes in `.claude/agent-guards.json`, committed:
