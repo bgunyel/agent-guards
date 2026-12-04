@@ -12,12 +12,17 @@
 #
 # THE HOOKS RUN ARE THE ONES THE PINNED TAG SHIPS. A called workflow's `github`
 # context is the caller's, so agent-guards is checked out by
-# `job.workflow_repository` at `job.workflow_sha`: the repository and commit
+# `job.workflow_repository` at `job.workflow_sha`: the repository and the ref
 # this file was read from, which GitHub documents as the reusable workflow's own
-# for a job defined in one. A caller moving its pin moves the hooks with it,
-# and no input repeats the tag, so the two cannot disagree. An empty value is
-# refused rather than defaulted, because a default would test some other
-# commit's hooks and say nothing about which.
+# for a job defined in one, and which a call from another repository was seen
+# to give too (2026-12-03). For a caller pinned to a commit it is that commit;
+# for one pinned to a release tag, which `claude plugin tag` makes annotated,
+# it is the tag object, and the checkout resolves it to the tagged commit
+# (AG-11). So the commit that runs is printed after the checkout, from the
+# checkout itself, and heads the step summary. A caller moving its pin moves
+# the hooks with it, and no input repeats the tag, so the two cannot disagree.
+# An empty value is refused rather than defaulted, because a default would test
+# some other commit's hooks and say nothing about which.
 #
 # THE CHECK NAME IS `config-check` AND STAYS THAT. A caller's ruleset would
 # require it as `<caller job> / config-check`; renaming this job would leave
@@ -52,7 +57,7 @@ jobs:
             echo "::error::job.workflow_repository or job.workflow_sha is empty, so which agent-guards to run is unknown"
             exit 1
           fi
-          echo "agent-guards: $AG_REPOSITORY at $AG_SHA"
+          echo "agent-guards: $AG_REPOSITORY, called at $AG_SHA (a commit, or the tag object of a release tag)"
 
       - name: check out the repository under check
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -67,6 +72,20 @@ jobs:
           ref: ${{ job.workflow_sha }}
           path: agent-guards
           persist-credentials: false
+
+      - name: name the agent-guards commit that runs
+        env:
+          AG_REPOSITORY: ${{ job.workflow_repository }}
+          AG_SHA: ${{ job.workflow_sha }}
+        run: |
+          commit=$(git -C agent-guards rev-parse HEAD) || exit 1
+          echo "agent-guards commit that runs: $commit"
+          {
+            echo '### agent-guards'
+            echo
+            echo "\`$AG_REPOSITORY\` at commit \`$commit\`, called at \`$AG_SHA\`"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: refuse a credential the check could reach
         run: |
