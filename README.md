@@ -19,7 +19,7 @@ Before every Bash call:
 | Hook | Refuses | Allows |
 |---|---|---|
 | `no-commit-to-main.sh` | A commit on `main`, and any push that lands on `main` | Commits on `dev-NN` and worktree branches |
-| `no-git-push.sh` | `git push`, except from a linked worktree pushing its own worktree branch | `git push origin <that branch>` from that worktree |
+| `no-git-push.sh` | `git push`, except from a linked worktree pushing its own worktree branch; `claude plugin tag --push`, which pushes a release tag | `git push origin <that branch>` from that worktree; `claude plugin tag` without `--push` |
 | `no-pr-decisions.sh` | Merging, approving, requesting changes on, closing or reopening a pull request; writes to a release | Opening a pull request, commenting on it, editing it |
 | `no-work-on-stale-branch.sh` | A commit on a worktree branch whose work is over | Catching the branch up, or a new worktree |
 | `append-only-docs.sh` | `rm`, `mv`, `cp`, `sed -i`, `>` and the like on an existing file in a protected folder | Writing a new file; appending with `>>` |

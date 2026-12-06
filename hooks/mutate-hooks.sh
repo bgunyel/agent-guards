@@ -1009,6 +1009,11 @@ version-check-marketplace-version-ignored%tools/check-version.sh%s/^        if \
 version-check-released-version-passes%tools/check-version.sh%s/^  "\$LATEST") bad /  "$LATEST") ok  /%AG-13.2%caught
 version-check-any-step-passes%tools/check-version.sh%s/^  \*)         bad /  *)         ok  /%AG-13.2%caught
 version-check-tags-ordered-as-text%tools/check-version.sh%s/| sort -V |/| sort |/%AG-13.2%caught
+tag-push-permitted%no-git-push.sh%s/^      3:--push|3:--push=\*) return 0 ;;$/      3:--push|3:--push=*) return 1 ;;/%AG-10.1%caught
+tag-push-any-option-refused%no-git-push.sh%s/^      3:--push|3:--push=\*) return 0 ;;$/      3:--*) return 0 ;;/%AG-10.1%caught
+tag-push-wrapped-permitted%no-git-push.sh%/It is inside a shell wrapper, which is refused outright/,/^  exit 2$/s/^  exit 2$/  true/%AG-10.1%caught
+tag-push-quotes-kept%no-git-push.sh%/^  line=\$(sed /s/ | tr -d '\\042\\047')$/)/%AG-10.1%caught
+tag-push-dollar-quote-kept%no-git-push.sh%s/^  line=\$(sed '[^']*' | tr /  line=$(cat | tr /%AG-10.1%caught
 selftest-anchor-that-matches-nothing%lib/command-scan.sh%s/CS_NO_SUCH_VARIABLE_IS_DEFINED_HERE/x/%FR-4%did-not-apply
 selftest-registered-against-the-wrong-requirement%lib/command-scan.sh%/^CS_WRAP_OPTION_WORDS=/s/nohup|//%GH-100%survived
 MUTATIONS

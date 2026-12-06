@@ -11853,7 +11853,7 @@ MUT_ROWS=$(awk '/^MUTATIONS=\$\(cat <</ { f = 1; next }
 # moves when a mutation is registered, which is the edit it is here to make
 # visible.
 tok 'the registry holds as many mutations as this suite expects' \
-    '215' "$(printf '%s\n' "$MUT_ROWS" | grep -c '%')"
+    '220' "$(printf '%s\n' "$MUT_ROWS" | grep -c '%')"
 MUT_BAD=
 MUT_OUTCOMES=
 mapfile -t MUT_REQ_SPLIT < <(requirements_split "$HOOKS/requirements.md")
@@ -11982,7 +11982,7 @@ tok 'one registered mutation is expected not to apply' \
 tok 'and one is expected to survive, being registered against the wrong requirement' \
     '1' "$(printf '%s' "$MUT_OUTCOMES" | grep -c '^survived$')"
 tok 'and every other registered mutation is expected to be caught' \
-    '213' "$(printf '%s' "$MUT_OUTCOMES" | grep -c '^caught$')"
+    '218' "$(printf '%s' "$MUT_OUTCOMES" | grep -c '^caught$')"
 
 # ISSUE #148: EVERY COUNT ABOUT THE REGISTRY IS DERIVED BY `--list`, AND THE
 # DISTINCTION THAT SAYS WHICH NUMBERS THIS FILE STILL WRITES AS LITERALS.
@@ -13902,7 +13902,8 @@ req GH-109.2
 tok 'no-git-push.sh defines these functions, and this is which of them writes a refusal' \
     'canonical_dir silent
 check_push writes
-names_this_branch silent' "$(fn_writes "$HOOKS/no-git-push.sh")"
+names_this_branch silent
+tag_push silent' "$(fn_writes "$HOOKS/no-git-push.sh")"
 tok 'no-pr-decisions.sh defines these, and none of them writes one' \
     'base_args silent
 bases_all_proposable silent
@@ -13923,7 +13924,9 @@ rest_bases silent' "$(fn_writes "$HOOKS/no-pr-decisions.sh")"
 tok 'check_push has one call site, so each write inside it is one arm and one line' \
     '1' "$(fn_calls "$HOOKS/no-git-push.sh" check_push)"
 
-tok 'no-git-push.sh refuses in as many places as this suite reads' '19' \
+# 21 since AG-10, which added two: `claude plugin tag --push` behind a shell
+# wrapper and plain, each with a `says` of its own in checks/AG-10.sh.
+tok 'no-git-push.sh refuses in as many places as this suite reads' '21' \
     "$(arms "$HOOKS/no-git-push.sh")"
 tok 'no-pr-decisions.sh refuses in as many places as this suite reads' '20' \
     "$(arms "$HOOKS/no-pr-decisions.sh")"
