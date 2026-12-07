@@ -130,7 +130,7 @@ files. Add it to your CI, pinned to a release:
 ```yaml
 jobs:
   agent-guards:
-    uses: bgunyel/agent-guards/.github/workflows/config-check.yml@agent-guards--v0.2.0
+    uses: bgunyel/agent-guards/.github/workflows/config-check.yml@agent-guards--v0.2.1
 ```
 
 It runs the hooks of the release you pinned, and fails when:

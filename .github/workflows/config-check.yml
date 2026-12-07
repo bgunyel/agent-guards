@@ -4,7 +4,7 @@
 #
 #   jobs:
 #     agent-guards:
-#       uses: bgunyel/agent-guards/.github/workflows/config-check.yml@agent-guards--v0.2.0
+#       uses: bgunyel/agent-guards/.github/workflows/config-check.yml@agent-guards--v0.2.1
 #
 # and it answers whether the guards protect that repository under its own
 # .claude/settings.json and .claude/agent-guards.json. What it requires is the
