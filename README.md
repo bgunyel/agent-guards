@@ -184,6 +184,8 @@ check is named `version-check`.
 - Linux. The hooks need bash 4 or later, GNU coreutils, `git` and `jq`; the
   session report also uses `gh`. macOS ships bash 3.2 and BSD tools, and the
   guards have not been tested there.
+- On Windows, run Claude Code inside WSL. On native Windows the PowerShell
+  tool is not guarded: a `git push` run through it is never inspected (AG-16).
 - The `dev-NN` branch model above.
 
 ## How it is tested
