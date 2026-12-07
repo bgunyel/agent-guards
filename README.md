@@ -190,8 +190,8 @@ check is named `version-check`.
 
 ## How it is tested
 
-The guards carry their own check suite, about 8,600 checks, run on every push
-to a `dev-NN` branch, with no network and no token. A mutation harness
-re-introduces about 200 known defects into the hooks, one at a time, and
+The guards carry their own check suite, more than 8,700 checks, run on every
+push to a `dev-NN` branch, with no network and no token. A mutation harness
+re-introduces more than 200 known defects into the hooks, one at a time, and
 requires the suite to catch each one; the whole registry runs, in parallel
 jobs, on every pull request into `main`.
