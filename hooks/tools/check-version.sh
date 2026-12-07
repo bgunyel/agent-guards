@@ -80,7 +80,12 @@ SEMVER='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
 PLUGIN="$REPO/.claude-plugin/plugin.json"
 PYPROJECT="$REPO/pyproject.toml"
 
-PROJECT_HEADER='^[[:space:]]*\[project\][[:space:]]*(#.*)?$'
+# The [project] header as a pattern for `awk -v`. Brackets are written as
+# the bracket expressions [[] and []], never as \[ and \]: an `awk -v` value
+# has its escapes processed first, and gawk turns \[ into a plain [, which
+# made [project] a set of letters (mawk keeps the backslash, so it passed
+# where mawk is awk and failed where gawk is).
+PROJECT_HEADER='^[[:space:]]*[[]project[]][[:space:]]*(#.*)?$'
 py_project() {  # succeeds when pyproject.toml has a [project] table
   [ -f "$PYPROJECT" ] &&
     awk -v h="$PROJECT_HEADER" '$0 ~ h { found = 1; exit } END { exit !found }' "$PYPROJECT"

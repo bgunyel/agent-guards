@@ -1017,6 +1017,7 @@ version-check-two-versions-pass%tools/check-version.sh%s/^    if \[ "\$pyversion
 version-check-two-names-pass%tools/check-version.sh%s/^    if \[ "\$(normalised "\$pyname")" != "\$(normalised "\$NAME")" \]; then$/    if false; then/%AG-15.2%caught
 version-check-names-compared-raw%tools/check-version.sh%s/^    if \[ "\$(normalised "\$pyname")" != "\$(normalised "\$NAME")" \]; then$/    if [ "$pyname" != "$NAME" ]; then/%AG-15.2%caught
 version-check-tag-takes-pyproject-name%tools/check-version.sh%s/^    ok "pyproject.toml and plugin.json agree: \$NAME \$VERSION"$/    NAME=$pyname; ok "pyproject.toml and plugin.json agree: $NAME $VERSION"/%AG-15.2%caught
+version-check-project-header-escaped%tools/check-version.sh%s/^PROJECT_HEADER='\^\[\[:space:\]\]\*\[\[\]project\[\]\]/PROJECT_HEADER='^[[:space:]]*\\[project\\]/%AG-15.1%caught
 tag-push-permitted%no-git-push.sh%s/^      3:--push|3:--push=\*) return 0 ;;$/      3:--push|3:--push=*) return 1 ;;/%AG-10.1%caught
 tag-push-any-option-refused%no-git-push.sh%s/^      3:--push|3:--push=\*) return 0 ;;$/      3:--*) return 0 ;;/%AG-10.1%caught
 tag-push-wrapped-permitted%no-git-push.sh%/It is inside a shell wrapper, which is refused outright/,/^  exit 2$/s/^  exit 2$/  true/%AG-10.1%caught

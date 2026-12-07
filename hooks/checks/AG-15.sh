@@ -83,6 +83,14 @@ ag15_fails() {  # ag15_fails <dir>: the FAIL rows alone and the status, joined b
 }
 
 req AG-15.1
+# The [project] pattern goes to awk through -v, which processes escapes
+# first: gawk turned \[ into a plain [, making [project] a set of letters,
+# while mawk kept the backslash. The suite runs under whichever awk the
+# machine has (mawk here, gawk in CI), so the pattern is held to the one
+# spelling every awk reads alike: no backslash at all.
+tok 'the [project] pattern carries no backslash, which an awk -v value may drop' \
+  "^[[:space:]]*[[]project[]][[:space:]]*(#.*)?\$|0" \
+  "$(sed -n "s/^PROJECT_HEADER='\(.*\)'\$/\1/p" "$HOOKS/tools/check-version.sh")|$(grep '^PROJECT_HEADER=' "$HOOKS/tools/check-version.sh" | tr -cd '\\' | wc -c)"
 ag15_repo py-first - - <<'PY'
 [project]
 name = "ai-common"
