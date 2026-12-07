@@ -1005,10 +1005,18 @@ config-check-group-read-from-project%tools/check-config.sh%s/tomllib\.load(f)\.g
 config-check-verdict-ignored%tools/check-config.sh%s/^  if \[ "\$got" = "\$want" \]; then$/  if true; then/%AG-8.3%caught
 version-check-fail-exits-0%tools/check-version.sh%s/^  \[ "\$FAILS" -eq 0 \]$/  true/%AG-13.1%caught
 version-check-shallow-clone-passes%tools/check-version.sh%s/--is-shallow-repository 2>\/dev\/null)" = true/--is-shallow-repository 2>\/dev\/null)" = never/%AG-13.1%caught
-version-check-marketplace-version-ignored%tools/check-version.sh%s/^        if \[ -n "\$mv" \] && /        if false \&\& /%AG-13.1%caught
+version-check-marketplace-version-ignored%tools/check-version.sh%s/^          if \[ -n "\$mv" \] && /          if false \&\& /%AG-13.1%caught
 version-check-released-version-passes%tools/check-version.sh%s/^  "\$LATEST") bad /  "$LATEST") ok  /%AG-13.2%caught
 version-check-any-step-passes%tools/check-version.sh%s/^  \*)         bad /  *)         ok  /%AG-13.2%caught
 version-check-tags-ordered-as-text%tools/check-version.sh%s/| sort -V |/| sort |/%AG-13.2%caught
+version-check-pyproject-ignored%tools/check-version.sh%s/^if py_project; then$/if false; then/%AG-15.1%caught
+version-check-pyproject-other-table-read%tools/check-version.sh%s/^    inproj && \$0 ~ (/    $0 ~ (/%AG-15.1%caught
+version-check-pyproject-version-not-x-y-z%tools/check-version.sh%s/^  if \[\[ ! "\$pyversion" =~ \$SEMVER \]\]; then$/  if false; then/%AG-15.1%caught
+version-check-pyproject-dynamic-unnamed%tools/check-version.sh%s/^  if \[ -z "\$pyversion" \] && py_dynamic_version; then$/  if false; then/%AG-15.1%caught
+version-check-two-versions-pass%tools/check-version.sh%s/^    if \[ "\$pyversion" != "\$VERSION" \]; then$/    if false; then/%AG-15.2%caught
+version-check-two-names-pass%tools/check-version.sh%s/^    if \[ "\$(normalised "\$pyname")" != "\$(normalised "\$NAME")" \]; then$/    if false; then/%AG-15.2%caught
+version-check-names-compared-raw%tools/check-version.sh%s/^    if \[ "\$(normalised "\$pyname")" != "\$(normalised "\$NAME")" \]; then$/    if [ "$pyname" != "$NAME" ]; then/%AG-15.2%caught
+version-check-tag-takes-pyproject-name%tools/check-version.sh%s/^    ok "pyproject.toml and plugin.json agree: \$NAME \$VERSION"$/    NAME=$pyname; ok "pyproject.toml and plugin.json agree: $NAME $VERSION"/%AG-15.2%caught
 tag-push-permitted%no-git-push.sh%s/^      3:--push|3:--push=\*) return 0 ;;$/      3:--push|3:--push=*) return 1 ;;/%AG-10.1%caught
 tag-push-any-option-refused%no-git-push.sh%s/^      3:--push|3:--push=\*) return 0 ;;$/      3:--*) return 0 ;;/%AG-10.1%caught
 tag-push-wrapped-permitted%no-git-push.sh%/It is inside a shell wrapper, which is refused outright/,/^  exit 2$/s/^  exit 2$/  true/%AG-10.1%caught

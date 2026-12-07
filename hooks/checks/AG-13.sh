@@ -16,7 +16,8 @@ section "=== issue AG-13: the version check holds every merge into main to one s
 
 requirement AG-13.1 <<'REQ'
 - text: `tools/check-version.sh <repository>` requires
-  `.claude-plugin/plugin.json` to be one JSON object with a `name` and a
+  `.claude-plugin/plugin.json`, when it is there (since AG-15 the version
+  may be in pyproject.toml instead, or in both), to be one JSON object with a `name` and a
   `version` of the form x.y.z (digits, no leading zero), and, when
   `.claude-plugin/marketplace.json` is there, that it lists the plugin by
   that name once and gives it no other version. It reads the release tags
@@ -93,8 +94,8 @@ version check of <repo>: 3 ok, 0 FAIL
 exit 0' "$(ag13_run "$AG13/good")"
 ag13_repo no-plugin 0.1.1 agent-guards--v0.1.0
 rm "$AG13/no-plugin/.claude-plugin/plugin.json"
-tok 'no plugin.json is one FAIL' \
-  '.claude-plugin/plugin.json is not there, so there is no version to check|exit 1' "$(ag13_fails "$AG13/no-plugin")"
+tok 'no plugin.json, and no pyproject.toml, is one FAIL' \
+  'neither .claude-plugin/plugin.json nor a pyproject.toml with a [project] table is there, so there is no version to check|exit 1' "$(ag13_fails "$AG13/no-plugin")"
 ag13_repo two-values 0.1.1 agent-guards--v0.1.0
 printf '{}\n{}\n' > "$AG13/two-values/.claude-plugin/plugin.json"
 tok 'a plugin.json of two JSON values is one FAIL' \

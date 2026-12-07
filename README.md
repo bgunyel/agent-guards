@@ -162,6 +162,23 @@ part of the version:
 
 Before moving a CI pin across a `y`, read what the release changed.
 
+The same rule can hold in your repository. Call the version check on pull
+requests into `main`:
+
+```yaml
+on:
+  pull_request:
+    branches: [main]
+jobs:
+  version:
+    uses: bgunyel/agent-guards/.github/workflows/version-check.yml@agent-guards--v0.2.1
+```
+
+It reads the version from `.claude-plugin/plugin.json`, from the `[project]`
+table of `pyproject.toml`, or from both, which must then agree. It fails
+unless the version is one step above the latest `<name>--vx.y.z` tag. The
+check is named `version-check`.
+
 ## Requirements and limits
 
 - Linux. The hooks need bash 4 or later, GNU coreutils, `git` and `jq`; the

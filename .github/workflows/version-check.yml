@@ -1,0 +1,119 @@
+# The version check as a reusable workflow (AG-15). The versioning rule holds
+# in every repository, so any repository calls it from its own CI on pull
+# requests into main, pinned to a release tag:
+#
+#   on:
+#     pull_request:
+#       branches: [main]
+#   jobs:
+#     version:
+#       uses: bgunyel/agent-guards/.github/workflows/version-check.yml@agent-guards--v0.2.1
+#
+# and it answers whether the merge raises the repository's version by exactly
+# one step above its latest `<name>--vx.y.z` tag. The version is read from
+# .claude-plugin/plugin.json, from pyproject.toml's [project], or from both;
+# what is required, and why, is the header of hooks/tools/check-version.sh,
+# which this runs.
+#
+# THE SCRIPT RUN IS THE ONE THE PINNED TAG SHIPS. A called workflow's `github`
+# context is the caller's, so agent-guards is checked out by
+# `job.workflow_repository` at `job.workflow_sha`, as config-check.yml does:
+# for a caller pinned to a release tag that is the tag object, which the
+# checkout resolves to the tagged commit, so the commit that runs is printed
+# from the checkout itself.
+#
+# THE CHECK NAME IS `version-check` AND STAYS THAT. A caller's rule on main
+# requires it as `<caller job> / version-check`.
+#
+# THE TAGS ARE THE INPUT. The caller's checkout fetches the whole history with
+# its tags (fetch-depth 0); the script refuses a shallow clone rather than read
+# a missing tag as a first release.
+#
+# THE SAME ISOLATION AS version.yml: a read-only token, no credential left by
+# either checkout, and the check run under `env -i` in a network namespace
+# with only a downed loopback. It reads three files and `git tag`.
+name: version check
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  version-check:
+    name: version-check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: refuse an unknown agent-guards commit
+        env:
+          AG_REPOSITORY: ${{ job.workflow_repository }}
+          AG_SHA: ${{ job.workflow_sha }}
+        run: |
+          if [ -z "$AG_REPOSITORY" ] || [ -z "$AG_SHA" ]; then
+            echo "::error::job.workflow_repository or job.workflow_sha is empty, so which agent-guards to run is unknown"
+            exit 1
+          fi
+          echo "agent-guards: $AG_REPOSITORY, called at $AG_SHA (a commit, or the tag object of a release tag)"
+
+      - name: check out the repository under check, with every tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          path: repo
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: check out agent-guards at the commit this workflow was called at
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: agent-guards
+          persist-credentials: false
+
+      - name: name the agent-guards commit that runs
+        env:
+          AG_REPOSITORY: ${{ job.workflow_repository }}
+          AG_SHA: ${{ job.workflow_sha }}
+        run: |
+          commit=$(git -C agent-guards rev-parse HEAD) || exit 1
+          echo "agent-guards commit that runs: $commit"
+          {
+            echo '### agent-guards'
+            echo
+            echo "\`$AG_REPOSITORY\` at commit \`$commit\`, called at \`$AG_SHA\`"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: refuse a credential the check could reach
+        run: |
+          if [ -n "${GITHUB_TOKEN:-}${GH_TOKEN:-}" ]; then
+            echo "::error::a token is in the check's environment"
+            exit 1
+          fi
+          for d in repo agent-guards; do
+            found=0
+            git -C "$d" config --get-regexp '^http\..*\.extraheader$' || found=$?
+            [ "$found" -eq 1 ] || { echo "::error::checkout left a credential in $d, or git config exited $found"; exit 1; }
+          done
+
+      - name: run the version check
+        run: |
+          set +e
+          sudo unshare --net -- sudo -u "$(id -un)" \
+            env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 \
+            bash agent-guards/hooks/tools/check-version.sh repo \
+            2>&1 | tee "$RUNNER_TEMP/version-check.log"
+          status=${PIPESTATUS[0]}
+          {
+            echo '### version check'
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/version-check.log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "check-version.sh exited $status"
+          exit "$status"
