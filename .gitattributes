@@ -1,0 +1,3 @@
+# Text files are checked out with LF everywhere (AG-17): a CRLF checkout,
+# from core.autocrlf=true on Windows, breaks every hook on the \r.
+* text=auto eol=lf
