@@ -19,7 +19,7 @@ Before every Bash call:
 | Hook | Refuses | Allows |
 |---|---|---|
 | `no-commit-to-main.sh` | A commit on `main`, and any push that lands on `main` | Commits on `dev-NN` and worktree branches |
-| `no-git-push.sh` | `git push`, except from a linked worktree pushing its own worktree branch | `git push origin <that branch>` from that worktree |
+| `no-git-push.sh` | `git push`, except from a linked worktree pushing its own worktree branch; `claude plugin tag --push`, which pushes a release tag | `git push origin <that branch>` from that worktree; `claude plugin tag` without `--push` |
 | `no-pr-decisions.sh` | Merging, approving, requesting changes on, closing or reopening a pull request; writes to a release | Opening a pull request, commenting on it, editing it |
 | `no-work-on-stale-branch.sh` | A commit on a worktree branch whose work is over | Catching the branch up, or a new worktree |
 | `append-only-docs.sh` | `rm`, `mv`, `cp`, `sed -i`, `>` and the like on an existing file in a protected folder | Writing a new file; appending with `>>` |
@@ -75,6 +75,19 @@ claude plugin install agent-guards@agent-guards --scope project
 Enabling the plugin in the settings does not install it; until the install,
 `/plugin` reports it as enabled but not installed here.
 
+Where no trust dialog is ever shown (a scripted or headless setup), the
+marketplace in `settings.json` is not registered, and the install fails with
+`Plugin "agent-guards" not found in marketplace "agent-guards"`. Register it
+first, then install:
+
+```bash
+claude plugin marketplace add bgunyel/agent-guards --scope project
+claude plugin install agent-guards@agent-guards --scope project
+```
+
+The first command rewrites `.claude/settings.json` with the same content and
+its keys in another order, so the committed file shows a diff afterwards.
+
 ## Configure
 
 What is specific to a repository goes in `.claude/agent-guards.json`, committed:
@@ -117,7 +130,7 @@ files. Add it to your CI, pinned to a release:
 ```yaml
 jobs:
   agent-guards:
-    uses: bgunyel/agent-guards/.github/workflows/config-check.yml@agent-guards--v0.1.0
+    uses: bgunyel/agent-guards/.github/workflows/config-check.yml@agent-guards--v0.2.0
 ```
 
 It runs the hooks of the release you pinned, and fails when:
@@ -134,6 +147,20 @@ It runs the hooks of the release you pinned, and fails when:
 
 The check is named `config-check`. To run it locally from a clone of
 agent-guards: `bash hooks/tools/check-config.sh <your repository>`.
+
+## Versions
+
+Every release is tagged `agent-guards--vx.y.z`, and each raises exactly one
+part of the version:
+
+- `z` when nothing that works for you can stop working: fixes, messages,
+  documentation, tests.
+- `y` when something that worked may not: a guard that refuses a call it used
+  to allow, a closed bypass included; a configuration key whose meaning
+  changes; a hook, skill or check renamed or removed.
+- `x` stays 0 until the first stable release, `1.0.0`.
+
+Before moving a CI pin across a `y`, read what the release changed.
 
 ## Requirements and limits
 

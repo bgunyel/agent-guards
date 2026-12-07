@@ -156,6 +156,53 @@ if echo "$COMMAND" | grep -qE "$CS_WRAPPER_RE" \
   exit 2
 fi
 
+# A RELEASE TAG PUSHED WITHOUT `git push` IN THE TEXT (AG-10). `claude plugin
+# tag --push` creates the plugin's release tag and pushes it, and pushing a
+# release tag is a person's act, so it is refused here, where pushes are. The
+# tag alone is not: without --push it is a local tag, and the push that would
+# publish it is a `git push`, refused below (decided 2026-12-04).
+#
+# Read on cs_split's commands, so the command word is normalised (a path, a
+# quote or an escape in it) and the prefix words are behind it, `sudo`,
+# `timeout`, `env` and the like. Quotes are taken out of the arguments as they
+# are for a push's below, a `$` in front of one included, so `$'--push'` is
+# `--push` (an escape inside it, `$'\x2d-push'`, is not decoded: #135's class,
+# open for git's words too), and then the words `plugin`, `tag` and `--push` (or
+# `--push=` anything) must stand in that order anywhere after `claude`: its
+# global options go unread, and a prompt that only mentions the three words,
+# `claude -p "plugin tag --push"`, is refused too, which costs nothing an
+# agent needs. Behind a shell wrapper the payload is one quoted string, so the
+# raw command is matched loosely, as the wrapped push above is.
+TAG_PUSH_REFUSE="Blocked: claude plugin tag --push. Pushing a release tag is a person's act. Run claude plugin tag without --push (or with --dry-run) to check and create the tag locally, and leave the push to a person."
+tag_push() {  # stdin: one command; succeeds if it is claude plugin tag with --push
+  local line w stage=0
+  line=$(sed 's/\$\([\x27"]\)/\1/g' | tr -d '\042\047')
+  case "$line" in claude|claude[[:space:]]*) ;; *) return 1 ;; esac
+  for w in $line; do
+    case "$stage:$w" in
+      1:plugin) stage=2 ;;
+      2:tag) stage=3 ;;
+      3:--push|3:--push=*) return 0 ;;
+      0:claude) stage=1 ;;
+    esac
+  done
+  return 1
+}
+if echo "$COMMAND" | grep -qE "$CS_WRAPPER_RE" \
+   && echo "$COMMAND" | tr -d '\042\047' \
+      | grep -qE '(^|[^-A-Za-z0-9_])claude[[:space:]](.*[[:space:]])?plugin[[:space:]](.*[[:space:]])?tag[[:space:]](.*[[:space:]])?--push([=[:space:]]|$)'; then
+  echo "$TAG_PUSH_REFUSE It is inside a shell wrapper, which is refused outright." >&2
+  exit 2
+fi
+while IFS= read -r CMD; do
+  if tag_push <<<"$CMD"; then
+    echo "$TAG_PUSH_REFUSE" >&2
+    exit 2
+  fi
+done <<CMDLIST
+$CMDS
+CMDLIST
+
 # Is there a push here at all? A command with no push in it costs one pass and
 # leaves without an opinion.
 HAVE_PUSH=
