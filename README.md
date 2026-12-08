@@ -130,7 +130,7 @@ files. Add it to your CI, pinned to a release:
 ```yaml
 jobs:
   agent-guards:
-    uses: bgunyel/agent-guards/.github/workflows/config-check.yml@agent-guards--v0.2.0
+    uses: bgunyel/agent-guards/.github/workflows/config-check.yml@agent-guards--v0.2.1
 ```
 
 It runs the hooks of the release you pinned, and fails when:
@@ -162,17 +162,36 @@ part of the version:
 
 Before moving a CI pin across a `y`, read what the release changed.
 
+The same rule can hold in your repository. Call the version check on pull
+requests into `main`:
+
+```yaml
+on:
+  pull_request:
+    branches: [main]
+jobs:
+  version:
+    uses: bgunyel/agent-guards/.github/workflows/version-check.yml@agent-guards--v0.2.1
+```
+
+It reads the version from `.claude-plugin/plugin.json`, from the `[project]`
+table of `pyproject.toml`, or from both, which must then agree. It fails
+unless the version is one step above the latest `<name>--vx.y.z` tag. The
+check is named `version-check`.
+
 ## Requirements and limits
 
 - Linux. The hooks need bash 4 or later, GNU coreutils, `git` and `jq`; the
   session report also uses `gh`. macOS ships bash 3.2 and BSD tools, and the
   guards have not been tested there.
+- On Windows, run Claude Code inside WSL. On native Windows the PowerShell
+  tool is not guarded: a `git push` run through it is never inspected (AG-16).
 - The `dev-NN` branch model above.
 
 ## How it is tested
 
-The guards carry their own check suite, about 8,600 checks, run on every push
-to a `dev-NN` branch, with no network and no token. A mutation harness
-re-introduces about 200 known defects into the hooks, one at a time, and
+The guards carry their own check suite, more than 8,700 checks, run on every
+push to a `dev-NN` branch, with no network and no token. A mutation harness
+re-introduces more than 200 known defects into the hooks, one at a time, and
 requires the suite to catch each one; the whole registry runs, in parallel
 jobs, on every pull request into `main`.

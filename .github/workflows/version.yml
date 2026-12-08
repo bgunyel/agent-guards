@@ -14,8 +14,15 @@
 #
 # THE SAME ISOLATION AS check-hooks.yml: a read-only token, no credential left
 # by checkout, and the check run under `env -i` in a network namespace with
-# only a downed loopback. It reads two files and `git tag`, and needs neither
+# only a downed loopback. It reads its files and `git tag`, and needs neither
 # a token nor a network.
+#
+# THE REUSABLE WORKFLOW RUNS HERE TOO (AG-15). Other repositories call
+# version-check.yml, pinned to a tag; the job `as-called` calls it on every
+# pull request here, so it has run against a real repository before a release
+# ships it. Its check is `as-called / version-check`. The required check on
+# main stays `version-check`, this file's own job, which runs the script of
+# the merge result itself.
 name: version
 run-name: >-
   ${{ format('#{0} version: {1}', github.event.pull_request.number, github.event.pull_request.title) }}
@@ -73,3 +80,6 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           echo "check-version.sh exited $status"
           exit "$status"
+
+  as-called:
+    uses: ./.github/workflows/version-check.yml
