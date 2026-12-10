@@ -195,3 +195,12 @@ push to a `dev-NN` branch, with no network and no token. A mutation harness
 re-introduces more than 200 known defects into the hooks, one at a time, and
 requires the suite to catch each one; the whole registry runs, in parallel
 jobs, on every pull request into `main`.
+
+## Issue numbers
+
+The guards were built in
+[clause-and-effect](https://github.com/bgunyel/clause-and-effect), and their
+issues moved here on 2026-12-10. Requirements written since are `AG-<n>`, after
+this repository's issue `n`. In the files carried from there, a `GH-<n>`
+requirement or a bare `#<n>` is clause-and-effect's number; `ISSUE-MAP.md` gives
+each moved issue's number here.
