@@ -5702,9 +5702,10 @@ section "=== the arming properties, asserted as literals ==="
 # stale refs. Dropping --prune from that script changes nothing visible, so
 # these say what must be true of it.
 #
-# This announces at the next review rather than on the next push: the repository
-# has no CI, so the suite runs when someone runs it. That is how every check
-# above already behaves.
+# This announces on the next push: CI runs the suite on every push to a dev-NN
+# branch and on every pull request into one (check-hooks.yml). Written while the
+# guards lived in clause-and-effect, which had no CI then, it said the next
+# review.
 req GH-44.7 FR-40
 armed 'the report fetches with an explicit prune' \
   "$HOOKS/report-stale-branches.sh" 'git fetch --prune --quiet origin'
