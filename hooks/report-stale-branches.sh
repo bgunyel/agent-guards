@@ -36,9 +36,10 @@
 # asserting its arming property, and check-hooks.sh asserts as literals what
 # this file must do: that its fetch prunes, that it reads the merge settings
 # rather than recording them, and that settings.json still runs it. That check
-# announces at the next review rather than on the next push, because this
-# repository has no CI: there is no .github/workflows/, so the suite runs when
-# someone runs it. That is how all the existing checks already behave.
+# announces on the next push: CI runs the suite on every push to a dev-NN
+# branch and on every pull request into one (check-hooks.yml). It announced
+# only at the next review while the guards lived in clause-and-effect, which
+# had no CI then.
 #
 # FAILS OPEN, WITH A TIMEOUT. An offline or slow session must start. When the
 # fetch fails or times out the report says so in as many words, because the

@@ -25,7 +25,8 @@
 # run here only against fixtures, in the #200 section. And
 # generate-requirements.sh, which writes the `GH-` entries the issue files
 # declare into that directory, and which this suite runs with --check against
-# fixtures and against this repository (#205).
+# fixtures and against this repository (#205). And the plugin's plugin.json,
+# whose version the opt-in script's pinned release is held to (AG-250).
 # Most checks run a hook as a process and read
 # its verdict; the rest read one of these files, and each kind is introduced
 # where it begins. Every check carries the IDs of the requirements it
