@@ -51,7 +51,27 @@ worktree branches off the active `dev-NN`. This model is not configurable yet.
 
 ## Install
 
-In the repository, commit this to `.claude/settings.json`:
+From the repository's top folder, run:
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/bgunyel/agent-guards/agent-guards--v0.2.1/hooks/tools/opt-in.sh)
+```
+
+or `bash <clone of agent-guards>/hooks/tools/opt-in.sh`. It needs `git`, `jq`
+and `claude` on `PATH`, and refuses before changing anything when it is not
+run from the top folder. It:
+
+- registers the marketplace and installs the plugin, both in project scope,
+  through `claude plugin`;
+- sets `worktree.baseRef` to `"fresh"` in `.claude/settings.json`;
+- writes `.github/workflows/guards.yml`, which runs the config check (below)
+  pinned to the same release. An existing file is never overwritten.
+
+Run twice, it changes nothing. It writes no `.claude/agent-guards.json`: what
+to protect is yours to write (see Configure). Commit what it changed.
+
+By hand, the same steps: in the repository, commit this to
+`.claude/settings.json`:
 
 ```json
 {
@@ -62,9 +82,16 @@ In the repository, commit this to `.claude/settings.json`:
   },
   "enabledPlugins": {
     "agent-guards@agent-guards": true
+  },
+  "worktree": {
+    "baseRef": "fresh"
   }
 }
 ```
+
+With `worktree.baseRef` `"fresh"`, a worktree Claude Code creates starts from
+the remote's default branch as just fetched, not from whatever is checked out.
+The config check requires it.
 
 Then, once per clone, after accepting the folder's trust dialog in Claude Code:
 
