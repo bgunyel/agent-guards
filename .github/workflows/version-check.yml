@@ -7,7 +7,7 @@
 #       branches: [main]
 #   jobs:
 #     version:
-#       uses: bgunyel/agent-guards/.github/workflows/version-check.yml@agent-guards--v0.2.1
+#       uses: bgunyel/agent-guards/.github/workflows/version-check.yml@agent-guards--v0.2.2
 #
 # and it answers whether the merge raises the repository's version by exactly
 # one step above its latest `<name>--vx.y.z` tag. The version is read from

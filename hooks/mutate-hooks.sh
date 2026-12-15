@@ -1017,6 +1017,17 @@ version-check-two-versions-pass%tools/check-version.sh%s/^    if \[ "\$pyversion
 version-check-two-names-pass%tools/check-version.sh%s/^    if \[ "\$(normalised "\$pyname")" != "\$(normalised "\$NAME")" \]; then$/    if false; then/%AG-15.2%caught
 version-check-names-compared-raw%tools/check-version.sh%s/^    if \[ "\$(normalised "\$pyname")" != "\$(normalised "\$NAME")" \]; then$/    if [ "$pyname" != "$NAME" ]; then/%AG-15.2%caught
 version-check-tag-takes-pyproject-name%tools/check-version.sh%s/^    ok "pyproject.toml and plugin.json agree: \$NAME \$VERSION"$/    NAME=$pyname; ok "pyproject.toml and plugin.json agree: $NAME $VERSION"/%AG-15.2%caught
+opt-in-below-top-folder-runs%tools/opt-in.sh%s/^  || refuse "run it from the repository's top folder, /  || true # /%AG-250.2%caught
+opt-in-claude-not-required%tools/opt-in.sh%s/^for tool in git jq claude; do$/for tool in git jq; do/%AG-250.2%caught
+opt-in-settings-not-object-accepted%tools/opt-in.sh%s/^    || refuse "\$SETTINGS is not one JSON object; fix it first"$/    || true/%AG-250.2%caught
+opt-in-claude-failure-ignored%tools/opt-in.sh%s/^  \[ "\$rc" -eq 0 \] || stopped /  true || stopped /%AG-250.1%caught
+opt-in-marketplace-not-read-back%tools/opt-in.sh%s/^  || stopped "claude exited 0 but \$SETTINGS does not declare the marketplace /  || true # /%AG-250.1%caught
+opt-in-plugin-not-read-back%tools/opt-in.sh%s/^  || stopped "claude exited 0 but \$SETTINGS does not enable /  || true # /%AG-250.1%caught
+opt-in-baseref-never-set%tools/opt-in.sh%s/^if \[ "\$was" = fresh \]; then$/if true; then/%AG-250.1%caught
+opt-in-workflow-overwritten%tools/opt-in.sh%s/^if \[ -f "\$WORKFLOW" \]; then$/if false; then/%AG-250.1%caught
+opt-in-other-caller-ignored%tools/opt-in.sh%s/^elif \[ -n "\$others" \]; then$/elif false; then/%AG-250.1%caught
+opt-in-pins-a-branch%tools/opt-in.sh%s/^    uses: \${CALL}\${AG_TAG}$/    uses: ${CALL}main/%AG-250.1%caught
+opt-in-version-not-the-release%tools/opt-in.sh%s/^AG_VERSION=.*$/AG_VERSION=0.0.0/%AG-250.3%caught
 version-check-project-header-escaped%tools/check-version.sh%s/^PROJECT_HEADER='\^\[\[:space:\]\]\*\[\[\]project\[\]\]/PROJECT_HEADER='^[[:space:]]*\\[project\\]/%AG-15.1%caught
 tag-push-permitted%no-git-push.sh%s/^      3:--push|3:--push=\*) return 0 ;;$/      3:--push|3:--push=*) return 1 ;;/%AG-10.1%caught
 tag-push-any-option-refused%no-git-push.sh%s/^      3:--push|3:--push=\*) return 0 ;;$/      3:--*) return 0 ;;/%AG-10.1%caught

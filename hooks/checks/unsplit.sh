@@ -5702,9 +5702,10 @@ section "=== the arming properties, asserted as literals ==="
 # stale refs. Dropping --prune from that script changes nothing visible, so
 # these say what must be true of it.
 #
-# This announces at the next review rather than on the next push: the repository
-# has no CI, so the suite runs when someone runs it. That is how every check
-# above already behaves.
+# This announces on the next push: CI runs the suite on every push to a dev-NN
+# branch and on every pull request into one (check-hooks.yml). Written while the
+# guards lived in clause-and-effect, which had no CI then, it said the next
+# review.
 req GH-44.7 FR-40
 armed 'the report fetches with an explicit prune' \
   "$HOOKS/report-stale-branches.sh" 'git fetch --prune --quiet origin'
@@ -11853,7 +11854,7 @@ MUT_ROWS=$(awk '/^MUTATIONS=\$\(cat <</ { f = 1; next }
 # moves when a mutation is registered, which is the edit it is here to make
 # visible.
 tok 'the registry holds as many mutations as this suite expects' \
-    '229' "$(printf '%s\n' "$MUT_ROWS" | grep -c '%')"
+    '240' "$(printf '%s\n' "$MUT_ROWS" | grep -c '%')"
 MUT_BAD=
 MUT_OUTCOMES=
 mapfile -t MUT_REQ_SPLIT < <(requirements_split "$HOOKS/requirements.md")
@@ -11982,7 +11983,7 @@ tok 'one registered mutation is expected not to apply' \
 tok 'and one is expected to survive, being registered against the wrong requirement' \
     '1' "$(printf '%s' "$MUT_OUTCOMES" | grep -c '^survived$')"
 tok 'and every other registered mutation is expected to be caught' \
-    '227' "$(printf '%s' "$MUT_OUTCOMES" | grep -c '^caught$')"
+    '238' "$(printf '%s' "$MUT_OUTCOMES" | grep -c '^caught$')"
 
 # ISSUE #148: EVERY COUNT ABOUT THE REGISTRY IS DERIVED BY `--list`, AND THE
 # DISTINCTION THAT SAYS WHICH NUMBERS THIS FILE STILL WRITES AS LITERALS.

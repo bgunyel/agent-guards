@@ -51,7 +51,27 @@ worktree branches off the active `dev-NN`. This model is not configurable yet.
 
 ## Install
 
-In the repository, commit this to `.claude/settings.json`:
+From the repository's top folder, run:
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/bgunyel/agent-guards/agent-guards--v0.2.2/hooks/tools/opt-in.sh)
+```
+
+or `bash <clone of agent-guards>/hooks/tools/opt-in.sh`. It needs `git`, `jq`
+and `claude` on `PATH`, and refuses before changing anything when it is not
+run from the top folder. It:
+
+- registers the marketplace and installs the plugin, both in project scope,
+  through `claude plugin`;
+- sets `worktree.baseRef` to `"fresh"` in `.claude/settings.json`;
+- writes `.github/workflows/guards.yml`, which runs the config check (below)
+  pinned to the same release. An existing file is never overwritten.
+
+Run twice, it changes nothing. It writes no `.claude/agent-guards.json`: what
+to protect is yours to write (see Configure). Commit what it changed.
+
+By hand, the same steps: in the repository, commit this to
+`.claude/settings.json`:
 
 ```json
 {
@@ -62,9 +82,16 @@ In the repository, commit this to `.claude/settings.json`:
   },
   "enabledPlugins": {
     "agent-guards@agent-guards": true
+  },
+  "worktree": {
+    "baseRef": "fresh"
   }
 }
 ```
+
+With `worktree.baseRef` `"fresh"`, a worktree Claude Code creates starts from
+the remote's default branch as just fetched, not from whatever is checked out.
+The config check requires it.
 
 Then, once per clone, after accepting the folder's trust dialog in Claude Code:
 
@@ -130,7 +157,7 @@ files. Add it to your CI, pinned to a release:
 ```yaml
 jobs:
   agent-guards:
-    uses: bgunyel/agent-guards/.github/workflows/config-check.yml@agent-guards--v0.2.1
+    uses: bgunyel/agent-guards/.github/workflows/config-check.yml@agent-guards--v0.2.2
 ```
 
 It runs the hooks of the release you pinned, and fails when:
@@ -171,7 +198,7 @@ on:
     branches: [main]
 jobs:
   version:
-    uses: bgunyel/agent-guards/.github/workflows/version-check.yml@agent-guards--v0.2.1
+    uses: bgunyel/agent-guards/.github/workflows/version-check.yml@agent-guards--v0.2.2
 ```
 
 It reads the version from `.claude-plugin/plugin.json`, from the `[project]`
@@ -195,3 +222,12 @@ push to a `dev-NN` branch, with no network and no token. A mutation harness
 re-introduces more than 200 known defects into the hooks, one at a time, and
 requires the suite to catch each one; the whole registry runs, in parallel
 jobs, on every pull request into `main`.
+
+## Issue numbers
+
+The guards were built in
+[clause-and-effect](https://github.com/bgunyel/clause-and-effect), and their
+issues moved here on 2026-12-10. Requirements written since are `AG-<n>`, after
+this repository's issue `n`. In the files carried from there, a `GH-<n>`
+requirement or a bare `#<n>` is clause-and-effect's number; `ISSUE-MAP.md` gives
+each moved issue's number here.
