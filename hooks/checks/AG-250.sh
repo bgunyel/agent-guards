@@ -15,6 +15,10 @@
 # The repository that comes out is then put to check-config.sh, so the rows
 # the script exists to make pass are read from the check itself and not
 # restated here.
+#
+# AG-253's CHECKS ARE HERE TOO, and not in a file of their own, as its issue
+# asks: they add refusals to AG-250.2 and are driven by this file's helpers.
+# No fixture reads the developer's own git configuration (`ag250_isolated`).
 
 section "=== issue AG-250: opt-in.sh opts a repository in with one command ==="
 
@@ -48,9 +52,15 @@ requirement AG-250.2 <<'REQ'
   when it is run outside a git working tree or from below its top folder;
   when `git`, `jq` or `claude` is not on PATH; when `.claude/settings.json`
   is a symbolic link, is not one JSON object, or sets `worktree` to
-  something that is not an object; and when `.github/workflows/guards.yml`
-  is there and is not a regular file. Given an argument, it exits 2.
-- from: AG-250
+  something that is not an object; when `.github/workflows/guards.yml` is
+  there and is not a regular file; when git ignores
+  `.claude/settings.json`, or, with `.claude` a symbolic link, the link or
+  the file it leads to; when git ignores `guards.yml` and no other workflow
+  calls config-check.yml; and when `git check-ignore` exits with anything
+  but 0 and 1 for one of these. An ignored file's refusal names the source,
+  line and pattern git gives. A tracked file is not ignored. Given an
+  argument, it exits 2.
+- from: AG-250, AG-253
 - kind: defect-permitting
 - status: active
 - direction: static: it drives opt-in.sh in fixture repositories and reads
@@ -113,12 +123,20 @@ done
 rm -f "$AG250_FARM/claude"
 ln -s "$AG250_STUB/claude" "$AG250_FARM/claude"
 
+# No git configuration of the developer's reaches a fixture, so an ignore line
+# of their own cannot change a result. GIT_CONFIG_GLOBAL alone is not enough:
+# with no configuration at all git still reads $XDG_CONFIG_HOME/git/ignore,
+# and a system file can set core.excludesFile. LC_ALL=C keeps git's own message
+# in the words the checks read.
+ag250_isolated() {  # ag250_isolated <command>... -- run it with none of the developer's git configuration
+  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 XDG_CONFIG_HOME="$AG250/no-config" LC_ALL=C "$@"
+}
 ag250_repo() {  # ag250_repo <name> -- a fresh git repository with one commit
   local d="$AG250/$1"
   rm -rf -- "$d"
   mkdir -p "$d"
-  git -C "$d" init -q -b main
-  git -C "$d" -c user.name=fixture -c user.email=fixture@example.invalid \
+  ag250_isolated git -C "$d" init -q -b main
+  ag250_isolated git -C "$d" -c user.name=fixture -c user.email=fixture@example.invalid \
     commit -q --allow-empty -m fixture
 }
 # ag250_run <name> [subdir] [PATH] -- run the script there: its output with the
@@ -128,7 +146,7 @@ ag250_run() {
   local d="$AG250/$1" out st
   : > "$AG250/$1.log"
   out=$(cd "$d/${2:-.}" && AG250_LOG="$AG250/$1.log" PATH="${3:-$AG250_STUB:$PATH}" \
-          bash "$HOOKS/tools/opt-in.sh" 2>&1 < /dev/null); st=$?
+          ag250_isolated bash "$HOOKS/tools/opt-in.sh" 2>&1 < /dev/null); st=$?
   printf '%s\nexit %s' "${out//"$d"/<repo>}" "$st"
 }
 ag250_tree() {  # ag250_tree <name> -- every file outside .git, with its checksum
@@ -194,10 +212,11 @@ tok 'and it says so, naming the pin it holds' \
   'opt-in: .github/workflows/guards.yml is there already and was left as it is; it calls config-check.yml at agent-guards--v0.1.0' \
   "$(printf '%s' "$AG250_OUT" | grep 'guards.yml')"
 
+# A workflow, other than guards.yml or not, that calls config-check.yml.
+AG250_CALLER='jobs:\n  ag:\n    uses: bgunyel/agent-guards/.github/workflows/config-check.yml@agent-guards--v0.2.0\n'
 ag250_repo other
 mkdir -p "$AG250/other/.github/workflows"
-printf 'jobs:\n  ag:\n    uses: bgunyel/agent-guards/.github/workflows/config-check.yml@agent-guards--v0.2.0\n' \
-  > "$AG250/other/.github/workflows/ci.yaml"
+printf "$AG250_CALLER" > "$AG250/other/.github/workflows/ci.yaml"
 AG250_OUT=$(ag250_run other)
 tok 'another workflow calling config-check.yml: guards.yml is not written' 'absent' \
   "$([ -e "$AG250/other/.github/workflows/guards.yml" ] && echo present || echo absent)"
@@ -267,6 +286,104 @@ ag250_repo workflow-dir
 mkdir -p "$AG250/workflow-dir/.github/workflows/guards.yml"
 touch "$AG250/workflow-dir/.github/workflows/guards.yml/keep"
 ag250_refused 'guards.yml that is a directory' workflow-dir '.github/workflows/guards.yml is there and is not a regular file'
+
+# What git ignores never reaches a commit, so the opt-in refuses it (AG-253).
+ag250_ignored() {  # ag250_ignored <label> <name> <path> <source:line:pattern> -- refused, naming all of them
+  ag250_refused "$1" "$2" "git ignores $3, so it would never reach a commit; the rule is $4 "
+}
+AG250_WF=.github/workflows/guards.yml
+ag250_repo ignored-folder
+printf '__pycache__/\n.claude/\n' > "$AG250/ignored-folder/.gitignore"
+ag250_ignored 'an ignored .claude/' ignored-folder .claude/settings.json .gitignore:2:.claude/
+holds 'an ignored .claude/: it says what to narrow the pattern to' "$(ag250_run ignored-folder)" \
+  'from .claude/ to .claude/settings.local.json and .claude/worktrees/'
+ag250_repo ignored-negated
+printf '.claude/\n!.claude/settings.json\n' > "$AG250/ignored-negated/.gitignore"
+ag250_ignored 'an ignored .claude/ with settings.json negated below it, which has no effect' \
+  ignored-negated .claude/settings.json .gitignore:1:.claude/
+ag250_repo ignored-exclude
+mkdir -p "$AG250/ignored-exclude/.git/info"
+echo '.claude/' > "$AG250/ignored-exclude/.git/info/exclude"
+ag250_ignored 'a pattern in .git/info/exclude' ignored-exclude .claude/settings.json .git/info/exclude:1:.claude/
+ag250_repo ignored-workflow
+echo 'guards.yml' > "$AG250/ignored-workflow/.gitignore"
+ag250_ignored 'an ignored guards.yml that is not there' ignored-workflow "$AG250_WF" .gitignore:1:guards.yml
+ag250_repo ignored-workflow-there
+mkdir -p "$AG250/ignored-workflow-there/.github/workflows"
+echo 'guards.yml' > "$AG250/ignored-workflow-there/.gitignore"
+printf "$AG250_CALLER" > "$AG250/ignored-workflow-there/$AG250_WF"
+ag250_ignored 'an ignored guards.yml that is there, untracked' \
+  ignored-workflow-there "$AG250_WF" .gitignore:1:guards.yml
+
+# `.claude` a symbolic link: git cannot be asked about a path beyond one, so
+# what is asked about is what would be committed, the link and the file.
+ag250_linked() {  # ag250_linked <name> <target> -- a repository whose .claude links to <target>, a folder made here
+  ag250_repo "$1"
+  mkdir -p "$AG250/$1/$2"
+  ln -s "$2" "$AG250/$1/.claude"
+}
+ag250_linked link-ignored shared/claude
+echo '/.claude' > "$AG250/link-ignored/.gitignore"
+ag250_ignored 'a .claude link that is itself ignored' link-ignored .claude .gitignore:1:/.claude
+ag250_linked link-target-ignored shared/claude
+echo 'shared/' > "$AG250/link-target-ignored/.gitignore"
+ag250_ignored 'a .claude link to an ignored folder' \
+  link-target-ignored shared/claude/settings.json .gitignore:1:shared/
+ag250_linked link-outside ../link-outside-target
+ag250_refused 'a .claude link that leads outside the repository' link-outside \
+  "git could not tell whether it ignores .claude/settings.json: fatal: pathspec '.claude/settings.json' is beyond a symbolic link"
+
+# And what it does not refuse: each of these opts in.
+ag250_opts_in() {  # ag250_opts_in <label> <name>
+  tok "$1: it opts in" 'exit 0' "$(ag250_run "$2" | tail -n 1)"
+  tok "$1: both claude commands were run" "$AG250_CALLS" "$(ag250_calls "$2")"
+}
+ag250_repo ignored-neither
+echo '.claude/worktrees/' > "$AG250/ignored-neither/.gitignore"
+ag250_opts_in 'an ignore line that covers neither file' ignored-neither
+ag250_repo ignored-star
+printf '.claude/*\n!.claude/settings.json\n' > "$AG250/ignored-star/.gitignore"
+ag250_opts_in 'an ignored .claude/* with settings.json negated below it' ignored-star
+ag250_repo ignored-tracked
+mkdir -p "$AG250/ignored-tracked/.claude"
+echo '{}' > "$AG250/ignored-tracked/.claude/settings.json"
+ag250_isolated git -C "$AG250/ignored-tracked" add .claude/settings.json
+echo '.claude/' > "$AG250/ignored-tracked/.gitignore"
+ag250_opts_in 'a tracked settings.json that an ignore line matches' ignored-tracked
+for there in absent there; do
+  ag250_repo "ignored-other-$there"
+  mkdir -p "$AG250/ignored-other-$there/.github/workflows"
+  echo 'guards.yml' > "$AG250/ignored-other-$there/.gitignore"
+  printf "$AG250_CALLER" > "$AG250/ignored-other-$there/.github/workflows/ci.yml"
+  [ "$there" = absent ] || printf "$AG250_CALLER" > "$AG250/ignored-other-$there/$AG250_WF"
+  ag250_opts_in "an ignored guards.yml, $there, while another workflow calls config-check.yml" "ignored-other-$there"
+done
+ag250_linked link-inside shared/claude
+ag250_opts_in 'a .claude link to a folder of the same repository' link-inside
+tok 'a .claude link to a folder of the same repository: the settings are written in that folder' 'fresh' \
+  "$(jq -r .worktree.baseRef "$AG250/link-inside/shared/claude/settings.json")"
+
+# The isolation itself, asked of each place git reads a developer's ignore
+# lines from. The control shows the line is read there when nothing isolates.
+ag250_developer() {  # ag250_developer <xdg|global|system> <command>... -- run it as a developer whose .claude/ line is there
+  local side=$1 home="$AG250/developer" none="$AG250/no-config"
+  shift
+  case "$side" in
+    xdg)    GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 XDG_CONFIG_HOME="$home" "$@" ;;
+    global) GIT_CONFIG_GLOBAL="$home/config" GIT_CONFIG_NOSYSTEM=1 XDG_CONFIG_HOME="$none" "$@" ;;
+    system) GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=0 GIT_CONFIG_SYSTEM="$home/config" XDG_CONFIG_HOME="$none" "$@" ;;
+  esac
+}
+mkdir -p "$AG250/developer/git"
+echo '.claude/' > "$AG250/developer/git/ignore"
+printf '[core]\n\texcludesFile = %s\n' "$AG250/developer/git/ignore" > "$AG250/developer/config"
+for side in xdg global system; do
+  ag250_repo "developer-$side"
+  tok "a developer's own .claude/ line, $side: git reads it when nothing isolates the fixture" '0' \
+    "$(ag250_developer "$side" git -C "$AG250/developer-$side" check-ignore -q .claude/settings.json; echo $?)"
+  tok "a developer's own .claude/ line, $side: it does not reach a fixture" 'exit 0' \
+    "$(ag250_developer "$side" ag250_run "developer-$side" | tail -n 1)"
+done
 ag250_repo argument
 tok 'an argument: usage, exit 2' 'exit 2' \
   "$(cd "$AG250/argument" && AG250_LOG=/dev/null PATH="$AG250_STUB:$PATH" bash "$HOOKS/tools/opt-in.sh" . >/dev/null 2>&1; echo "exit $?")"
