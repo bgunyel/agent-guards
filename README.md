@@ -59,7 +59,10 @@ bash <(curl -fsSL https://raw.githubusercontent.com/bgunyel/agent-guards/agent-g
 
 or `bash <clone of agent-guards>/hooks/tools/opt-in.sh`. It needs `git`, `jq`
 and `claude` on `PATH`, and refuses before changing anything when it is not
-run from the top folder. It:
+run from the top folder, or when git ignores `.claude/settings.json` or the
+workflow it would write (a `.claude/` line in `.gitignore`, for example): an
+ignored file never reaches a commit. The message names the pattern to narrow.
+It:
 
 - registers the marketplace and installs the plugin, both in project scope,
   through `claude plugin`;
