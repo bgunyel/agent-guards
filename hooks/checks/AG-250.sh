@@ -297,6 +297,8 @@ printf '__pycache__/\n.claude/\n' > "$AG250/ignored-folder/.gitignore"
 ag250_ignored 'an ignored .claude/' ignored-folder .claude/settings.json .gitignore:2:.claude/
 holds 'an ignored .claude/: it says what to narrow the pattern to' "$(ag250_run ignored-folder)" \
   'from .claude/ to .claude/settings.local.json and .claude/worktrees/'
+lacks 'an ignored .claude/: it does not suggest negating settings.json, which has no effect below that line' \
+  "$(ag250_run ignored-folder)" '!.claude/settings.json'
 ag250_repo ignored-negated
 printf '.claude/\n!.claude/settings.json\n' > "$AG250/ignored-negated/.gitignore"
 ag250_ignored 'an ignored .claude/ with settings.json negated below it, which has no effect' \
@@ -305,6 +307,7 @@ ag250_repo ignored-exclude
 mkdir -p "$AG250/ignored-exclude/.git/info"
 echo '.claude/' > "$AG250/ignored-exclude/.git/info/exclude"
 ag250_ignored 'a pattern in .git/info/exclude' ignored-exclude .claude/settings.json .git/info/exclude:1:.claude/
+lacks 'a pattern in .git/info/exclude: it does not name .gitignore' "$(ag250_run ignored-exclude)" .gitignore
 ag250_repo ignored-workflow
 echo 'guards.yml' > "$AG250/ignored-workflow/.gitignore"
 ag250_ignored 'an ignored guards.yml that is not there' ignored-workflow "$AG250_WF" .gitignore:1:guards.yml
@@ -333,6 +336,35 @@ ag250_linked link-outside ../link-outside-target
 ag250_refused 'a .claude link that leads outside the repository' link-outside \
   "git could not tell whether it ignores .claude/settings.json: fatal: pathspec '.claude/settings.json' is beyond a symbolic link"
 
+# git failing to tell, at each path it is asked about, and by statuses other
+# than the 128 above: 0 and 1 are the only answers. The stand-in git fails
+# check-ignore for one path, and is the real git for everything else.
+AG250_GIT="$AG250/git-stub"
+mkdir -p "$AG250_GIT"
+cat > "$AG250_GIT/git" <<EOF
+#!/bin/bash
+if [ "\$1" = check-ignore ] && [ "\${*: -1}" = "\$AG250_GIT_PATH" ]; then
+  echo "stand-in git: failing as told" >&2
+  exit "\$AG250_GIT_STATUS"
+fi
+exec $(printf %q "$(command -v git)") "\$@"
+EOF
+chmod +x "$AG250_GIT/git"
+ag250_untold() {  # ag250_untold <name> <path> <status> -- refused when check-ignore exits <status> for <path>
+  AG250_GIT_PATH=$2 AG250_GIT_STATUS=$3 ag250_refused "git check-ignore exiting $3 for $2" "$1" \
+    "git could not tell whether it ignores $2: stand-in git: failing as told" . "$AG250_GIT:$AG250_STUB:$PATH"
+}
+ag250_repo untold
+for st in 2 129 255; do
+  ag250_untold untold .claude/settings.json "$st"
+done
+ag250_untold untold "$AG250_WF" 129
+ag250_linked untold-link shared/claude
+ag250_untold untold-link .claude 129
+ag250_untold untold-link shared/claude/settings.json 129
+tok 'the stand-in git, told to fail for no path, opts in, so the refusals above are the failure' 'exit 0' \
+  "$(AG250_GIT_PATH=none AG250_GIT_STATUS=129 ag250_run untold . "$AG250_GIT:$AG250_STUB:$PATH" | tail -n 1)"
+
 # And what it does not refuse: each of these opts in.
 ag250_opts_in() {  # ag250_opts_in <label> <name>
   tok "$1: it opts in" 'exit 0' "$(ag250_run "$2" | tail -n 1)"
@@ -350,6 +382,17 @@ echo '{}' > "$AG250/ignored-tracked/.claude/settings.json"
 ag250_isolated git -C "$AG250/ignored-tracked" add .claude/settings.json
 echo '.claude/' > "$AG250/ignored-tracked/.gitignore"
 ag250_opts_in 'a tracked settings.json that an ignore line matches' ignored-tracked
+ag250_repo ignored-tracked-workflow
+mkdir -p "$AG250/ignored-tracked-workflow/.github/workflows"
+printf "$AG250_CALLER" > "$AG250/ignored-tracked-workflow/$AG250_WF"
+ag250_isolated git -C "$AG250/ignored-tracked-workflow" add "$AG250_WF"
+echo 'guards.yml' > "$AG250/ignored-tracked-workflow/.gitignore"
+ag250_opts_in 'a tracked guards.yml that an ignore line matches' ignored-tracked-workflow
+ag250_linked link-tracked shared/claude
+echo '{}' > "$AG250/link-tracked/shared/claude/settings.json"
+ag250_isolated git -C "$AG250/link-tracked" add .claude shared/claude/settings.json
+printf '/.claude\nshared/\n' > "$AG250/link-tracked/.gitignore"
+ag250_opts_in 'a tracked .claude link to a tracked settings.json, both matched by ignore lines' link-tracked
 for there in absent there; do
   ag250_repo "ignored-other-$there"
   mkdir -p "$AG250/ignored-other-$there/.github/workflows"

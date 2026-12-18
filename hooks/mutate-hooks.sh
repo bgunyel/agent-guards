@@ -1025,6 +1025,7 @@ opt-in-ignored-workflow-accepted%tools/opt-in.sh%s/^\[ -n "\$others" \] || refus
 opt-in-ignored-workflow-refused-beside-a-caller%tools/opt-in.sh%s/^\[ -n "\$others" \] || refuse_if_ignored /refuse_if_ignored /%AG-250.2%caught
 opt-in-ignored-link-accepted%tools/opt-in.sh%s/^  refuse_if_ignored "\${SETTINGS.*$/  true/%AG-250.2%caught
 opt-in-check-ignore-error-accepted%tools/opt-in.sh%s/^    1) return ;;$/    1|128) return ;;/%AG-250.2%caught
+opt-in-check-ignore-other-error-accepted%tools/opt-in.sh%s/^    \*) refuse "git could not tell /    128) refuse "git could not tell /%AG-250.2%caught
 opt-in-claude-failure-ignored%tools/opt-in.sh%s/^  \[ "\$rc" -eq 0 \] || stopped /  true || stopped /%AG-250.1%caught
 opt-in-marketplace-not-read-back%tools/opt-in.sh%s/^  || stopped "claude exited 0 but \$SETTINGS does not declare the marketplace /  || true # /%AG-250.1%caught
 opt-in-plugin-not-read-back%tools/opt-in.sh%s/^  || stopped "claude exited 0 but \$SETTINGS does not enable /  || true # /%AG-250.1%caught
