@@ -1,8 +1,9 @@
 """
 Tests for `.github/scripts/rerun-on-base-move.sh`, the job that answers #199's
 requirement 4: when the active dev branch moves, every open pull request into
-it gets its `check-hooks` run again, against a merge ref GitHub has rebuilt on
-the new tip.
+it gets its `check-hooks` run again. The script waits for GitHub to rebuild each
+merge ref on the new tip first; a push to the base alone has not been seen to
+make it do so (AG-176).
 
 The script is run as a process with a fake `gh` first on PATH. The fake serves
 each GET from a fixture keyed by its API path, filtering it through the `jq`
@@ -21,8 +22,10 @@ one that started it -- so two pull requests sharing a head see both runs.
 
 What is not asserted here, because no fake can: that GitHub starts a run when
 the re-run request carries the workflow's own GITHUB_TOKEN, and that the re-run
-fetches the rebuilt merge ref. Those are shown by an observed run, which is
-#199's acceptance criterion for this requirement.
+fetches the rebuilt merge ref. Only an observed run shows either, which is
+#199's acceptance criterion for this requirement. Here the first has been seen
+and the second has not: on the second attempt of run 51075535374 GitHub had not
+rebuilt the ref, and verify-merge refused the old merge (AG-176).
 """
 import io
 import json
