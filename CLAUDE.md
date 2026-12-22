@@ -36,4 +36,4 @@ These are the rules for changing a guard, its check suite or its mutation regist
   `bash hooks/mutate-hooks.sh --list` gives both. A literal in a check is different, and deliberate:
   a new row turns the suite's pinned row counts red, and you update them once you have confirmed the change is the one you meant.
 - **Before you rename a `cs_*` function, or call one from another hook,** read THE LOAD CONTRACT in
-  `hooks/lib/command-scan.sh`. The suite derives which hooks use the library, so keep no list or count of them here.
+  `hooks/lib/command-scan.sh`. The suite derives which hooks use the library, so keep no list or count of them in this file (`CLAUDE.md`).
