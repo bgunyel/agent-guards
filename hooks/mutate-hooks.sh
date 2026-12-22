@@ -1023,7 +1023,16 @@ opt-in-settings-not-object-accepted%tools/opt-in.sh%s/^    || refuse "\$SETTINGS
 opt-in-ignored-settings-accepted%tools/opt-in.sh%s/^refuse_if_ignored "\$committed"$/true/%AG-250.2%caught
 opt-in-ignored-workflow-accepted%tools/opt-in.sh%s/^\[ -n "\$others" \] || refuse_if_ignored "\$WORKFLOW"$/true/%AG-250.2%caught
 opt-in-ignored-workflow-refused-beside-a-caller%tools/opt-in.sh%s/^\[ -n "\$others" \] || refuse_if_ignored /refuse_if_ignored /%AG-250.2%caught
-opt-in-ignored-link-accepted%tools/opt-in.sh%s/^  refuse_if_ignored "\${SETTINGS.*$/  true/%AG-250.2%caught
+opt-in-ignored-link-accepted%tools/opt-in.sh%s/^      refuse_if_ignored "\$here"$/      true/%AG-250.2%caught
+opt-in-ignored-later-link-accepted%tools/opt-in.sh%s/^      refuse_if_ignored "\$here"$/      [ "$links" -gt 1 ] || refuse_if_ignored "$here"/%AG-250.2%caught
+opt-in-absolute-link-accepted%tools/opt-in.sh%s/^        \/\*) refuse .*$/        \/*) target=${target#"$top"\/} ;;/%AG-250.2%caught
+opt-in-link-out-of-repository-accepted%tools/opt-in.sh%s/^            || refuse "\$link links to .*$/            || { rest=${rest#*\/}; continue; }/%AG-250.2%caught
+opt-in-foreign-folder-accepted%tools/opt-in.sh%s/^  refuse_if_foreign "\$at"$/  true/%AG-250.2%caught
+opt-in-link-in-foreign-folder-accepted%tools/opt-in.sh%s/^      refuse_if_foreign "\$at"$/      true/%AG-250.2%caught
+opt-in-name-read-as-pattern%tools/opt-in.sh%s/^    git rev-parse -q --verify ":0:\$1" /    git ls-files --error-unmatch -- ":(top,glob)$1" /%AG-250.2%caught
+opt-in-name-read-as-magic%tools/opt-in.sh%s/^  case "\$1" in :\*) asked=.*$/  true/%AG-250.2%caught
+opt-in-index-entry-below-counts%tools/opt-in.sh%s/^    git rev-parse -q --verify ":0:\$1" /    git --literal-pathspecs ls-files --error-unmatch -- "$1" /%AG-250.2%caught
+opt-in-uncommitted-folder-passed-through%tools/opt-in.sh%s/^    \[ -z "\$(git --literal-pathspecs ls-files .*$/    continue/%AG-250.2%caught
 opt-in-check-ignore-error-accepted%tools/opt-in.sh%s/^    1) return ;;$/    1|128) return ;;/%AG-250.2%caught
 opt-in-check-ignore-other-error-accepted%tools/opt-in.sh%s/^    \*) refuse "git could not tell /    128) refuse "git could not tell /%AG-250.2%caught
 opt-in-claude-failure-ignored%tools/opt-in.sh%s/^  \[ "\$rc" -eq 0 \] || stopped /  true || stopped /%AG-250.1%caught

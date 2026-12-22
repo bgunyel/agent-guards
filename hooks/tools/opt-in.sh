@@ -14,9 +14,15 @@
 #      is not on PATH, when .claude/settings.json is there and is not one JSON
 #      object whose `worktree`, if set, is an object, when the workflow it
 #      would write is there and is not a regular file, when git ignores
-#      .claude/settings.json (or, where .claude is a symbolic link, the link or
-#      the file it leads to), when git ignores that workflow and no other
-#      workflow calls config-check.yml, or when git cannot tell;
+#      .claude/settings.json, when git ignores that workflow and no other
+#      workflow calls config-check.yml, when git cannot tell, or when a clone
+#      would not have the settings in .claude (AG-255), because
+#        - .claude, or the folder it leads to, is not a folder, or is in a
+#          submodule, a nested repository or .git; or
+#        - a symbolic link on the way there, .claude itself or a later one, is
+#          ignored, is in another repository, is absolute, leaves the
+#          repository, coming back or not, goes round in a loop, or passes
+#          through a folder git would commit nothing in;
 #   2. runs `claude plugin marketplace add bgunyel/agent-guards --scope
 #      project` and `claude plugin install agent-guards@agent-guards --scope
 #      project`, which write the marketplace and the enabled plugin into
@@ -38,8 +44,18 @@
 # workflow. `git check-ignore -q` decides, by its exit status: 0 is ignored, 1
 # is not, and anything else is git failing to tell, which is refused and never
 # read as "not ignored". `-v` only words the message: it also reports a negated
-# pattern, and exits 0 on one. Neither is given --no-index, so a file git
-# already tracks is not ignored, whatever pattern matches it.
+# pattern, and exits 0 on one.
+#
+# IT IS ASKED TWICE, BECAUSE ITS 1 CAN BE ABOUT ANOTHER PATH (AG-255). A file
+# git tracks is not ignored, whatever pattern matches it, and check-ignore
+# looks that up by reading the path as a pathspec: s[a] is "tracked" when sa
+# is, and a link .claude when the index still holds .claude/settings.json. So
+# a 1 stands only when the index has an entry at exactly that path, which
+# `rev-parse :0:<path>` reads as no pathspec; otherwise --no-index decides,
+# which looks nothing up. It is not asked first or alone: it calls a path in a
+# submodule not ignored, where the first query fails. `./` stands before a name
+# that opens with `:`, which would be read as pathspec magic and dropped.
+# --literal-pathspecs would say all of this, and check-ignore dies on it.
 #
 # RUN TWICE, IT CHANGES NOTHING THE SECOND TIME. Both `claude plugin` commands
 # exit 0 on a repository already set up and leave .claude/settings.json byte for
@@ -74,16 +90,72 @@ refuse()  { printf 'opt-in: refused: %s\nopt-in: nothing was changed.\n' "$*" >&
 stopped() { printf 'opt-in: stopped: %s\n' "$*" >&2; exit 1; }
 
 refuse_if_ignored() {  # refuse_if_ignored <path> -- refuse when git ignores it, or cannot tell
-  local said rule
-  said=$(git check-ignore -q -- "$1" 2>&1)
-  case $? in
+  local asked=$1 said rule rc
+  case "$1" in :*) asked=./$1 ;; esac
+  said=$(git check-ignore -q -- "$asked" 2>&1); rc=$?
+  if [ "$rc" -eq 1 ]; then
+    git rev-parse -q --verify ":0:$1" >/dev/null 2>&1 && return
+    said=$(git check-ignore --no-index -q -- "$asked" 2>&1); rc=$?
+  fi
+  case $rc in
     1) return ;;
-    0) rule=$(git check-ignore -v -- "$1")
+    0) rule=$(git check-ignore --no-index -v -- "$asked")
        refuse "git ignores $1, so it would never reach a commit; the rule is ${rule%%$'\t'*} (file:line:pattern)." \
               "Narrow that pattern so that it leaves this file out, for example" \
               "from .claude/ to .claude/settings.local.json and .claude/worktrees/" ;;
     *) refuse "git could not tell whether it ignores $1: $said" ;;
   esac
+}
+
+refuse_if_foreign() {  # refuse_if_foreign <folder> -- refuse when it is not in this repository's own working tree
+  local said why
+  if said=$(git -C "${1:-.}" rev-parse --show-toplevel 2>&1); then
+    [ "$said" != "$top" ] || return 0
+    why="it is in $said"
+  else
+    why=$said
+  fi
+  refuse "$1 is not in this repository's own working tree ($why), so $SETTINGS would be in no commit made here"
+}
+
+# follow <path> [<link it was read from>] -- walk it from $at, one name at a
+# time, into every link met on the way, and leave in $at the folder it ends in,
+# from the top folder and with no link in it. Refuse a link a clone could not
+# follow. $through holds each folder stepped back out of with `..`, and
+# $through_by, beside it, the link that did so. It sets these and may exit, so
+# it never runs in a subshell.
+at= links=0 through=() through_by=()
+follow() {
+  local rest=$1/ link=${2:-} name here target
+  while [ -n "$rest" ]; do
+    name=${rest%%/*} rest=${rest#*/}
+    case "$name" in
+      '' | .) continue ;;
+      ..) [ -n "$at" ] \
+            || refuse "$link links to ${1%/}, which leaves the repository, so a clone would not find it there; link it to a path that stays inside"
+          through+=("$at") through_by+=("$link links to ${1%/}")
+          case "$at" in */*) at=${at%/*} ;; *) at= ;; esac
+          continue ;;
+    esac
+    here=${at:+$at/}$name
+    if [ -L "$here" ]; then
+      links=$((links + 1))
+      [ "$links" -le 40 ] || refuse "${SETTINGS%/*} leads through more than 40 symbolic links, or round in a loop of them"
+      refuse_if_foreign "$at"
+      refuse_if_ignored "$here"
+      # The x keeps a newline that ends the target, which $(...) would drop.
+      target=$(readlink -n -- "$here" && printf x) || refuse "the symbolic link $here could not be read"
+      target=${target%x}
+      case "$target" in
+        /*) refuse "$here links to the absolute path $target, which a clone on another machine would not have; link it to a relative path" ;;
+      esac
+      follow "$target" "$here"
+    elif [ -d "$here" ]; then
+      at=$here
+    else
+      refuse "${link:+$link links to ${1%/}, and }$here is not a folder"
+    fi
+  done
 }
 
 if [ "$#" -ne 0 ]; then
@@ -110,14 +182,23 @@ if [ -L "$WORKFLOW" ] || { [ -e "$WORKFLOW" ] && [ ! -f "$WORKFLOW" ]; }; then
   refuse "$WORKFLOW is there and is not a regular file"
 fi
 # git answers nothing about a path beyond a symbolic link, so where .claude is
-# one, what is asked about is what would be committed: the link, and the file
-# it leads to. A link out of the repository is left to git, which cannot tell.
+# one, what is asked about is what would be committed: every link on the way,
+# and the file at the path they lead to. The folder it is in is asked about
+# whether .claude is a link or not: git calls a path in a nested repository not
+# ignored, and commits nothing of it here.
 committed=$SETTINGS
-if [ -L "${SETTINGS%/*}" ]; then
-  refuse_if_ignored "${SETTINGS%/*}"
-  here=$(pwd -P)
-  real=$(cd -P "./${SETTINGS%/*}" 2>/dev/null && pwd -P)/${SETTINGS##*/}
-  case "$real" in "$here"/*) committed=${real#"$here"/} ;; esac
+if [ -e "${SETTINGS%/*}" ] || [ -L "${SETTINGS%/*}" ]; then
+  follow "${SETTINGS%/*}"
+  refuse_if_foreign "$at"
+  committed=${at:+$at/}${SETTINGS##*/}
+  # A folder a link only passes through has to be in the clone as well, and git
+  # keeps none it commits nothing in. The settings themselves may be what it holds.
+  for ((i = 0; i < ${#through[@]}; i++)); do
+    case "$committed" in "${through[i]}"/*) continue ;; esac
+    [ -z "$(git --literal-pathspecs ls-files -co --exclude-standard -- "${through[i]}")" ] || continue
+    refuse_if_ignored "${through[i]}"
+    refuse "${through_by[i]}, which goes through ${through[i]}, and git would commit nothing in that folder, so a clone would not have it"
+  done
 fi
 refuse_if_ignored "$committed"
 # Where another workflow makes the call, $WORKFLOW is never written (step 4),
