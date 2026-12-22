@@ -16,9 +16,9 @@
 # the script exists to make pass are read from the check itself and not
 # restated here.
 #
-# AG-253's AND AG-255's CHECKS ARE HERE TOO, and not in files of their own, as
-# their issues ask: they add refusals to AG-250.2 and are driven by this file's
-# helpers.
+# AG-253's AND AG-255's CHECKS ARE HERE TOO, and not in files of their own:
+# they add refusals to AG-250.2, which both issues ask to extend, and are driven
+# by this file's helpers.
 # No fixture reads the developer's own git configuration (`ag250_isolated`).
 
 section "=== issue AG-250: opt-in.sh opts a repository in with one command ==="
@@ -63,12 +63,12 @@ requirement AG-250.2 <<'REQ'
   `.git`; or when a symbolic link followed on the way, `.claude` or a later
   one, a parent folder in a target included, is ignored, is in another
   repository, is absolute, leaves the repository, coming back or not, goes
-  round in a loop, or steps with `..` out of a folder git would commit
-  nothing in. The refusal names the link or folder, and for an ignored one
-  the source, line and pattern git gives. Tracked is not ignored, and is an
-  index entry at exactly that path: not one below it, and not one its name
-  matches as a pattern. Any other `.claude` opts in, and a clone then passes
-  check-config.sh's settings rows. Given an argument, it exits 2.
+  round in a loop or is the 41st, or steps with `..` out of a folder git
+  would commit nothing in. The refusal names the link or folder, and for an
+  ignored one the source, line and pattern git gives. Tracked is not ignored,
+  and is an index entry at exactly that path: not one below it, and not one
+  its name matches as a pattern. Any other `.claude` opts in, and a
+  clone then passes check-config.sh's settings rows. Given an argument, it exits 2.
 - from: AG-250, AG-253, AG-255
 - kind: defect-permitting
 - status: active
@@ -141,13 +141,17 @@ ln -s "$AG250_STUB/claude" "$AG250_FARM/claude"
 ag250_isolated() {  # ag250_isolated <command>... -- run it with none of the developer's git configuration
   GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 XDG_CONFIG_HOME="$AG250/no-config" LC_ALL=C "$@"
 }
+ag250_commit() {  # ag250_commit <folder> [option]... -- commit what is staged there, as nobody
+  local d=$1
+  shift
+  ag250_isolated git -C "$d" -c user.name=fixture -c user.email=fixture@example.invalid commit -q -m fixture "$@"
+}
 ag250_repo() {  # ag250_repo <name> -- a fresh git repository with one commit
   local d="$AG250/$1"
   rm -rf -- "$d"
   mkdir -p "$d"
   ag250_isolated git -C "$d" init -q -b main
-  ag250_isolated git -C "$d" -c user.name=fixture -c user.email=fixture@example.invalid \
-    commit -q --allow-empty -m fixture
+  ag250_commit "$d" --allow-empty
 }
 # ag250_run <name> [subdir] [PATH] -- run the script there: its output with the
 # fixture path taken out, then `exit <status>`. AG250_LOG is the repository's
@@ -387,54 +391,19 @@ tok 'the stand-in git, told to fail for no path, opts in, so the refusals above 
   "$(AG250_GIT_PATH=none AG250_GIT_STATUS=129 ag250_run untold . "$AG250_GIT:$AG250_STUB:$PATH" | tail -n 1)"
 
 # And what it does not refuse: each of these opts in.
+#
+# WHAT A CLONE HAS IS THE RULE (AG-255), so each of them is then asked of a
+# clone: everything is committed as `git add -A` commits it, and the original
+# is moved away first, or an absolute link would still lead into it.
 ag250_opts_in() {  # ag250_opts_in <label> <name>
   tok "$1: it opts in" 'exit 0' "$(ag250_run "$2" | tail -n 1)"
   tok "$1: both claude commands were run" "$AG250_CALLS" "$(ag250_calls "$2")"
 }
-ag250_repo ignored-neither
-echo '.claude/worktrees/' > "$AG250/ignored-neither/.gitignore"
-ag250_opts_in 'an ignore line that covers neither file' ignored-neither
-ag250_repo ignored-star
-printf '.claude/*\n!.claude/settings.json\n' > "$AG250/ignored-star/.gitignore"
-ag250_opts_in 'an ignored .claude/* with settings.json negated below it' ignored-star
-ag250_repo ignored-tracked
-mkdir -p "$AG250/ignored-tracked/.claude"
-echo '{}' > "$AG250/ignored-tracked/.claude/settings.json"
-ag250_isolated git -C "$AG250/ignored-tracked" add .claude/settings.json
-echo '.claude/' > "$AG250/ignored-tracked/.gitignore"
-ag250_opts_in 'a tracked settings.json that an ignore line matches' ignored-tracked
-ag250_repo ignored-tracked-workflow
-mkdir -p "$AG250/ignored-tracked-workflow/.github/workflows"
-printf "$AG250_CALLER" > "$AG250/ignored-tracked-workflow/$AG250_WF"
-ag250_isolated git -C "$AG250/ignored-tracked-workflow" add "$AG250_WF"
-echo 'guards.yml' > "$AG250/ignored-tracked-workflow/.gitignore"
-ag250_opts_in 'a tracked guards.yml that an ignore line matches' ignored-tracked-workflow
-ag250_linked link-tracked shared/claude
-echo '{}' > "$AG250/link-tracked/shared/claude/settings.json"
-ag250_isolated git -C "$AG250/link-tracked" add .claude shared/claude/settings.json
-printf '/.claude\nshared/\n' > "$AG250/link-tracked/.gitignore"
-ag250_opts_in 'a tracked .claude link to a tracked settings.json, both matched by ignore lines' link-tracked
-for there in absent there; do
-  ag250_repo "ignored-other-$there"
-  mkdir -p "$AG250/ignored-other-$there/.github/workflows"
-  echo 'guards.yml' > "$AG250/ignored-other-$there/.gitignore"
-  printf "$AG250_CALLER" > "$AG250/ignored-other-$there/.github/workflows/ci.yml"
-  [ "$there" = absent ] || printf "$AG250_CALLER" > "$AG250/ignored-other-$there/$AG250_WF"
-  ag250_opts_in "an ignored guards.yml, $there, while another workflow calls config-check.yml" "ignored-other-$there"
-done
-ag250_linked link-inside shared/claude
-ag250_opts_in 'a .claude link to a folder of the same repository' link-inside
-tok 'a .claude link to a folder of the same repository: the settings are written in that folder' 'fresh' \
-  "$(jq -r .worktree.baseRef "$AG250/link-inside/shared/claude/settings.json")"
-
-# WHAT A CLONE HAS IS THE RULE (AG-255), so the links that opt in are asked of
-# a clone: everything is committed as `git add -A` commits it, and the original
-# is moved away first, or an absolute link would still lead into it.
 ag250_clone() {  # ag250_clone <name> -- commit all of it, clone it to <name>.clone, move the original away
   local d="$AG250/$1"
   rm -rf -- "$d.clone" "$d.gone"
   ag250_isolated git -C "$d" add -A
-  ag250_isolated git -C "$d" -c user.name=fixture -c user.email=fixture@example.invalid commit -q -m opted-in
+  ag250_commit "$d"
   ag250_isolated git clone -q "$d" "$d.clone"
   mv -- "$d" "$d.gone"
 }
@@ -443,6 +412,42 @@ ag250_clones() {  # ag250_clones <label> <name> -- it opts in, and a clone passe
   ag250_clone "$2"
   tok "$1: a clone passes the settings rows" "$AG250_ROWS_OK" "$(ag250_rows "$AG250/$2.clone")"
 }
+ag250_repo ignored-neither
+echo '.claude/worktrees/' > "$AG250/ignored-neither/.gitignore"
+ag250_clones 'an ignore line that covers neither file' ignored-neither
+ag250_repo ignored-star
+printf '.claude/*\n!.claude/settings.json\n' > "$AG250/ignored-star/.gitignore"
+ag250_clones 'an ignored .claude/* with settings.json negated below it' ignored-star
+ag250_repo ignored-tracked
+mkdir -p "$AG250/ignored-tracked/.claude"
+echo '{}' > "$AG250/ignored-tracked/.claude/settings.json"
+ag250_isolated git -C "$AG250/ignored-tracked" add .claude/settings.json
+echo '.claude/' > "$AG250/ignored-tracked/.gitignore"
+ag250_clones 'a tracked settings.json that an ignore line matches' ignored-tracked
+ag250_repo ignored-tracked-workflow
+mkdir -p "$AG250/ignored-tracked-workflow/.github/workflows"
+printf "$AG250_CALLER" > "$AG250/ignored-tracked-workflow/$AG250_WF"
+ag250_isolated git -C "$AG250/ignored-tracked-workflow" add "$AG250_WF"
+echo 'guards.yml' > "$AG250/ignored-tracked-workflow/.gitignore"
+ag250_clones 'a tracked guards.yml that an ignore line matches' ignored-tracked-workflow
+ag250_linked link-tracked shared/claude
+echo '{}' > "$AG250/link-tracked/shared/claude/settings.json"
+ag250_isolated git -C "$AG250/link-tracked" add .claude shared/claude/settings.json
+printf '/.claude\nshared/\n' > "$AG250/link-tracked/.gitignore"
+ag250_clones 'a tracked .claude link to a tracked settings.json, both matched by ignore lines' link-tracked
+for there in absent there; do
+  ag250_repo "ignored-other-$there"
+  mkdir -p "$AG250/ignored-other-$there/.github/workflows"
+  echo 'guards.yml' > "$AG250/ignored-other-$there/.gitignore"
+  printf "$AG250_CALLER" > "$AG250/ignored-other-$there/.github/workflows/ci.yml"
+  [ "$there" = absent ] || printf "$AG250_CALLER" > "$AG250/ignored-other-$there/$AG250_WF"
+  ag250_clones "an ignored guards.yml, $there, while another workflow calls config-check.yml" "ignored-other-$there"
+done
+ag250_linked link-inside shared/claude
+ag250_clones 'a .claude link to a folder of the same repository' link-inside
+tok 'a .claude link to a folder of the same repository: the settings are written in that folder' 'fresh' \
+  "$(jq -r .worktree.baseRef "$AG250/link-inside.clone/shared/claude/settings.json")"
+
 ag250_links() {  # ag250_links <name> <link> <target> [<link> <target>]... -- a repository holding a folder, shared, and these links
   local d="$AG250/$1"
   ag250_repo "$1"
@@ -473,6 +478,12 @@ ag250_links clone-parent .claude dir/c dir real real/c ../shared
 ag250_clones 'a chain through a linked parent folder, with a .. that stays inside the repository' clone-parent
 ag250_links clone-top .claude .
 ag250_clones 'a .claude link to the top folder itself' clone-top
+
+# A git alias run in a linked worktree exports GIT_DIR, and git then calls any
+# folder it is asked from the top one.
+ag250_repo git-dir
+mkdir "$AG250/git-dir/.claude"
+GIT_DIR="$AG250/git-dir/.git" ag250_opts_in 'an ordinary .claude folder, with GIT_DIR exported' git-dir
 
 # Every link on the way is one a commit has to hold.
 ag250_links link-mid-ignored .claude mid mid shared
@@ -548,6 +559,15 @@ ag250_ignored 'an ignored .claude link where the index still holds .claude/setti
   index-below .claude .gitignore:1:/.claude
 rm "$AG250/index-below/.gitignore"
 ag250_clones 'the same link, not ignored' index-below
+# And an entry a merge left in conflict is one, though it is at no stage 0.
+ag250_links unmerged .claude shared
+ag250_isolated git -C "$AG250/unmerged" add .claude
+AG250_BLOB=$(ag250_isolated git -C "$AG250/unmerged" rev-parse :0:.claude)
+ag250_isolated git -C "$AG250/unmerged" rm -q --cached .claude
+printf '120000 %s 2\t.claude\n120000 %s 3\t.claude\n' "$AG250_BLOB" "$AG250_BLOB" \
+  | ag250_isolated git -C "$AG250/unmerged" update-index --index-info
+echo '/.claude' > "$AG250/unmerged/.gitignore"
+ag250_clones 'a .claude link in conflict that an ignore line matches' unmerged
 ag250_links tracked-chain .claude mid mid shared
 echo '{}' > "$AG250/tracked-chain/shared/settings.json"
 ag250_isolated git -C "$AG250/tracked-chain" add -A
@@ -565,6 +585,8 @@ mkdir "$AG250/nested-target/nested/c"
 ag250_foreign 'a link into an untracked nested repository' nested-target nested/c 'it is in <repo>/nested'
 ag250_repo nested-itself
 ag250_repo nested-itself/.claude
+GIT_DIR="$AG250/nested-itself/.git" GIT_WORK_TREE="$AG250/nested-itself" \
+  ag250_foreign 'the same, with GIT_DIR and GIT_WORK_TREE exported' nested-itself .claude 'it is in <repo>/.claude'
 ag250_foreign 'a .claude that is an untracked nested repository' nested-itself .claude 'it is in <repo>/.claude'
 ag250_links nested-link .claude nested/out
 ag250_repo nested-link/nested
@@ -582,7 +604,7 @@ ag250_repo submodule-source
 mkdir "$AG250/submodule-source/c"
 touch "$AG250/submodule-source/c/keep"
 ag250_isolated git -C "$AG250/submodule-source" add -A
-ag250_isolated git -C "$AG250/submodule-source" -c user.name=fixture -c user.email=fixture@example.invalid commit -q -m c
+ag250_commit "$AG250/submodule-source"
 ag250_submodule submodule-target sub
 ln -s sub/c "$AG250/submodule-target/.claude"
 ag250_foreign 'a link into a submodule' submodule-target sub/c 'it is in <repo>/sub'
@@ -603,6 +625,11 @@ ag250_links through-empty .claude empty/../shared
 mkdir "$AG250/through-empty/empty"
 ag250_refused 'a link through an empty folder and back out of it' through-empty \
   '.claude links to empty/../shared, which goes through empty, and git would commit nothing in that folder'
+ag250_links through-deleted .claude gone/../shared gone/keep ../shared
+ag250_isolated git -C "$AG250/through-deleted" add gone
+rm "$AG250/through-deleted/gone/keep"
+ag250_refused 'a link through a folder whose one tracked file is deleted' through-deleted \
+  '.claude links to gone/../shared, which goes through gone, and git would commit nothing in that folder'
 ag250_links through-ignored .claude build/../shared build/keep ../shared
 echo 'build/' > "$AG250/through-ignored/.gitignore"
 ag250_ignored 'a link through an ignored folder and back out of it' through-ignored build .gitignore:1:build/
@@ -610,6 +637,11 @@ ag250_links through-kept .claude 'k[e]pt/../shared' 'k[e]pt/keep' ../shared
 ag250_clones 'a link through a folder git commits something in' through-kept
 ag250_links through-itself .claude shared/../shared
 ag250_clones 'a link through the folder the settings are written in' through-itself
+ag250_links through-workflows .claude .github/workflows/../../shared
+mkdir -p "$AG250/through-workflows/.github/workflows"
+ag250_clones 'a link through the folder the workflow is written in' through-workflows
+ag250_links through-git .claude .git/../shared
+ag250_clones 'a link through .git, which every clone has' through-git
 
 # The isolation itself, asked of each place git reads a developer's ignore
 # lines from. The control shows the line is read there when nothing isolates.

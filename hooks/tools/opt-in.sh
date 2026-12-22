@@ -21,8 +21,9 @@
 #          submodule, a nested repository or .git; or
 #        - a symbolic link on the way there, .claude itself or a later one, is
 #          ignored, is in another repository, is absolute, leaves the
-#          repository, coming back or not, goes round in a loop, or passes
-#          through a folder git would commit nothing in;
+#          repository, coming back or not, goes round in a loop or is the
+#          41st (Linux follows 40), or passes through a folder git would commit
+#          nothing in;
 #   2. runs `claude plugin marketplace add bgunyel/agent-guards --scope
 #      project` and `claude plugin install agent-guards@agent-guards --scope
 #      project`, which write the marketplace and the enabled plugin into
@@ -51,8 +52,8 @@
 # looks that up by reading the path as a pathspec: s[a] is "tracked" when sa
 # is, and a link .claude when the index still holds .claude/settings.json. So
 # a 1 stands only when the index has an entry at exactly that path, which
-# `rev-parse :0:<path>` reads as no pathspec; otherwise --no-index decides,
-# which looks nothing up. It is not asked first or alone: it calls a path in a
+# `rev-parse :<stage>:<path>` reads as no pathspec, at stage 0 or, in a merge's
+# conflict, at another; otherwise --no-index decides, which looks nothing up. It is not asked first or alone: it calls a path in a
 # submodule not ignored, where the first query fails. `./` stands before a name
 # that opens with `:`, which would be read as pathspec magic and dropped.
 # --literal-pathspecs would say all of this, and check-ignore dies on it.
@@ -90,11 +91,13 @@ refuse()  { printf 'opt-in: refused: %s\nopt-in: nothing was changed.\n' "$*" >&
 stopped() { printf 'opt-in: stopped: %s\n' "$*" >&2; exit 1; }
 
 refuse_if_ignored() {  # refuse_if_ignored <path> -- refuse when git ignores it, or cannot tell
-  local asked=$1 said rule rc
+  local asked=$1 said rule rc stage
   case "$1" in :*) asked=./$1 ;; esac
   said=$(git check-ignore -q -- "$asked" 2>&1); rc=$?
   if [ "$rc" -eq 1 ]; then
-    git rev-parse -q --verify ":0:$1" >/dev/null 2>&1 && return
+    for stage in 0 1 2 3; do
+      git rev-parse -q --verify ":$stage:$1" >/dev/null 2>&1 && return
+    done
     said=$(git check-ignore --no-index -q -- "$asked" 2>&1); rc=$?
   fi
   case $rc in
@@ -107,15 +110,25 @@ refuse_if_ignored() {  # refuse_if_ignored <path> -- refuse when git ignores it,
   esac
 }
 
+# whose <folder> -- the top folder of the working tree it is in, or git's reason
+# for there being none. Asked with no GIT_DIR, which a git alias exports in a
+# linked worktree: under one, git answers for that repository from any folder.
+whose() { (unset GIT_DIR GIT_WORK_TREE; git -C "${1:-.}" rev-parse --show-toplevel 2>&1); }
 refuse_if_foreign() {  # refuse_if_foreign <folder> -- refuse when it is not in this repository's own working tree
-  local said why
-  if said=$(git -C "${1:-.}" rev-parse --show-toplevel 2>&1); then
-    [ "$said" != "$top" ] || return 0
-    why="it is in $said"
-  else
-    why=$said
-  fi
-  refuse "$1 is not in this repository's own working tree ($why), so $SETTINGS would be in no commit made here"
+  local said
+  said=$(whose "$1") && said="it is in $said"
+  case "$said" in "$(whose .)" | "it is in $(whose .)") return ;; esac
+  refuse "$1 is not in this repository's own working tree ($said), so a commit made here cannot be relied on to hold $SETTINGS"
+}
+
+# comes_with_a_commit <folder> -- whether git add -A and a commit would hold
+# something in it. A tracked file that was deleted is listed, and goes with it.
+comes_with_a_commit() {
+  local file
+  while IFS= read -r -d '' file; do
+    if [ -e "$file" ] || [ -L "$file" ]; then return 0; fi
+  done < <(git --literal-pathspecs ls-files -z -co --exclude-standard -- "$1")
+  return 1
 }
 
 # follow <path> [<link it was read from>] -- walk it from $at, one name at a
@@ -181,6 +194,9 @@ fi
 if [ -L "$WORKFLOW" ] || { [ -e "$WORKFLOW" ] && [ ! -f "$WORKFLOW" ]; }; then
   refuse "$WORKFLOW is there and is not a regular file"
 fi
+# Where another workflow makes the call, $WORKFLOW is never written (step 4),
+# so whether git ignores it does not matter.
+others=$(grep -lF -- "$CALL" .github/workflows/*.yml .github/workflows/*.yaml 2>/dev/null | grep -vxF -- "$WORKFLOW")
 # git answers nothing about a path beyond a symbolic link, so where .claude is
 # one, what is asked about is what would be committed: every link on the way,
 # and the file at the path they lead to. The folder it is in is asked about
@@ -192,18 +208,20 @@ if [ -e "${SETTINGS%/*}" ] || [ -L "${SETTINGS%/*}" ]; then
   refuse_if_foreign "$at"
   committed=${at:+$at/}${SETTINGS##*/}
   # A folder a link only passes through has to be in the clone as well, and git
-  # keeps none it commits nothing in. The settings themselves may be what it holds.
+  # keeps none it commits nothing in. What it holds may be a file this script
+  # writes, and .git is in every clone.
+  writes=("$committed" .git/HEAD)
+  [ -n "$others" ] || writes+=("$WORKFLOW")
   for ((i = 0; i < ${#through[@]}; i++)); do
-    case "$committed" in "${through[i]}"/*) continue ;; esac
-    [ -z "$(git --literal-pathspecs ls-files -co --exclude-standard -- "${through[i]}")" ] || continue
+    for file in "${writes[@]}"; do
+      case "$file" in "${through[i]}"/*) continue 2 ;; esac
+    done
+    comes_with_a_commit "${through[i]}" && continue
     refuse_if_ignored "${through[i]}"
     refuse "${through_by[i]}, which goes through ${through[i]}, and git would commit nothing in that folder, so a clone would not have it"
   done
 fi
 refuse_if_ignored "$committed"
-# Where another workflow makes the call, $WORKFLOW is never written (step 4),
-# so whether git ignores it does not matter.
-others=$(grep -lF -- "$CALL" .github/workflows/*.yml .github/workflows/*.yaml 2>/dev/null | grep -vxF -- "$WORKFLOW")
 [ -n "$others" ] || refuse_if_ignored "$WORKFLOW"
 
 sum() { if [ -f "$1" ]; then cksum < "$1"; else echo none; fi; }
