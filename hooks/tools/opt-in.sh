@@ -121,30 +121,47 @@ git_from() {
    export GIT_DISCOVERY_ACROSS_FILESYSTEM=1
    git -C "${1:-.}" "${@:2}")
 }
-# whose <folder> -- the top folder of the working tree it is in, or git's reason
-# for there being none.
-whose() { git_from "$1" rev-parse --show-toplevel 2>&1; }
+# whose <folder> -- the top folder of the working tree it is in, on stdout, and
+# git's reason for there being none on stderr. The two are never read as one:
+# under GIT_TRACE stderr holds more than the reason, and never the same twice.
+whose() { git_from "$1" rev-parse --show-toplevel; }
 refuse_if_foreign() {  # refuse_if_foreign <folder> -- refuse when it is not in this repository's own working tree
-  local said
-  said=$(whose "$1") && said="it is in $said"
-  case "$said" in "$(whose .)" | "it is in $(whose .)") return ;; esac
-  refuse "$1 is not in this repository's own working tree ($said), so a commit made here cannot be relied on to hold $SETTINGS"
+  local top
+  top=$(whose "$1" 2>/dev/null)
+  [ "$top" != "$(whose . 2>/dev/null)" ] || return 0
+  refuse "$1 is not in this repository's own working tree ($([ -n "$top" ] && echo "it is in $top" || whose "$1" 2>&1)), so a commit made here cannot be relied on to hold $SETTINGS"
 }
 
 # comes_with_a_commit <folder> -- whether git add -A and a commit would hold
-# something in it. What git lists is what to look at, not the answer: a tracked
-# file is listed when it was deleted, and when a folder took its place. A folder
-# is held only as a repository of its own: a submodule, initialised or not, or a
-# nested one, which git can add only when it has a commit.
+# something in it: something untracked that git would add, or something tracked
+# that it would keep. The disk is not asked whether a tracked entry is still
+# there, because `[ -f ]` and git differ: on a link in the place of a parent, on
+# a folder in the place of a file, on a submodule. diff-files says it, by a mode
+# of 000000 for what add -A would drop; --diff-filter=D would miss an entry in a
+# merge's conflict that has no stage 2. An untracked name ending in `/` is a
+# repository, which git can add only when it has a commit. git failing is a no.
 comes_with_a_commit() {
-  local file
+  local file modes last= kept=0
   while IFS= read -r -d '' file; do
-    if [ -f "$file" ] || [ -L "$file" ]; then return 0; fi
-    [ -d "$file" ] || continue
-    case "$(git --literal-pathspecs ls-files -s -- "$file")" in 160000\ *) return 0 ;; esac
-    [ "$(whose "$file")" = "$(whose .)/${file%/}" ] \
-      && git_from "$file" rev-parse -q --verify HEAD >/dev/null 2>&1 && return 0
-  done < <(git --literal-pathspecs ls-files -z -co --exclude-standard -- "$1")
+    case "$file" in
+      */) git_from "$file" rev-parse -q --verify HEAD >/dev/null 2>&1 && return 0 ;;
+      *) return 0 ;;
+    esac
+  done < <(git --literal-pathspecs ls-files -z -o --exclude-standard -- "$1")
+  # An entry in conflict is listed once for each stage, one after the other.
+  while IFS= read -r -d '' file; do
+    [ "$file" = "$last" ] || kept=$((kept + 1))
+    last=$file
+  done < <(git --literal-pathspecs ls-files -z -c -- "$1")
+  last=
+  while IFS= read -r -d '' modes; do
+    if [ "$modes" = answered ]; then [ "$kept" -gt 0 ]; return; fi
+    IFS= read -r -d '' file
+    case "$modes" in
+      :??????' 000000 '*) [ "$file" = "$last" ] || kept=$((kept - 1))
+                          last=$file ;;
+    esac
+  done < <(git --literal-pathspecs diff-files -z --raw --ignore-submodules=dirty -- "$1" && printf 'answered\0')
   return 1
 }
 

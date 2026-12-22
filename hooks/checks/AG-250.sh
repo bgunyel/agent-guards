@@ -491,6 +491,16 @@ ag250_repo git-ceiling
 mkdir "$AG250/git-ceiling/.claude"
 GIT_CEILING_DIRECTORIES="$AG250/git-ceiling" \
   ag250_opts_in 'an ordinary .claude folder, with the top folder a ceiling' git-ceiling
+# Under a trace git writes to stderr with the time in it, and with the
+# repository kept elsewhere it has no top folder to name from any folder.
+ag250_repo git-trace
+mkdir "$AG250/git-trace/.claude"
+GIT_TRACE=1 ag250_opts_in 'an ordinary .claude folder, with GIT_TRACE exported' git-trace
+ag250_repo git-elsewhere
+mkdir "$AG250/git-elsewhere/.claude"
+mv "$AG250/git-elsewhere/.git" "$AG250/git-elsewhere.git"
+GIT_DIR="$AG250/git-elsewhere.git" GIT_WORK_TREE="$AG250/git-elsewhere" \
+  ag250_opts_in 'an ordinary .claude folder, with the repository kept outside the folder' git-elsewhere
 AG250_MOUNT="$AG250/git-mount-stub"
 mkdir -p "$AG250_MOUNT"
 cat > "$AG250_MOUNT/git" <<EOF
@@ -622,7 +632,7 @@ ln -s ../shared "$AG250/nested-link/nested/out"
 ag250_foreign 'a link kept in a nested repository, leading back out of it' nested-link nested 'it is in <repo>/nested'
 ag250_links in-git .claude .git/c
 mkdir "$AG250/in-git/.git/c"
-ag250_foreign 'a link to a folder inside .git' in-git .git/c
+ag250_foreign 'a link to a folder inside .git' in-git .git/c 'fatal: this operation must be run in a work tree'
 tok 'a link to a folder inside .git: nothing was written there' '' "$(ls -A "$AG250/in-git/.git/c")"
 ag250_submodule() {  # ag250_submodule <name> <path> -- a repository with a submodule there, holding a folder c
   ag250_repo "$1"
@@ -672,6 +682,70 @@ rm "$AG250/through-was-file/was"
 mkdir "$AG250/through-was-file/was"
 ag250_refused 'a link through an empty folder that was a tracked file' through-was-file \
   '.claude links to was/../shared, which goes through was, and git would commit nothing in that folder'
+# Nor because the disk has something at its path: a link took a parent's place,
+# and git follows none.
+ag250_links through-parent .claude was/../shared was/sub/file ../../shared other/file ../shared
+ag250_isolated git -C "$AG250/through-parent" add was
+rm -r "$AG250/through-parent/was/sub"
+ln -s ../other "$AG250/through-parent/was/sub"
+printf '/was/sub\n/other\n' > "$AG250/through-parent/.gitignore"
+ag250_refused 'a link through a folder where an ignored link replaced the parent of the one tracked file' through-parent \
+  '.claude links to was/../shared, which goes through was, and git would commit nothing in that folder'
+ag250_submodule through-parent-submodule was/sub/m
+mkdir -p "$AG250/through-parent-submodule/other/m" "$AG250/through-parent-submodule/shared"
+rm -rf "$AG250/through-parent-submodule/was/sub"
+ln -s ../other "$AG250/through-parent-submodule/was/sub"
+ln -s was/../shared "$AG250/through-parent-submodule/.claude"
+printf '/was/sub\n/other\n' > "$AG250/through-parent-submodule/.gitignore"
+ag250_refused 'the same, where a submodule was' through-parent-submodule \
+  '.claude links to was/../shared, which goes through was, and git would commit nothing in that folder'
+# And a submodule set to be ignored in a diff is dropped like any other.
+ag250_submodule through-submodule-gone was/m
+ag250_isolated git -C "$AG250/through-submodule-gone" config submodule.was/m.ignore all
+rm -rf "$AG250/through-submodule-gone/was/m"
+mkdir "$AG250/through-submodule-gone/shared"
+ln -s was/../shared "$AG250/through-submodule-gone/.claude"
+ag250_refused 'a link through a folder whose one submodule is deleted, and set to be ignored' through-submodule-gone \
+  '.claude links to was/../shared, which goes through was, and git would commit nothing in that folder'
+# An entry in conflict is dropped like any other when its file is gone, with a
+# stage 2 or without one, and is one entry when it is there.
+for there in 13 123 kept; do
+  ag250_links "through-conflict-$there" .claude was/../shared was/file ../shared
+  AG250_BLOB=$(readlink -n "$AG250/through-conflict-$there/was/file" \
+    | ag250_isolated git -C "$AG250/through-conflict-$there" hash-object -w --stdin)
+  for ((i = 1; i < 4; i++)); do
+    case "$there$i" in 132) continue ;; esac
+    printf '120000 %s %s\twas/file\n' "$AG250_BLOB" "$i"
+  done | ag250_isolated git -C "$AG250/through-conflict-$there" update-index --index-info
+  [ "$there" = kept ] || rm "$AG250/through-conflict-$there/was/file"
+done
+ag250_refused 'a link through a folder whose one file is deleted, in a conflict with no stage 2' through-conflict-13 \
+  '.claude links to was/../shared, which goes through was, and git would commit nothing in that folder'
+ag250_refused 'the same, with every stage' through-conflict-123 \
+  '.claude links to was/../shared, which goes through was, and git would commit nothing in that folder'
+ag250_clones 'a link through a folder whose one file is in conflict and there' through-conflict-kept
+ln -s ../shared "$AG250/through-conflict-123/was/other"
+ag250_isolated git -C "$AG250/through-conflict-123" add was/other
+ag250_clones 'the deleted one, in conflict, beside a tracked file that is there' through-conflict-123
+# A file git was told not to look for stays in every commit, on disk or not. A
+# sparse checkout leaves its files so.
+for path in skip-worktree assume-unchanged; do
+  ag250_links "through-$path" .claude was/../shared was/file ../shared
+  ag250_isolated git -C "$AG250/through-$path" add was
+  ag250_isolated git -C "$AG250/through-$path" update-index "--$path" was/file
+  rm "$AG250/through-$path/was/file"
+  ag250_clones "a link through a folder whose one file is not on disk, under --$path" "through-$path"
+done
+# And git failing to say what it would drop is not a yes.
+ag250_links through-untold .claude kept/../shared kept/file ../shared
+ag250_isolated git -C "$AG250/through-untold" add kept
+AG250_DIFF="$AG250/git-diff-stub"
+mkdir -p "$AG250_DIFF"
+printf '#!/bin/bash\ncase " $* " in *" diff-files "*) exit 128 ;; esac\nexec "%s" "$@"\n' "$(command -v git)" > "$AG250_DIFF/git"
+chmod +x "$AG250_DIFF/git"
+tok 'a link through a folder, where git diff-files fails: it is refused' 'exit 1' \
+  "$(ag250_run through-untold . "$AG250_DIFF:$AG250_STUB:$PATH" | tail -n 1)"
+ag250_clones 'the same link, where it answers' through-untold
 # A repository of its own is held as one entry, once it has a commit to name.
 ag250_links through-unborn .claude nested/../shared
 ag250_isolated git init -q "$AG250/through-unborn/nested"
@@ -714,6 +788,14 @@ mkdir "$AG250/through-glob/s*"
 ag250_isolated git -C "$AG250/through-glob" add sb
 ag250_refused 'a link through an empty folder named s*, with sb/keep tracked' through-glob \
   '.claude links to s*/../shared, which goes through s*, and git would commit nothing in that folder'
+ag250_links through-glob-untracked .claude 's*/../shared' sb/keep ../shared
+mkdir "$AG250/through-glob-untracked/s*"
+ag250_refused 'the same, with sb/keep untracked' through-glob-untracked \
+  '.claude links to s*/../shared, which goes through s*, and git would commit nothing in that folder'
+ag250_links through-glob-deleted .claude 's*/../shared' 's*/keep' ../shared sb/gone ../shared
+ag250_isolated git -C "$AG250/through-glob-deleted" add 's*'
+rm "$AG250/through-glob-deleted/sb/gone"
+ag250_clones 'a link through a folder named s* that holds a tracked file, with a deleted sb/gone' through-glob-deleted
 ag250_links through-colon .claude ':x/../shared' x/keep ../shared
 mkdir "$AG250/through-colon/:x"
 ag250_isolated git -C "$AG250/through-colon" add x

@@ -1033,9 +1033,11 @@ opt-in-name-read-as-pattern%tools/opt-in.sh%s/^      git rev-parse -q --verify "
 opt-in-name-read-as-magic%tools/opt-in.sh%s/^  case "\$1" in :\*) asked=.*$/  true/%AG-250.2%caught
 opt-in-index-entry-below-counts%tools/opt-in.sh%s/^      git rev-parse -q --verify ":\$stage:\$1" /      git --literal-pathspecs ls-files --error-unmatch -- "$1" /%AG-250.2%caught
 opt-in-uncommitted-folder-passed-through%tools/opt-in.sh%s/^    comes_with_a_commit "\${through\[i\]}" \&\& continue$/    continue/%AG-250.2%caught
-opt-in-listed-folder-counts-as-content%tools/opt-in.sh%s/^    if \[ -f "\$file" \] || /    if [ -e "$file" ] || /%AG-250.2%caught
-opt-in-repository-without-commit-counts%tools/opt-in.sh%s/^      \&\& git_from "\$file" .*$/      \&\& return 0/%AG-250.2%caught
-opt-in-passed-folder-read-as-pattern%tools/opt-in.sh%s/^  done < <(git --literal-pathspecs ls-files /  done < <(git ls-files /%AG-250.2%caught
+opt-in-dropped-entry-counts-as-content%tools/opt-in.sh%s/kept=\$((kept - 1))$/true/%AG-250.2%caught
+opt-in-repository-without-commit-counts%tools/opt-in.sh%s/^      \*\/) git_from "\$file" .*$/      *\/) return 0 ;;/%AG-250.2%caught
+opt-in-passed-folder-read-as-pattern%tools/opt-in.sh%s/^  done < <(git --literal-pathspecs /  done < <(git /%AG-250.2%caught
+opt-in-unanswered-diff-counts-as-content%tools/opt-in.sh%s/ \&\& printf 'answered/; printf 'answered/%AG-250.2%caught
+opt-in-diagnostics-read-as-answer%tools/opt-in.sh%s/^whose() { \(.*\); }$/whose() { \1 2>\&1; }/%AG-250.2%caught
 opt-in-discovery-stopped-by-ceiling%tools/opt-in.sh%s/^  (unset GIT_DIR GIT_WORK_TREE GIT_CEILING_DIRECTORIES$/  (unset GIT_DIR GIT_WORK_TREE/%AG-250.2%caught
 opt-in-discovery-stopped-by-mount%tools/opt-in.sh%s/^   export GIT_DISCOVERY_ACROSS_FILESYSTEM=1$/   :/%AG-250.2%caught
 opt-in-check-ignore-error-accepted%tools/opt-in.sh%s/^    1) return ;;$/    1|128) return ;;/%AG-250.2%caught
