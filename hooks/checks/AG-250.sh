@@ -67,8 +67,8 @@ requirement AG-250.2 <<'REQ'
   would commit nothing in. The refusal names the link or folder, and for an
   ignored one the source, line and pattern git gives. Tracked is not ignored,
   and is an index entry at exactly that path: not one below it, and not one
-  its name matches as a pattern. Any other `.claude` opts in, and a
-  clone then passes check-config.sh's settings rows. Given an argument, it exits 2.
+  its name matches as a pattern. Any other `.claude` opts in, and a clone
+  then passes check-config.sh's settings rows. Given an argument, it exits 2.
 - from: AG-250, AG-253, AG-255
 - kind: defect-permitting
 - status: active
@@ -402,7 +402,7 @@ ag250_opts_in() {  # ag250_opts_in <label> <name>
 ag250_clone() {  # ag250_clone <name> -- commit all of it, clone it to <name>.clone, move the original away
   local d="$AG250/$1"
   rm -rf -- "$d.clone" "$d.gone"
-  ag250_isolated git -C "$d" add -A
+  ag250_isolated git -C "$d" add -A --no-warn-embedded-repo
   ag250_commit "$d"
   ag250_isolated git clone -q "$d" "$d.clone"
   mv -- "$d" "$d.gone"
@@ -484,6 +484,28 @@ ag250_clones 'a .claude link to the top folder itself' clone-top
 ag250_repo git-dir
 mkdir "$AG250/git-dir/.claude"
 GIT_DIR="$AG250/git-dir/.git" ag250_opts_in 'an ordinary .claude folder, with GIT_DIR exported' git-dir
+# And git looks upward for the repository, which a ceiling ends, and so does a
+# .claude that is its own mount. No mount can be made here, so a stand-in git
+# fails as git does there, from any folder but the top one.
+ag250_repo git-ceiling
+mkdir "$AG250/git-ceiling/.claude"
+GIT_CEILING_DIRECTORIES="$AG250/git-ceiling" \
+  ag250_opts_in 'an ordinary .claude folder, with the top folder a ceiling' git-ceiling
+AG250_MOUNT="$AG250/git-mount-stub"
+mkdir -p "$AG250_MOUNT"
+cat > "$AG250_MOUNT/git" <<EOF
+#!/bin/bash
+if [ "\$1" = -C ] && [ "\$2" != . ] && [ "\${GIT_DISCOVERY_ACROSS_FILESYSTEM:-0}" != 1 ]; then
+  echo "fatal: not a git repository (or any parent up to mount point \$2)" >&2
+  exit 128
+fi
+exec "$(command -v git)" "\$@"
+EOF
+chmod +x "$AG250_MOUNT/git"
+ag250_repo git-mount
+mkdir "$AG250/git-mount/.claude"
+tok 'an ordinary .claude folder that is its own mount: it opts in' 'exit 0' \
+  "$(ag250_run git-mount . "$AG250_MOUNT:$AG250_STUB:$PATH" | tail -n 1)"
 
 # Every link on the way is one a commit has to hold.
 ag250_links link-mid-ignored .claude mid mid shared
@@ -517,6 +539,12 @@ echo '{}' > "$AG250/not-a-folder/.claude"
 ag250_refused 'a .claude that is a file' not-a-folder '.claude is not a folder'
 ag250_links link-loop .claude mid mid .claude
 ag250_refused 'a loop of links' link-loop '.claude leads through more than 40 symbolic links'
+for path in 40 41; do
+  ag250_links "link-$path" .claude l2 "l$path" shared
+  for ((i = 2; i < path; i++)); do ln -s "l$((i + 1))" "$AG250/link-$path/l$i"; done
+done
+ag250_clones 'a chain of 40 links, the most Linux follows' link-40
+ag250_refused 'a chain of 41 links' link-41 '.claude leads through more than 40 symbolic links'
 
 # A NAME IS A NAME, NEVER A PATTERN. git reads a path it is given as a pathspec,
 # where `:x` is x and s[a] matches sa, so each of these holds the other path
@@ -630,16 +658,91 @@ ag250_isolated git -C "$AG250/through-deleted" add gone
 rm "$AG250/through-deleted/gone/keep"
 ag250_refused 'a link through a folder whose one tracked file is deleted' through-deleted \
   '.claude links to gone/../shared, which goes through gone, and git would commit nothing in that folder'
+# Nor is a tracked file still there because its name is: a folder took it.
+ag250_links through-retyped .claude was/../shared was/file ../shared
+ag250_isolated git -C "$AG250/through-retyped" add was
+rm "$AG250/through-retyped/was/file"
+mkdir "$AG250/through-retyped/was/file"
+ag250_refused 'a link through a folder whose one tracked file is now an empty folder' through-retyped \
+  '.claude links to was/../shared, which goes through was, and git would commit nothing in that folder'
+ag250_links through-was-file .claude was/../shared
+echo x > "$AG250/through-was-file/was"
+ag250_isolated git -C "$AG250/through-was-file" add was
+rm "$AG250/through-was-file/was"
+mkdir "$AG250/through-was-file/was"
+ag250_refused 'a link through an empty folder that was a tracked file' through-was-file \
+  '.claude links to was/../shared, which goes through was, and git would commit nothing in that folder'
+# A repository of its own is held as one entry, once it has a commit to name.
+ag250_links through-unborn .claude nested/../shared
+ag250_isolated git init -q "$AG250/through-unborn/nested"
+ag250_refused 'a link through a nested repository with no commit' through-unborn \
+  '.claude links to nested/../shared, which goes through nested, and git would commit nothing in that folder'
+ag250_links through-unborn-below .claude a/../shared
+ag250_isolated git init -q "$AG250/through-unborn-below/a/nested"
+ag250_refused 'a link through a folder that holds only such a repository' through-unborn-below \
+  '.claude links to a/../shared, which goes through a, and git would commit nothing in that folder'
+GIT_DIR="$AG250/through-unborn/.git" \
+  ag250_refused 'the same nested repository, with GIT_DIR exported' through-unborn \
+  '.claude links to nested/../shared, which goes through nested, and git would commit nothing in that folder'
+ag250_links through-nested .claude nested/../shared
+ag250_repo through-nested/nested
+ag250_clones 'a link through a nested repository that has a commit' through-nested
+ag250_links through-was-nested .claude nested/../shared
+echo x > "$AG250/through-was-nested/nested"
+ag250_isolated git -C "$AG250/through-was-nested" add nested
+rm "$AG250/through-was-nested/nested"
+ag250_repo through-was-nested/nested
+ag250_clones 'the same, where a tracked file was' through-was-nested
+ag250_links through-nested-inside .claude nested/c/../../shared
+ag250_repo through-nested-inside/nested
+mkdir "$AG250/through-nested-inside/nested/c"
+touch "$AG250/through-nested-inside/nested/c/keep"
+ag250_refused 'a link through a folder inside that repository' through-nested-inside \
+  '.claude links to nested/c/../../shared, which goes through nested/c, and git would commit nothing in that folder'
+ag250_submodule through-submodule sub
+mkdir "$AG250/through-submodule/shared"
+ln -s sub/../shared "$AG250/through-submodule/.claude"
+ag250_clones 'a link through a submodule' through-submodule
+ag250_submodule through-submodule-empty sub
+rm -rf "$AG250/through-submodule-empty/sub"
+mkdir "$AG250/through-submodule-empty/sub" "$AG250/through-submodule-empty/shared"
+ln -s sub/../shared "$AG250/through-submodule-empty/.claude"
+ag250_clones 'a link through a submodule that is not initialised' through-submodule-empty
+# The folder's name is a name here too: s* holds nothing, and neither does :x.
+ag250_links through-glob .claude 's*/../shared' sb/keep ../shared
+mkdir "$AG250/through-glob/s*"
+ag250_isolated git -C "$AG250/through-glob" add sb
+ag250_refused 'a link through an empty folder named s*, with sb/keep tracked' through-glob \
+  '.claude links to s*/../shared, which goes through s*, and git would commit nothing in that folder'
+ag250_links through-colon .claude ':x/../shared' x/keep ../shared
+mkdir "$AG250/through-colon/:x"
+ag250_isolated git -C "$AG250/through-colon" add x
+ag250_refused 'a link through an empty folder named :x, with x/keep tracked' through-colon \
+  '.claude links to :x/../shared, which goes through :x, and git would commit nothing in that folder'
 ag250_links through-ignored .claude build/../shared build/keep ../shared
 echo 'build/' > "$AG250/through-ignored/.gitignore"
 ag250_ignored 'a link through an ignored folder and back out of it' through-ignored build .gitignore:1:build/
 ag250_links through-kept .claude 'k[e]pt/../shared' 'k[e]pt/keep' ../shared
 ag250_clones 'a link through a folder git commits something in' through-kept
+ag250_links through-dangling .claude kept/../shared kept/link nothere
+ag250_clones 'a link through a folder that holds only a dangling link' through-dangling
+ag250_links through-tracked .claude build/../shared build/keep ../shared
+ag250_isolated git -C "$AG250/through-tracked" add build
+echo 'build/' > "$AG250/through-tracked/.gitignore"
+ag250_clones 'a link through an ignored folder whose file is tracked' through-tracked
 ag250_links through-itself .claude shared/../shared
 ag250_clones 'a link through the folder the settings are written in' through-itself
 ag250_links through-workflows .claude .github/workflows/../../shared
 mkdir -p "$AG250/through-workflows/.github/workflows"
 ag250_clones 'a link through the folder the workflow is written in' through-workflows
+# Where another workflow makes the call, guards.yml is not written, and does not
+# keep the folder: an ignored caller leaves nothing there to commit.
+ag250_links through-caller .claude .github/workflows/../../shared
+mkdir -p "$AG250/through-caller/.github/workflows"
+printf "$AG250_CALLER" > "$AG250/through-caller/.github/workflows/ci.yml"
+echo 'ci.yml' > "$AG250/through-caller/.gitignore"
+ag250_refused 'a link through the workflows folder, where the one workflow is ignored and guards.yml is not written' \
+  through-caller '.claude links to .github/workflows/../../shared, which goes through .github/workflows, and git would commit nothing in that folder'
 ag250_links through-git .claude .git/../shared
 ag250_clones 'a link through .git, which every clone has' through-git
 

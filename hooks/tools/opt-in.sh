@@ -53,10 +53,11 @@
 # is, and a link .claude when the index still holds .claude/settings.json. So
 # a 1 stands only when the index has an entry at exactly that path, which
 # `rev-parse :<stage>:<path>` reads as no pathspec, at stage 0 or, in a merge's
-# conflict, at another; otherwise --no-index decides, which looks nothing up. It is not asked first or alone: it calls a path in a
-# submodule not ignored, where the first query fails. `./` stands before a name
-# that opens with `:`, which would be read as pathspec magic and dropped.
-# --literal-pathspecs would say all of this, and check-ignore dies on it.
+# conflict, at another; otherwise --no-index decides, which looks nothing up.
+# It is not asked first or alone: it calls a path in a submodule not ignored,
+# where the first query fails. `./` stands before a name that opens with `:`,
+# which would be read as pathspec magic and dropped. --literal-pathspecs would
+# say all of this, and check-ignore dies on it.
 #
 # RUN TWICE, IT CHANGES NOTHING THE SECOND TIME. Both `claude plugin` commands
 # exit 0 on a repository already set up and leave .claude/settings.json byte for
@@ -110,10 +111,19 @@ refuse_if_ignored() {  # refuse_if_ignored <path> -- refuse when git ignores it,
   esac
 }
 
+# git_from <folder> <argument>... -- ask git from that folder, of the repository
+# the folder is in, whatever the environment says. A git alias exports GIT_DIR
+# in a linked worktree, and under one git answers for that repository from any
+# folder. And git finds a repository by looking upward: a ceiling, or a folder
+# that is its own mount, would end that before it reaches this one's top.
+git_from() {
+  (unset GIT_DIR GIT_WORK_TREE GIT_CEILING_DIRECTORIES
+   export GIT_DISCOVERY_ACROSS_FILESYSTEM=1
+   git -C "${1:-.}" "${@:2}")
+}
 # whose <folder> -- the top folder of the working tree it is in, or git's reason
-# for there being none. Asked with no GIT_DIR, which a git alias exports in a
-# linked worktree: under one, git answers for that repository from any folder.
-whose() { (unset GIT_DIR GIT_WORK_TREE; git -C "${1:-.}" rev-parse --show-toplevel 2>&1); }
+# for there being none.
+whose() { git_from "$1" rev-parse --show-toplevel 2>&1; }
 refuse_if_foreign() {  # refuse_if_foreign <folder> -- refuse when it is not in this repository's own working tree
   local said
   said=$(whose "$1") && said="it is in $said"
@@ -122,11 +132,18 @@ refuse_if_foreign() {  # refuse_if_foreign <folder> -- refuse when it is not in 
 }
 
 # comes_with_a_commit <folder> -- whether git add -A and a commit would hold
-# something in it. A tracked file that was deleted is listed, and goes with it.
+# something in it. What git lists is what to look at, not the answer: a tracked
+# file is listed when it was deleted, and when a folder took its place. A folder
+# is held only as a repository of its own: a submodule, initialised or not, or a
+# nested one, which git can add only when it has a commit.
 comes_with_a_commit() {
   local file
   while IFS= read -r -d '' file; do
-    if [ -e "$file" ] || [ -L "$file" ]; then return 0; fi
+    if [ -f "$file" ] || [ -L "$file" ]; then return 0; fi
+    [ -d "$file" ] || continue
+    case "$(git --literal-pathspecs ls-files -s -- "$file")" in 160000\ *) return 0 ;; esac
+    [ "$(whose "$file")" = "$(whose .)/${file%/}" ] \
+      && git_from "$file" rev-parse -q --verify HEAD >/dev/null 2>&1 && return 0
   done < <(git --literal-pathspecs ls-files -z -co --exclude-standard -- "$1")
   return 1
 }
