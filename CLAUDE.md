@@ -23,7 +23,8 @@ These are the rules for changing a guard, its check suite or its mutation regist
 - **A new requirement is declared in that issue file,** as `AG-<n>` or `AG-<n>.<m>`, with `requirement`.
   Pin its shape there with `shape_pin`, and its `variants` keyword with `variants_pin`
   if it is in the invariance families' scope, which `hooks/requirements.md` defines.
-  Then `bash hooks/generate-requirements.sh` writes its file under `hooks/requirements/`; never edit that file by hand.
+  Until issue AG-265 closes, the suite counts no `AG-` entry as in that scope: give a new one no `variants` and no `variants_pin`.
+  With the entry declared and pinned, `bash hooks/generate-requirements.sh` writes its file under `hooks/requirements/`; never edit that file by hand.
 - **`GH-<n>` is frozen:** add no new one. In the suite's text a bare `#<n>` is a clause-and-effect issue;
   write an agent-guards issue as `AG-<n>`.
 - **The mutation harness,** `hooks/mutate-hooks.sh`, breaks one registered rule at a time in a copy of the hooks.
