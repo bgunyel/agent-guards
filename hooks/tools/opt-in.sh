@@ -39,6 +39,15 @@
 # of the repository's CI. The README's install gave two of them, so a
 # repository that followed it failed its own config check on the first run.
 #
+# WHAT CALLS config-check.yml (AG-256): a workflow that names it outside a
+# comment. A `#` opens one at the start of a line or after whitespace. The search
+# of the other workflows and the line about an existing guards.yml both ask
+# `calls_in`, so they cannot disagree. It reads lines and no YAML: a quoted ` #`
+# in front of a call on the same line hides it. In another workflow that ends in
+# a second guards.yml, or a refusal when git ignores that one; in guards.yml
+# itself, in being told it does not call config-check.yml. A call that is only
+# text, in a `run:` step, or in a job that never runs, counts.
+#
 # WHY AN IGNORED FILE IS REFUSED (AG-253). An ignored file never reaches a
 # commit, so the opt-in would report success and the repository would not have
 # it: config-check fails without the settings file, and never runs without the
@@ -90,6 +99,20 @@ CALL="bgunyel/agent-guards/.github/workflows/config-check.yml@"
 say()     { printf 'opt-in: %s\n' "$*"; }
 refuse()  { printf 'opt-in: refused: %s\nopt-in: nothing was changed.\n' "$*" >&2; exit 1; }
 stopped() { printf 'opt-in: stopped: %s\n' "$*" >&2; exit 1; }
+
+# calls_in <workflow> -- each call of config-check.yml outside a comment, one a
+# line, as it is written there. Exit 1 when there is none. A lone CR ends a line,
+# as in YAML; a byte order mark is no part of the first one; and -a, or grep
+# answers that a file holding a NUL matches, and prints no call. It reads bytes,
+# whatever the caller's locale: under a UTF-8 one, `.` stops at a byte that is
+# not UTF-8, so `#.*` would leave a commented-out call behind one.
+calls_in() {
+  local -x LC_ALL=C
+  local bom=$'\xef\xbb\xbf'
+  tr '\r' '\n' < "$1" \
+    | sed -E "1s/^$bom//; s/(^|[[:space:]])#.*//" \
+    | grep -a -o -- "${CALL//./[.]}[^[:space:]]*"
+}
 
 refuse_if_ignored() {  # refuse_if_ignored <path> -- refuse when git ignores it, or cannot tell
   local asked=$1 said rule rc stage
@@ -230,7 +253,9 @@ if [ -L "$WORKFLOW" ] || { [ -e "$WORKFLOW" ] && [ ! -f "$WORKFLOW" ]; }; then
 fi
 # Where another workflow makes the call, $WORKFLOW is never written (step 4),
 # so whether git ignores it does not matter.
-others=$(grep -lF -- "$CALL" .github/workflows/*.yml .github/workflows/*.yaml 2>/dev/null | grep -vxF -- "$WORKFLOW")
+others=$(for file in .github/workflows/*.yml .github/workflows/*.yaml; do
+  [ "$file" != "$WORKFLOW" ] && [ -f "$file" ] && calls_in "$file" >/dev/null 2>&1 && printf '%s\n' "$file"
+done)
 # git answers nothing about a path beyond a symbolic link, so where .claude is
 # one, what is asked about is what would be committed: every link on the way,
 # and the file at the path they lead to. The folder it is in is asked about
@@ -294,7 +319,7 @@ fi
 
 # --- 4. the CI call of config-check -------------------------------------------
 if [ -f "$WORKFLOW" ]; then
-  pin=$(grep -o -- "${CALL}[^[:space:]]*" "$WORKFLOW" | head -n 1)
+  pin=$(calls_in "$WORKFLOW" | head -n 1)
   if [ -n "$pin" ]; then
     say "$WORKFLOW is there already and was left as it is; it calls config-check.yml at ${pin#*@}"
   else
