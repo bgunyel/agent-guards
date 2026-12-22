@@ -120,12 +120,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # THE CI SCRIPT'S OWN TESTS (agent-guards step 4b), carried from
-  # clause-and-effect's tests/ at e59a02d, where its pytest suite ran them. A job
-  # of its own, not a step before the suite: a failing step there would skip
-  # the suite and its report and leave a red check-hooks that says nothing
-  # about the suite. The runner's python3 is the 3.12 the tests require, and
-  # pipx, on the runner image, runs a pinned pytest without a project.
+  # THE TESTS OF THE CI SCRIPTS AND OF THIS WORKFLOW, carried from
+  # clause-and-effect's tests/, where its pytest suite ran them: those of
+  # check_hooks_ci.py at e59a02d (agent-guards step 4b), those of this file and
+  # of rerun-on-base-move.sh at d7a43c8 (AG-19). The job keeps the name of the
+  # first, because the ruleset on `main` requires that context and a rename
+  # would leave it unreported. A job of its own, not a step before the suite: a
+  # failing step there would skip the suite and its report and leave a red
+  # check-hooks that says nothing about the suite. The runner's python3 is the
+  # 3.12 the tests require, pipx, on the runner image, runs a pinned pytest
+  # without a project, and jq, on the image too, is what the re-run script's
+  # fake `gh` filters with.
   ci-script-tests:
     name: check_hooks_ci.py tests
     runs-on: ubuntu-24.04
@@ -140,7 +145,7 @@ jobs:
       - name: run the tests
         run: |
           python3.12 --version
-          pipx run --spec 'pytest==8.3.5' pytest -q -p no:cacheprovider tests/test_check_hooks_ci.py
+          pipx run --spec 'pytest==8.3.5' pytest -q -p no:cacheprovider tests/test_check_hooks_ci.py tests/test_check_hooks_workflow.py tests/test_rerun_on_base_move.py
 
   check-hooks:
     name: check-hooks
