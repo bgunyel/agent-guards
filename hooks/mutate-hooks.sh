@@ -1021,6 +1021,10 @@ opt-in-below-top-folder-runs%tools/opt-in.sh%s/^  || refuse "run it from the rep
 opt-in-claude-not-required%tools/opt-in.sh%s/^for tool in git jq claude; do$/for tool in git jq; do/%AG-250.2%caught
 opt-in-settings-not-object-accepted%tools/opt-in.sh%s/^    || refuse "\$SETTINGS is not one JSON object; fix it first"$/    || true/%AG-250.2%caught
 opt-in-ignored-settings-accepted%tools/opt-in.sh%s/^refuse_if_ignored "\$committed"$/true/%AG-250.2%caught
+opt-in-ignored-settings-on-disk-accepted%tools/opt-in.sh%s/^refuse_if_ignored "\$committed"$/[ -e "$SETTINGS" ] || refuse_if_ignored "$committed"/%AG-250.2%caught
+opt-in-ignored-settings-accepted-beside-a-caller%tools/opt-in.sh%s/^refuse_if_ignored "\$committed"$/[ -n "$others" ] || refuse_if_ignored "$committed"/%AG-250.2%caught
+opt-in-commented-call-counts-as-caller%tools/opt-in.sh%s/calls_in "\$file" >\/dev\/null && /grep -qF -- "$CALL" "$file" \&\& /%AG-250.1 AG-250.2%caught
+opt-in-commented-call-named-in-message%tools/opt-in.sh%s/^  pin=\$(calls_in "\$WORKFLOW" | head -n 1)$/  pin=$(grep -o -- "${CALL}[^[:space:]]*" "$WORKFLOW" | head -n 1)/%AG-250.1%caught
 opt-in-ignored-workflow-accepted%tools/opt-in.sh%s/^\[ -n "\$others" \] || refuse_if_ignored "\$WORKFLOW"$/true/%AG-250.2%caught
 opt-in-ignored-workflow-refused-beside-a-caller%tools/opt-in.sh%s/^\[ -n "\$others" \] || refuse_if_ignored /refuse_if_ignored /%AG-250.2%caught
 opt-in-ignored-link-accepted%tools/opt-in.sh%s/^      refuse_if_ignored "\$here"$/      true/%AG-250.2%caught
