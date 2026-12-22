@@ -1023,7 +1023,23 @@ opt-in-settings-not-object-accepted%tools/opt-in.sh%s/^    || refuse "\$SETTINGS
 opt-in-ignored-settings-accepted%tools/opt-in.sh%s/^refuse_if_ignored "\$committed"$/true/%AG-250.2%caught
 opt-in-ignored-workflow-accepted%tools/opt-in.sh%s/^\[ -n "\$others" \] || refuse_if_ignored "\$WORKFLOW"$/true/%AG-250.2%caught
 opt-in-ignored-workflow-refused-beside-a-caller%tools/opt-in.sh%s/^\[ -n "\$others" \] || refuse_if_ignored /refuse_if_ignored /%AG-250.2%caught
-opt-in-ignored-link-accepted%tools/opt-in.sh%s/^  refuse_if_ignored "\${SETTINGS.*$/  true/%AG-250.2%caught
+opt-in-ignored-link-accepted%tools/opt-in.sh%s/^      refuse_if_ignored "\$here"$/      true/%AG-250.2%caught
+opt-in-ignored-later-link-accepted%tools/opt-in.sh%s/^      refuse_if_ignored "\$here"$/      [ "$links" -gt 1 ] || refuse_if_ignored "$here"/%AG-250.2%caught
+opt-in-absolute-link-accepted%tools/opt-in.sh%s/^        \/\*) refuse .*$/        \/*) target=${target#"$top"\/} ;;/%AG-250.2%caught
+opt-in-link-out-of-repository-accepted%tools/opt-in.sh%s/^            || refuse "\$link links to .*$/            || { rest=${rest#*\/}; continue; }/%AG-250.2%caught
+opt-in-foreign-folder-accepted%tools/opt-in.sh%s/^  refuse_if_foreign "\$at"$/  true/%AG-250.2%caught
+opt-in-link-in-foreign-folder-accepted%tools/opt-in.sh%s/^      refuse_if_foreign "\$at"$/      true/%AG-250.2%caught
+opt-in-name-read-as-pattern%tools/opt-in.sh%s/^      git rev-parse -q --verify ":\$stage:\$1" /      git ls-files --error-unmatch -- ":(top,glob)$1" /%AG-250.2%caught
+opt-in-name-read-as-magic%tools/opt-in.sh%s/^  case "\$1" in :\*) asked=.*$/  true/%AG-250.2%caught
+opt-in-index-entry-below-counts%tools/opt-in.sh%s/^      git rev-parse -q --verify ":\$stage:\$1" /      git --literal-pathspecs ls-files --error-unmatch -- "$1" /%AG-250.2%caught
+opt-in-uncommitted-folder-passed-through%tools/opt-in.sh%s/^    comes_with_a_commit "\${through\[i\]}" \&\& continue$/    continue/%AG-250.2%caught
+opt-in-dropped-entry-counts-as-content%tools/opt-in.sh%s/kept=\$((kept - 1))$/true/%AG-250.2%caught
+opt-in-repository-without-commit-counts%tools/opt-in.sh%s/^      \*\/) git_from "\$file" .*$/      *\/) return 0 ;;/%AG-250.2%caught
+opt-in-passed-folder-read-as-pattern%tools/opt-in.sh%s/^  done < <(git --literal-pathspecs /  done < <(git /%AG-250.2%caught
+opt-in-unanswered-diff-counts-as-content%tools/opt-in.sh%s/ \&\& printf 'answered/; printf 'answered/%AG-250.2%caught
+opt-in-diagnostics-read-as-answer%tools/opt-in.sh%s/^whose() { \(.*\); }$/whose() { \1 2>\&1; }/%AG-250.2%caught
+opt-in-discovery-stopped-by-ceiling%tools/opt-in.sh%s/^  (unset GIT_DIR GIT_WORK_TREE GIT_CEILING_DIRECTORIES$/  (unset GIT_DIR GIT_WORK_TREE/%AG-250.2%caught
+opt-in-discovery-stopped-by-mount%tools/opt-in.sh%s/^   export GIT_DISCOVERY_ACROSS_FILESYSTEM=1$/   :/%AG-250.2%caught
 opt-in-check-ignore-error-accepted%tools/opt-in.sh%s/^    1) return ;;$/    1|128) return ;;/%AG-250.2%caught
 opt-in-check-ignore-other-error-accepted%tools/opt-in.sh%s/^    \*) refuse "git could not tell /    128) refuse "git could not tell /%AG-250.2%caught
 opt-in-claude-failure-ignored%tools/opt-in.sh%s/^  \[ "\$rc" -eq 0 \] || stopped /  true || stopped /%AG-250.1%caught
