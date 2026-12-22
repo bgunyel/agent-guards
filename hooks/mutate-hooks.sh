@@ -1025,6 +1025,8 @@ opt-in-ignored-settings-on-disk-accepted%tools/opt-in.sh%s/^refuse_if_ignored "\
 opt-in-ignored-settings-accepted-beside-a-caller%tools/opt-in.sh%s/^refuse_if_ignored "\$committed"$/[ -n "$others" ] || refuse_if_ignored "$committed"/%AG-250.2%caught
 opt-in-commented-call-counts-as-caller%tools/opt-in.sh%s/calls_in "\$file" >\/dev\/null 2>&1 && /grep -qF -- "$CALL" "$file" \&\& /%AG-250.1 AG-250.2%caught
 opt-in-commented-call-named-in-message%tools/opt-in.sh%s/^  pin=\$(calls_in "\$WORKFLOW" | head -n 1)$/  pin=$(grep -o -- "${CALL}[^[:space:]]*" "$WORKFLOW" | head -n 1)/%AG-250.1%caught
+opt-in-call-read-in-the-callers-locale%tools/opt-in.sh%s/^  local -x LC_ALL=C$/  :/%AG-250.1%caught
+opt-in-last-call-named-in-message%tools/opt-in.sh%s/^  pin=\$(calls_in "\$WORKFLOW" | head -n 1)$/  pin=$(calls_in "$WORKFLOW" | tail -n 1)/%AG-250.1%caught
 opt-in-ignored-workflow-accepted%tools/opt-in.sh%s/^\[ -n "\$others" \] || refuse_if_ignored "\$WORKFLOW"$/true/%AG-250.2%caught
 opt-in-ignored-workflow-refused-beside-a-caller%tools/opt-in.sh%s/^\[ -n "\$others" \] || refuse_if_ignored /refuse_if_ignored /%AG-250.2%caught
 opt-in-ignored-link-accepted%tools/opt-in.sh%s/^      refuse_if_ignored "\$here"$/      true/%AG-250.2%caught

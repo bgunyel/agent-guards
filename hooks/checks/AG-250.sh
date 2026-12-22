@@ -145,9 +145,10 @@ ln -s "$AG250_STUB/claude" "$AG250_FARM/claude"
 # of their own cannot change a result. GIT_CONFIG_GLOBAL alone is not enough:
 # with no configuration at all git still reads $XDG_CONFIG_HOME/git/ignore,
 # and a system file can set core.excludesFile. LC_ALL=C keeps git's own message
-# in the words the checks read.
+# in the words the checks read; AG250_LOCALE names another locale for a fixture
+# that asks what the script does under one (AG-256).
 ag250_isolated() {  # ag250_isolated <command>... -- run it with none of the developer's git configuration
-  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 XDG_CONFIG_HOME="$AG250/no-config" LC_ALL=C "$@"
+  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 XDG_CONFIG_HOME="$AG250/no-config" LC_ALL="${AG250_LOCALE:-C}" "$@"
 }
 ag250_commit() {  # ag250_commit <folder> [option]... -- commit what is staged there, as nobody
   local d=$1
@@ -262,6 +263,11 @@ ag250_kept 'a guards.yml whose one call is commented out' kept-commented \
 ag250_kept 'a guards.yml with an old pin commented out above the call' kept-old-comment \
   'it calls config-check.yml at agent-guards--v0.2.0' \
   'jobs:' '  ag:' "#    uses: $AG250_USES_OLD" "    uses: $AG250_USES"
+# Of two calls it names the first. Two blanks stand before the `#`, so one is
+# left behind that pin, which ends where the blank begins.
+ag250_kept 'a guards.yml with two calls' kept-two-calls \
+  'it calls config-check.yml at agent-guards--v0.2.0' \
+  'jobs:' '  ag:' "    uses: $AG250_USES  # the config check" '  old:' "    uses: $AG250_USES_OLD"
 # The search counts a file holding a NUL as a caller, so the message must too.
 ag250_kept 'a guards.yml holding a NUL byte' kept-nul \
   'it calls config-check.yml at agent-guards--v0.2.0' 'x: "\0"' "    uses: $AG250_USES"
@@ -309,6 +315,17 @@ ag250_ci_line call-after-cr-comment "$(printf '# the check\r    uses: %s\r' "$AG
 ag250_wrote 'a call after a comment, in a file with CR line endings: guards.yml is not written' call-after-cr-comment absent
 ag250_ci_line commented-after-bom "$(printf '\xef\xbb\xbf')# uses: $AG250_USES"
 ag250_wrote 'the one call commented out behind a byte order mark: guards.yml is written' commented-after-bom present
+# The dots of the call's path are dots.
+ag250_ci_line other-name "    uses: ${AG250_USES/config-check.yml/config-checkXyml}"
+ag250_wrote 'a call of a file named config-checkXyml: guards.yml is written' other-name present
+# Under a UTF-8 locale `.` stops at a byte that is not UTF-8. The first row shows
+# the locale is there: where it is missing bash falls back to C, and the second
+# would pass whatever the script did.
+tok 'C.UTF-8 is there: sed, under it, stops at a byte that is not UTF-8' \
+  '3' "$(printf 'a\xe9b\n' | LC_ALL=C.UTF-8 sed 's/a.*//' | wc -c | tr -d ' ')"
+ag250_ci_line commented-latin1 "$(printf '# caf\xe9 uses: %s' "$AG250_USES")"
+AG250_LOCALE=C.UTF-8 ag250_wrote 'the one call commented out before a byte that is not UTF-8, in a UTF-8 locale: guards.yml is written' \
+  commented-latin1 present
 
 for how in fail no-marketplace no-install; do
   ag250_repo "claude-$how"

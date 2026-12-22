@@ -103,12 +103,15 @@ stopped() { printf 'opt-in: stopped: %s\n' "$*" >&2; exit 1; }
 # calls_in <workflow> -- each call of config-check.yml outside a comment, one a
 # line, as it is written there. Exit 1 when there is none. A lone CR ends a line,
 # as in YAML; a byte order mark is no part of the first one; and -a, or grep
-# answers that a file holding a NUL matches, and prints no call.
+# answers that a file holding a NUL matches, and prints no call. It reads bytes,
+# whatever the caller's locale: under a UTF-8 one, `.` stops at a byte that is
+# not UTF-8, so `#.*` would leave a commented-out call behind one.
 calls_in() {
+  local -x LC_ALL=C
   local bom=$'\xef\xbb\xbf'
-  LC_ALL=C tr '\r' '\n' < "$1" \
-    | LC_ALL=C sed -E "1s/^$bom//; s/(^|[[:space:]])#.*//" \
-    | LC_ALL=C grep -a -o -- "${CALL//./[.]}[^[:space:]]*"
+  tr '\r' '\n' < "$1" \
+    | sed -E "1s/^$bom//; s/(^|[[:space:]])#.*//" \
+    | grep -a -o -- "${CALL//./[.]}[^[:space:]]*"
 }
 
 refuse_if_ignored() {  # refuse_if_ignored <path> -- refuse when git ignores it, or cannot tell
