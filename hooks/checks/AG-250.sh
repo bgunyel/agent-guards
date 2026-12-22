@@ -17,8 +17,9 @@
 # restated here.
 #
 # AG-253's, AG-255's AND AG-256's CHECKS ARE HERE TOO, and not in files of their
-# own: they extend AG-250.1 and AG-250.2, which the issues ask to extend, and are
-# driven by this file's helpers.
+# own: AG-253 and AG-255 add refusals to AG-250.2, AG-256 extends it and
+# AG-250.1, each issue asks for that, and their checks are driven by this file's
+# helpers.
 # No fixture reads the developer's own git configuration (`ag250_isolated`).
 
 section "=== issue AG-250: opt-in.sh opts a repository in with one command ==="
@@ -74,7 +75,7 @@ requirement AG-250.2 <<'REQ'
   and is an index entry at exactly that path: not one below it, and not one
   its name matches as a pattern. Neither a settings file already on disk nor
   a workflow that already calls config-check.yml lifts the refusal of an
-  ignored one. Any other `.claude` opts in, and a clone
+  ignored settings file. Any other `.claude` opts in, and a clone
   then passes check-config.sh's settings rows. Given an argument, it exits 2.
 - from: AG-250, AG-253, AG-255, AG-256
 - kind: defect-permitting
@@ -246,7 +247,7 @@ ag250_kept() {  # ag250_kept <label> <name> <what it calls> <line>... -- a guard
   shift 3
   ag250_repo "$name"
   mkdir -p "${wf%/*}"
-  printf '%s\n' "$@" > "$wf"
+  printf '%b\n' "$@" > "$wf"
   before=$(cksum < "$wf")
   out=$(ag250_run "$name")
   tok "$label: the file is kept byte for byte" "$before" "$(cksum < "$wf")"
@@ -261,6 +262,9 @@ ag250_kept 'a guards.yml whose one call is commented out' kept-commented \
 ag250_kept 'a guards.yml with an old pin commented out above the call' kept-old-comment \
   'it calls config-check.yml at agent-guards--v0.2.0' \
   'jobs:' '  ag:' "#    uses: $AG250_USES_OLD" "    uses: $AG250_USES"
+# The search counts a file holding a NUL as a caller, so the message must too.
+ag250_kept 'a guards.yml holding a NUL byte' kept-nul \
+  'it calls config-check.yml at agent-guards--v0.2.0' 'x: "\0"' "    uses: $AG250_USES"
 
 # A workflow, other than guards.yml or not, that calls config-check.yml.
 AG250_CALLER='jobs:\n  ag:\n    uses: bgunyel/agent-guards/.github/workflows/config-check.yml@agent-guards--v0.2.0\n'
@@ -274,29 +278,37 @@ tok 'and it names that workflow' \
   'opt-in: .github/workflows/ci.yaml already calls config-check.yml, so .github/workflows/guards.yml was not written' \
   "$(printf '%s' "$AG250_OUT" | grep 'already calls')"
 
-# A CALL IN A COMMENT IS NONE (AG-256). ag250_line leaves one line as the whole
-# of ci.yml, so what it asks is whether that line makes the call.
-ag250_line() {  # ag250_line <name> <line> -- a repository whose one other workflow holds that line
+# A CALL IN A COMMENT IS NONE (AG-256). ag250_ci_line leaves one line as the
+# whole of ci.yml, so what it asks is whether that line makes the call.
+ag250_ci_line() {  # ag250_ci_line <name> <line> -- a repository whose one other workflow holds that line
   ag250_repo "$1"
   mkdir -p "$AG250/$1/.github/workflows"
   printf '%s\n' "$2" > "$AG250/$1/.github/workflows/ci.yml"
 }
-ag250_wrote() {  # ag250_wrote <label> <name> <present|absent> -- run it, and whether guards.yml is then there
-  ag250_run "$2" >/dev/null
-  tok "$1" "$3" "$([ -e "$AG250/$2/.github/workflows/guards.yml" ] && echo present || echo absent)"
+ag250_wrote() {  # ag250_wrote <label> <name> <present|absent> -- it exits 0, and whether guards.yml is then there
+  local out
+  out=$(ag250_run "$2")
+  tok "$1" "exit 0, $3" \
+    "$(printf '%s' "$out" | tail -n 1), $([ -e "$AG250/$2/.github/workflows/guards.yml" ] && echo present || echo absent)"
 }
-ag250_line commented "#    uses: $AG250_USES"
+ag250_ci_line commented "#    uses: $AG250_USES"
 ag250_wrote 'the one call commented out: guards.yml is written' commented present
-ag250_line commented-trailing "    uses: ./other.yml # was $AG250_USES"
+ag250_ci_line commented-trailing "    uses: ./other.yml # was $AG250_USES"
 ag250_wrote 'the call named only in a trailing comment: guards.yml is written' commented-trailing present
-ag250_line commented-tab "    uses: ./other.yml$(printf '\t')# was $AG250_USES"
+ag250_ci_line commented-tab "    uses: ./other.yml$(printf '\t')# was $AG250_USES"
 ag250_wrote 'the same, with a tab before the #: guards.yml is written' commented-tab present
-ag250_line commented-twice "## uses: $AG250_USES"
+ag250_ci_line commented-twice "## uses: $AG250_USES"
 ag250_wrote 'the one call on a line commented with ##: guards.yml is written' commented-twice present
-ag250_line hash-in-word "  ag: {name: 'x#1', uses: $AG250_USES}"
+ag250_ci_line hash-in-word "  ag: {name: 'x#1', uses: $AG250_USES}"
 ag250_wrote 'a call after a # inside a word: guards.yml is not written' hash-in-word absent
-ag250_line call-then-comment "    uses: $AG250_USES # the config check"
+ag250_ci_line call-then-comment "    uses: $AG250_USES # the config check"
 ag250_wrote 'a call with a comment after it: guards.yml is not written' call-then-comment absent
+# YAML ends a line at a lone CR too, and a byte order mark is no part of the
+# first line.
+ag250_ci_line call-after-cr-comment "$(printf '# the check\r    uses: %s\r' "$AG250_USES")"
+ag250_wrote 'a call after a comment, in a file with CR line endings: guards.yml is not written' call-after-cr-comment absent
+ag250_ci_line commented-after-bom "$(printf '\xef\xbb\xbf')# uses: $AG250_USES"
+ag250_wrote 'the one call commented out behind a byte order mark: guards.yml is written' commented-after-bom present
 
 for how in fail no-marketplace no-install; do
   ag250_repo "claude-$how"
@@ -407,7 +419,7 @@ printf "$AG250_CALLER" > "$AG250/ignored-beside-caller/.github/workflows/ci.yml"
 echo '.claude/' > "$AG250/ignored-beside-caller/.gitignore"
 ag250_ignored 'an ignored .claude/ while another workflow calls config-check.yml' \
   ignored-beside-caller .claude/settings.json .gitignore:1:.claude/
-ag250_line ignored-commented-call "#    uses: $AG250_USES"
+ag250_ci_line ignored-commented-call "#    uses: $AG250_USES"
 echo 'guards.yml' > "$AG250/ignored-commented-call/.gitignore"
 ag250_ignored 'an ignored guards.yml, where the one call of config-check.yml is commented out' \
   ignored-commented-call "$AG250_WF" .gitignore:1:guards.yml

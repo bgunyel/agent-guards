@@ -43,9 +43,10 @@
 # comment. A `#` opens one at the start of a line or after whitespace. The search
 # of the other workflows and the line about an existing guards.yml both ask
 # `calls_in`, so they cannot disagree. It reads lines and no YAML: a quoted ` #`
-# in front of a call on the same line hides it, which ends in a second
-# guards.yml, or a refusal when git ignores that one. A call that is only text,
-# in a `run:` step, or in a job that never runs, counts.
+# in front of a call on the same line hides it. In another workflow that ends in
+# a second guards.yml, or a refusal when git ignores that one; in guards.yml
+# itself, in being told it does not call config-check.yml. A call that is only
+# text, in a `run:` step, or in a job that never runs, counts.
 #
 # WHY AN IGNORED FILE IS REFUSED (AG-253). An ignored file never reaches a
 # commit, so the opt-in would report success and the repository would not have
@@ -100,10 +101,14 @@ refuse()  { printf 'opt-in: refused: %s\nopt-in: nothing was changed.\n' "$*" >&
 stopped() { printf 'opt-in: stopped: %s\n' "$*" >&2; exit 1; }
 
 # calls_in <workflow> -- each call of config-check.yml outside a comment, one a
-# line, as it is written there. Exit 1 when there is none.
+# line, as it is written there. Exit 1 when there is none. A lone CR ends a line,
+# as in YAML; a byte order mark is no part of the first one; and -a, or grep
+# answers that a file holding a NUL matches, and prints no call.
 calls_in() {
-  LC_ALL=C sed -E 's/(^|[[:space:]])#.*//' "$1" 2>/dev/null \
-    | LC_ALL=C grep -o -- "${CALL//./[.]}[^[:space:]]*"
+  local bom=$'\xef\xbb\xbf'
+  LC_ALL=C tr '\r' '\n' < "$1" \
+    | LC_ALL=C sed -E "1s/^$bom//; s/(^|[[:space:]])#.*//" \
+    | LC_ALL=C grep -a -o -- "${CALL//./[.]}[^[:space:]]*"
 }
 
 refuse_if_ignored() {  # refuse_if_ignored <path> -- refuse when git ignores it, or cannot tell
@@ -246,7 +251,7 @@ fi
 # Where another workflow makes the call, $WORKFLOW is never written (step 4),
 # so whether git ignores it does not matter.
 others=$(for file in .github/workflows/*.yml .github/workflows/*.yaml; do
-  [ "$file" != "$WORKFLOW" ] && [ -f "$file" ] && calls_in "$file" >/dev/null && printf '%s\n' "$file"
+  [ "$file" != "$WORKFLOW" ] && [ -f "$file" ] && calls_in "$file" >/dev/null 2>&1 && printf '%s\n' "$file"
 done)
 # git answers nothing about a path beyond a symbolic link, so where .claude is
 # one, what is asked about is what would be committed: every link on the way,
