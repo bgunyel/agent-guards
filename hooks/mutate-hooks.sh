@@ -1091,6 +1091,13 @@ report-waits-on-its-input%report-stale-branches.sh%s/STOOD=$(timeout "$INPUT_TIM
 report-takes-two-unresolved-directories-for-one%report-stale-branches.sh%s/if \[ -n "$GIT_DIR_PATH" \] \&\& \[/if [/%AG-258.5%caught
 every-fragment-asked-every-verb%no-commit-to-main.sh%s/^GIT_CMDS=.*$/GIT_CMDS=$CMDS/%AG-258.7%caught
 wrapper-asks-a-word-boundary%no-commit-to-main.sh%s/\]\*git\[/]*\\bgit[/%AG-258.2%caught
+dev-judging-stops-after-a-push%no-commit-to-main.sh%s/^\(    check_push .*\) || exit 2$/\1 || exit 2; break/%AG-258.1%caught
+dev-judging-asks-only-the-first-command%no-commit-to-main.sh%s/^GIT_CMDS=.*$/GIT_CMDS=$(head -n 1 <<<"$CMDS" | grep -a '^[[:space:]]*git')/%AG-258.1%caught
+main-refusal-allows-dev%no-commit-to-main.sh%s/and an agent commits on no dev-NN branch either\./and work goes on dev-NN./%AG-258.4%caught
+wrapper-refusal-names-no-branch%no-commit-to-main.sh%s/through a quoted payload\. Run it plainly, from your worktree branch\./through a quoted payload. Run it plainly./%AG-258.4%caught
+load-refusal-names-main-alone%no-commit-to-main.sh%s/touches main or a dev-NN branch/touches main/%AG-258.4%caught
+report-compares-a-repository-with-itself%report-stale-branches.sh%s/GIT_COMMON_PATH=$(canonical_dir/GIT_COMMON_PATH=$(CDPATH= cd -- "$STOOD" >\/dev\/null 2>\&1; canonical_dir/%AG-258.5%caught
+command-with-no-git-is-asked-anyway%no-commit-to-main.sh%/^\[ -n "$GIT_CMDS" \] || exit 0$/d%AG-258.7%caught
 selftest-anchor-that-matches-nothing%lib/command-scan.sh%s/CS_NO_SUCH_VARIABLE_IS_DEFINED_HERE/x/%FR-4%did-not-apply
 selftest-registered-against-the-wrong-requirement%lib/command-scan.sh%/^CS_WRAP_OPTION_WORDS=/s/nohup|//%GH-100%survived
 MUTATIONS
