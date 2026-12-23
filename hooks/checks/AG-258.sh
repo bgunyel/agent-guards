@@ -7,13 +7,13 @@
 # no-commit-to-main.sh now refuses it, and the session report names the
 # worktree command to a session standing in the main checkout.
 #
-# WHAT IS DRIVEN is no-commit-to-main.sh, in two throwaway repositories that
-# hold each of the two dev branches in each kind of checkout, and
-# report-stale-branches.sh in one of them, with a stand-in `gh` that fails.
-# Nothing here reaches a network: the remote-tracking refs are written with
-# update-ref.
+# WHAT IS DRIVEN is no-commit-to-main.sh and report-stale-branches.sh, the
+# latter with a stand-in `gh` that fails, in throwaway repositories: two that
+# hold each of the two dev branches in each kind of checkout, and two more for
+# the base a refusal names. Nothing here reaches a network: the remote-tracking
+# refs are written with update-ref.
 #
-# WHAT IT TAKES FROM ELSEWHERE: $FIXTURES, $HOOKS and $PUSH_WT from the
+# WHAT IT TAKES FROM ELSEWHERE: $FIXTURES, $HOOKS and $SUITE_DIR from the
 # driver, and $DEV_DERIVATION, $CANONICAL_DIR, $PAIRING, $ARGUMENT and $POINTER
 # from the unsplit file, which holds the other copies to them.
 
@@ -201,8 +201,10 @@ for verb in "${AG258_ADDED[@]}"; do
   for flag in --continue --abort --skip --quit; do
     check_in "$AG258_MAIN_06" no-commit-to-main.sh ALLOW "$verb $flag on dev-06" "git $verb $flag"
   done
-  check_in "$AG258_MAIN_06" no-commit-to-main.sh ALLOW "cd, then $verb --continue" \
-    "cd $AG258_MAIN_06 && git $verb --continue"
+  for flag in --continue --abort --skip --quit; do
+    check_in "$AG258_MAIN_06" no-commit-to-main.sh ALLOW "cd, then $verb $flag" \
+      "cd $AG258_MAIN_06 && git $verb $flag"
+  done
 done
 check_in "$AG258_MAIN_06" no-commit-to-main.sh BLOCK 'a continuation, then a commit' \
   'git rebase --continue && git commit -m x'

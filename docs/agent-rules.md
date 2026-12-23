@@ -8,8 +8,8 @@ repository adds is its own values, in `.claude/agent-guards.json` (see
 
 Some of these rules are enforced by the hooks and some are not. Where a hook
 enforces a rule, this file names it; where nothing does, it says so. Of the
-working policy, one thing is enforced: `no-commit-to-main.sh` refuses a command
-that writes a commit on a `dev-NN` branch. The rest of the working policy, and
+working policy, one part is enforced: `no-commit-to-main.sh` refuses the
+commands listed under *Working policy* on a `dev-NN` branch. The rest of it, and
 where a worktree branch starts, are enforced by nothing, so an agent learns
 them only by reading this file.
 
@@ -33,7 +33,8 @@ checkout or in a linked worktree, `no-commit-to-main.sh` refuses `git commit`,
 told. A person who wants a commit there makes it from their own terminal, or
 with `!` in the session, which no hook sees. It does not refuse `git pull`,
 which can write a merge commit, and it does not make a session work in a
-worktree of its own: a commit on any other branch of the main checkout passes.
+worktree of its own: in the main checkout, a commit on a branch that is neither
+`main` nor `dev-NN` passes.
 
 ## The boundary
 

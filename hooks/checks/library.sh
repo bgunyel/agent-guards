@@ -2037,7 +2037,7 @@ prose_occurrences() {  # prose_occurrences <file> <literal> -- how many times it
 }
 
 # THE POINTER BESIDE THE DEV-BRANCH DERIVATION, the `for-each-ref` over
-# refs/remotes/origin/dev- that three hooks share, read by #62's checks in the
+# refs/remotes/origin/dev- that the hooks share, read by #62's checks in the
 # unsplit file; in the library since #192's issue file drives `beside` too.
 #
 # The comment block standing immediately above the derivation. `armed` would

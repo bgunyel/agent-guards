@@ -4408,9 +4408,9 @@ check_in "$PUSH_WT" no-git-push.sh ALLOW 'a commit whose message quotes a push, 
   'sudo git commit -m "git push --all origin"'
 
 section "=== no-commit-to-main.sh : invariants, identical literals across #43 ==="
-# What the migration preserved. These six were written before it, are green on
-# both sides of it, and are the whole of what this file is for: main is not
-# committed to, and main is not pushed to.
+# What the migration preserved. These six were written before it and were green
+# on both sides of it, and they were then the whole of what this file was for:
+# main is not committed to, and main is not pushed to.
 req US-1
 check_in "$ON_MAIN" no-commit-to-main.sh BLOCK 'commit while standing on main' \
   'git commit -m "wip"'
@@ -5797,8 +5797,8 @@ unarmed 'the report force-deletes no branch' \
 unarmed 'the report deletes nothing on the remote' \
   "$HOOKS/report-stale-branches.sh" 'push origin --delete'
 
-# The active dev branch is derived in three files since #144, and the copies are
-# identical by hand. lib/command-scan.sh's own header names this failure mode --
+# The active dev branch is derived in four files, three since #144 and a fourth
+# since AG-258, and the copies are identical by hand. lib/command-scan.sh's own header names this failure mode --
 # the same question answered differently in a different place -- and the library
 # is right there, so the duplication is a decision and not an oversight: the
 # guard must read its state before it may depend on lib/ at all. That is what
@@ -11960,7 +11960,7 @@ tok 'one registered mutation is expected not to apply' \
 tok 'and one is expected to survive, being registered against the wrong requirement' \
     '1' "$(printf '%s' "$MUT_OUTCOMES" | grep -c '^survived$')"
 tok 'and every other registered mutation is expected to be caught' \
-    '271' "$(printf '%s' "$MUT_OUTCOMES" | grep -c '^caught$')"
+    '282' "$(printf '%s' "$MUT_OUTCOMES" | grep -c '^caught$')"
 
 # ISSUE #148: EVERY COUNT ABOUT THE REGISTRY IS DERIVED BY `--list`, AND THE
 # DISTINCTION THAT SAYS WHICH NUMBERS THIS FILE STILL WRITES AS LITERALS.
@@ -14129,8 +14129,8 @@ tok 'the cross-hook project declares both uv groups, so every group hook is run 
 # refusals name.
 req GH-109.5 US-4
 every_hook "$WT_WORK" 'git push origin <branch> from a linked worktree' 'git push origin work-branch'
-# And the commit that precedes it, which no-commit-to-main.sh's and the stale
-# guard's refusals both tell an agent to make plainly, on its worktree branch.
+# And the commit that precedes it, which no-commit-to-main.sh's refusals send an
+# agent to its worktree branch for, and the stale guard's tell it to run plainly.
 req GH-109.5
 every_hook "$WT_WORK" 'a plain commit on a worktree branch carrying work' 'git commit -m wip'
 # CLAUDE.md's pull request grants, and the spellings the base, retarget, review

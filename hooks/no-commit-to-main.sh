@@ -45,7 +45,8 @@
 # included those defects. What is preserved is its purpose, and the classes of
 # check in check-hooks.sh are the difference: sixteen invariants written in
 # identical literals on both sides, eighteen verdicts that flipped, and four that
-# name the refusal it has to give. What this file does when its library is not
+# name the refusal it has to give. AG-258 has since flipped one of the sixteen,
+# the commit on a dev branch. What this file does when its library is not
 # beside it was two checks here and is the load-contract section now; see the
 # guard below.
 #
@@ -106,7 +107,7 @@ if ! command -v cs_normalise >/dev/null 2>&1 \
    || ! command -v cs_git_args >/dev/null 2>&1 \
    || ! command -v cs_tool_input >/dev/null 2>&1 \
    || ! command -v cs_within_cap >/dev/null 2>&1; then
-  echo "Blocked: no-commit-to-main.sh could not load lib/command-scan.sh, so it cannot tell whether this command touches main. Refusing rather than permitting." >&2
+  echo "Blocked: no-commit-to-main.sh could not load lib/command-scan.sh, so it cannot tell whether this command touches main or a dev-NN branch. Refusing rather than permitting." >&2
   exit 2
 fi
 
@@ -156,10 +157,10 @@ OTHER_WRITERS='(merge|cherry-pick|revert|rebase|am)'
 # command position exists, so neither a push's destination nor the directory a
 # commit would run in can be read, and main cannot be ruled out. A continuation
 # is not told apart here, for the same reason. `git` is asked for in front of
-# the verb, because "am", "merge" and "revert" are ordinary words. Matched on the raw command -- quotes and heredoc
-# bodies included -- because that is where the payload still is, and asked
-# before whether there is a commit or a push at all, because a wrapped one has
-# no command word for the tokeniser to find.
+# the verb, because "am", "merge" and "revert" are ordinary words. Matched on the
+# raw command -- quotes and heredoc bodies included -- because that is where the
+# payload still is, and asked before whether there is a commit or a push at all,
+# because a wrapped one has no command word for the tokeniser to find.
 #
 # The trade, taken knowingly: an `sh -c` anywhere in a command that also commits
 # plainly is refused for the company it keeps. That is the direction this file
@@ -360,8 +361,8 @@ check_push() {
   return 0
 }
 
-# Every command that writes a commit and every push, not the first of each: `git push origin spike &&
-# git push origin main` is refused on its second half.
+# Every command that writes a commit and every push, not the first of each:
+# `git push origin spike && git push origin main` is refused on its second half.
 while IFS= read -r CMD; do
   if writes_commit "$CMD"; then
     if printf '%s' "$CMD" | grep -qE "$ELSEWHERE_OPT"; then

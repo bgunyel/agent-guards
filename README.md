@@ -39,8 +39,9 @@ repository, and runs none of them).
 
 The rules an agent works under are written out in
 [docs/agent-rules.md](docs/agent-rules.md): what it may push and decide, where
-a worktree branch starts, the working policy, of which the guards enforce only
-that no commit is written on `dev-NN`, and what they deliberately leave open. A repository's own `CLAUDE.md` can point
+a worktree branch starts, the working policy, of which the guards enforce one
+part, refusing the commands that commit on `dev-NN`, and what they deliberately
+leave open. A repository's own `CLAUDE.md` can point
 there instead of restating them.
 
 ## The branch model it assumes
