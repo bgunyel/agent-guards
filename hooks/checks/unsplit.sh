@@ -8,25 +8,6 @@
 # here mean the suite as one text, its files in the order the driver sources
 # them -- which is the order they stood in when they were one file.
 
-# A property of two files at once, which is what `armed` cannot express: it
-# asks whether a file contains a constant, never whether two files agree. These
-# two read what a file actually derives, so the copies can be compared with each
-# other. Anchored on content rather than on a line range -- a line range goes
-# stale the moment either file gains a line above it, and goes stale silently --
-# and on what the derivation reads rather than on the name it assigns, so a
-# second reader of those refs is counted rather than hidden behind the first.
-#
-# Two limits, both named because a check is evidence about what it names. The
-# count finds readers spelled with for-each-ref, so one written as
-# `git branch -r` would read the same refs uncounted -- the permitting
-# direction, and the reason the pin below is there too. And it counts matching
-# lines anywhere in the file, comments included, so quoting the pipeline in
-# either hook's header turns the suite red although nothing has changed: the
-# refusing direction, visible and one edit away.
-dev_read_count() {  # dev_read_count <file> -- how many lines read the dev refs
-  grep -cE 'for-each-ref.*refs/remotes/origin/dev-' "$1" 2>/dev/null
-}
-
 # `drift`'s "not reported" case arm, as written. Anchored on `null) ` rather
 # than on the whole pattern so that a mutated arm is still extracted and shown
 # in the diff, instead of extracting to nothing and failing as an absence.
@@ -34,13 +15,6 @@ unread_arm() {  # unread_arm <file> -- the arm that records a gap, as written
   awk '/null\) / { a = 1 }
        a          { print }
        a && /;;$/ { exit }' "$1" 2>/dev/null
-}
-
-dev_derivation() {  # dev_derivation <file> -- the derivation, as written
-  awk '/for-each-ref.*refs\/remotes\/origin\/dev-/ { inblock = 1 }
-       inblock                                      { print }
-       inblock && /tail -1\)/                       { inblock = 0 }' \
-      "$1" 2>/dev/null
 }
 
 # A guard for the one check below that compares two numbers rather than
@@ -4440,8 +4414,12 @@ section "=== no-commit-to-main.sh : invariants, identical literals across #43 ==
 req US-1
 check_in "$ON_MAIN" no-commit-to-main.sh BLOCK 'commit while standing on main' \
   'git commit -m "wip"'
-check_in "$ON_DEV"  no-commit-to-main.sh ALLOW 'commit on a dev branch' \
+# Five since AG-258: a commit on a dev branch was the sixth, permitted on both
+# sides of #43, and is refused now.
+req AG-258.1
+flip "$ON_DEV"  no-commit-to-main.sh ALLOW BLOCK 'commit on a dev branch' \
   'git commit -m "wip"'
+req US-1
 check_in "$ON_DEV"  no-commit-to-main.sh BLOCK 'push naming main' \
   'git push origin main'
 check_in "$ON_DEV"  no-commit-to-main.sh BLOCK 'the HEAD:main refspec' \
@@ -4459,8 +4437,11 @@ check_in "$ON_DEV"  no-commit-to-main.sh ALLOW 'a bare push on a dev branch' \
   'git push'
 check_in "$ON_DEV"  no-commit-to-main.sh ALLOW 'push of a dev branch' \
   'git push origin dev-99'
+# The two commit-message rows stand in a linked worktree on its own branch
+# since AG-258: they ask whether a message is read as a command, which is asked
+# only where the commit itself is permitted.
 req GH-43.1
-check_in "$ON_DEV"  no-commit-to-main.sh ALLOW 'commit message naming a push' \
+check_in "$PUSH_WT" no-commit-to-main.sh ALLOW 'commit message naming a push' \
   'git commit -m "explain how to git push later"'
 req US-1
 check_in "$ON_MAIN" no-commit-to-main.sh ALLOW 'neither a commit nor a push' \
@@ -4472,7 +4453,7 @@ check_in "$ON_MAIN" no-commit-to-main.sh BLOCK 'commit after a control word' \
 # the directory options are matched only where git accepts them. Permitted
 # before the migration for a weaker reason -- they were not matched at all.
 req GH-43.2
-check_in "$ON_DEV"  no-commit-to-main.sh ALLOW 'a commit message naming -C' \
+check_in "$PUSH_WT" no-commit-to-main.sh ALLOW 'a commit message naming -C' \
   'git commit -m "stop matching -C everywhere"'
 # A prefix word the old anchor did not care about, because it looked only for a
 # space in front of `git`. cs_split strips a known wrapper word and its
@@ -5222,11 +5203,6 @@ says "$NOT_A_REPO" no-git-push.sh 'could not be resolved' \
 # run on its own instead: extracted from each hook, evaluated in a subshell, and
 # pointed at a decoy. That is not seam 1, and it is said so here rather than left
 # to be noticed.
-canonical_dir_text() {  # canonical_dir_text <file> -- the function, as written
-  awk '/^canonical_dir\(\) \{$/ { f = 1 }
-       f                        { print }
-       f && /^\}$/              { exit }' "$1" 2>/dev/null
-}
 CANONICAL_DIR=$(cat <<'CANONICAL'
 canonical_dir() {
   [ -n "$1" ] || return 1
@@ -5842,7 +5818,7 @@ unarmed 'the report deletes nothing on the remote' \
 # use a shared reader whatever the library holds, so sharing would leave two
 # copies anyway -- one in lib/ and one in the guard -- which is this same
 # duplication with an indirection added and a third place for the two to
-# disagree. What holds the three together is this block, which is the same answer
+# disagree. What holds the copies together is this block, which is the same answer
 # #62 gave for two.
 #
 # Issue #62: that pin used to be `armed` against the tail of the pipeline,
@@ -5861,7 +5837,7 @@ unarmed 'the report deletes nothing on the remote' \
 # compared as strings instead, three ways per file: each file holds exactly one,
 # each is equal to the guard's, and each is the derivation as pinned here. The
 # counts ask a question `armed` cannot ask at all -- it wants a constant somewhere
-# in a file, so a second derivation added to any of the three would have been
+# in a file, so a second derivation added to any of the copies would have been
 # satisfied by the first -- and they are what closes the case, because two files
 # that both extract to nothing are equal to each other and to nothing else.
 #
@@ -5874,7 +5850,8 @@ unarmed 'the report deletes nothing on the remote' \
 # says what happened. Each check of the #62 pair was mutated to confirm it fails
 # for its own reason, and the counts were mutated to confirm they fail for theirs;
 # #144's third copy joined the arrangement rather than changing it, and carries
-# the three checks the other two do.
+# the three checks the other two do. AG-258's fourth, in no-commit-to-main.sh,
+# is held to the same pins by its own issue file, checks/AG-258.sh.
 DEV_DERIVATION=$(cat <<'DERIVATION'
 DEV=$(git for-each-ref --format='%(refname:lstrip=2)' 'refs/remotes/origin/dev-*' 2>/dev/null \
       | grep -E '^origin/dev-[0-9]+$' | sort -V | tail -1)
@@ -5915,7 +5892,7 @@ tok 'and the pull request hook as well' \
 # pointer to the pairing in place of its own copy of the reasoning. The pointer
 # is one line because grep is: a literal spanning a line break would match
 # neither file.
-PAIRING='check-hooks.sh holds the three equal, so a change here is a change there'
+PAIRING='check-hooks.sh holds the four equal, so a change here is a change there'
 beside 'the guard names the pairing beside its derivation' \
   "$HOOKS/no-work-on-stale-branch.sh" "$PAIRING"
 beside 'and the report names it identically' \
@@ -10367,7 +10344,7 @@ on-main|no-commit-to-main.sh|BLOCK|US-1|commit-main|git commit -m wip
 on-main|no-commit-to-main.sh|BLOCK|FR-4 GH-43.3|commit-wrapped|bash -c "git commit -m wip"
 on-main|no-commit-to-main.sh|BLOCK|GH-43.4|commit-push-all|git push --all origin
 on-main|no-commit-to-main.sh|ALLOW|GH-43.1|commit-prose|echo "git push origin main"
-on-dev|no-commit-to-main.sh|ALLOW|US-4|commit-dev|git commit -m wip
+wt-work|no-commit-to-main.sh|ALLOW|US-4|commit-dev|git commit -m wip
 wt-stale|no-work-on-stale-branch.sh|BLOCK|FR-38|commit-stale|git commit -m wip
 wt-work|no-work-on-stale-branch.sh|ALLOW|FR-38|commit-work|git commit -m wip
 hooks|pytest-via-uv-group.sh|BLOCK|GH-69.1|pytest-bare|pytest tests/
@@ -11854,7 +11831,7 @@ MUT_ROWS=$(awk '/^MUTATIONS=\$\(cat <</ { f = 1; next }
 # moves when a mutation is registered, which is the edit it is here to make
 # visible.
 tok 'the registry holds as many mutations as this suite expects' \
-    '273' "$(printf '%s\n' "$MUT_ROWS" | grep -c '%')"
+    '284' "$(printf '%s\n' "$MUT_ROWS" | grep -c '%')"
 MUT_BAD=
 MUT_OUTCOMES=
 mapfile -t MUT_REQ_SPLIT < <(requirements_split "$HOOKS/requirements.md")
@@ -14153,7 +14130,7 @@ tok 'the cross-hook project declares both uv groups, so every group hook is run 
 req GH-109.5 US-4
 every_hook "$WT_WORK" 'git push origin <branch> from a linked worktree' 'git push origin work-branch'
 # And the commit that precedes it, which no-commit-to-main.sh's and the stale
-# guard's refusals both tell an agent to make plainly, on the branch it belongs on.
+# guard's refusals both tell an agent to make plainly, on its worktree branch.
 req GH-109.5
 every_hook "$WT_WORK" 'a plain commit on a worktree branch carrying work' 'git commit -m wip'
 # CLAUDE.md's pull request grants, and the spellings the base, retarget, review

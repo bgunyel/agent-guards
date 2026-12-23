@@ -1067,6 +1067,17 @@ tag-push-any-option-refused%no-git-push.sh%s/^      3:--push|3:--push=\*) return
 tag-push-wrapped-permitted%no-git-push.sh%/It is inside a shell wrapper, which is refused outright/,/^  exit 2$/s/^  exit 2$/  true/%AG-10.1%caught
 tag-push-quotes-kept%no-git-push.sh%/^  line=\$(sed /s/ | tr -d '\\042\\047')$/)/%AG-10.1%caught
 tag-push-dollar-quote-kept%no-git-push.sh%s/^  line=\$(sed '[^']*' | tr /  line=$(cat | tr /%AG-10.1%caught
+dev-commit-permitted%no-commit-to-main.sh%s/&& refuse_on_dev "$WRITES"$/\&\& [ "$WRITES" != commit ] \&\& refuse_on_dev "$WRITES"/%AG-258.1%caught
+dev-other-writers-permitted%no-commit-to-main.sh%s/&& refuse_on_dev "$WRITES"$/\&\& [ "$WRITES" = commit ] \&\& refuse_on_dev "$WRITES"/%AG-258.1%caught
+dev-writer-list-drops-am%no-commit-to-main.sh%s/^OTHER_WRITERS='(merge|cherry-pick|revert|rebase|am)'$/OTHER_WRITERS='(merge|cherry-pick|revert|rebase)'/%AG-258.1 AG-258.2%caught
+writer-git-dir-option-permitted%no-commit-to-main.sh%s/grep -qE "$ELSEWHERE_OPT"; then$/grep -qE "$ELSEWHERE_OPT" \&\& [ "$WRITES" != other ]; then/%AG-258.2%caught
+wrapped-writers-permitted%no-commit-to-main.sh%s/(commit|merge|cherry-pick|revert|rebase|am|push)(/(commit|push)(/%AG-258.2%caught
+continuation-refused%no-commit-to-main.sh%/^    --continue|--abort|--skip|--quit) return 1 ;;$/d%AG-258.3%caught
+continuation-read-as-the-last-argument%no-commit-to-main.sh%s/case "${RAW.*" in$/case "${RAW##*[[:space:]]}" in/%AG-258.3%caught
+continuation-exempts-the-whole-line%no-commit-to-main.sh%s/^    --continue|--abort|--skip|--quit) return 1 ;;$/    --continue|--abort|--skip|--quit) exit 0 ;;/%AG-258.3%caught
+dev-refusal-based-on-the-branch-stood-on%no-commit-to-main.sh%s/"${DEV:+refs\/remotes\/}${DEV:-origin\/dev-NN}"/"refs\/remotes\/origin\/$BRANCH"/%AG-258.4%caught
+commit-refusal-drops-the-stash-advice%no-commit-to-main.sh%s/&& CARRY=" $CARRY_OVER"$/\&\& CARRY=/%AG-258.4%caught
+report-names-the-worktree-everywhere%report-stale-branches.sh%s/ && \[ "$GIT_DIR_PATH" = "$GIT_COMMON_PATH" \]; then$/; then/%AG-258.5%caught
 selftest-anchor-that-matches-nothing%lib/command-scan.sh%s/CS_NO_SUCH_VARIABLE_IS_DEFINED_HERE/x/%FR-4%did-not-apply
 selftest-registered-against-the-wrong-requirement%lib/command-scan.sh%/^CS_WRAP_OPTION_WORDS=/s/nohup|//%GH-100%survived
 MUTATIONS

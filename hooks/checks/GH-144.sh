@@ -63,9 +63,9 @@ requirement GH-144.1 <<'REQ'
   branch from those refs and refused a commit measured against it -- two
   definitions of one term, disagreeing exactly during a rotation, which is when
   both refs exist and when a worktree pull request would land on the branch on
-  its way out. The two lines that derive the branch now stand in three files and
-  the suite holds all three equal, which is the same arrangement, and the same
-  argument, that already held the other two.
+  its way out. The two lines that derive the branch stood in three files with
+  this change, four since AG-258, and the suite holds every copy equal, which is
+  the same arrangement, and the same argument, that already held the other two.
 REQ
 requirement GH-144.2 <<'REQ'
 - text: The lookup only narrows. When the read for the active dev branch comes
