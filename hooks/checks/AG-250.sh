@@ -112,7 +112,6 @@ requirement AG-250.3 <<'REQ'
 REQ
 shape_pin 'AG-250.1:static AG-250.2:static AG-250.3:static'
 
-
 # A farm of every executable on this suite's PATH, as the #95 section builds
 # its own, so that one tool can be taken off PATH and nothing else.
 AG250_FARM="$AG250/farm"
@@ -313,6 +312,7 @@ mkdir -p "$AG250/workflow-dir/.github/workflows/guards.yml"
 touch "$AG250/workflow-dir/.github/workflows/guards.yml/keep"
 ag250_refused 'guards.yml that is a directory' workflow-dir '.github/workflows/guards.yml is there and is not a regular file'
 
+# What git ignores never reaches a commit, so the opt-in refuses it (AG-253).
 ag250_repo ignored-folder
 printf '__pycache__/\n.claude/\n' > "$AG250/ignored-folder/.gitignore"
 ag250_ignored 'an ignored .claude/' ignored-folder .claude/settings.json .gitignore:2:.claude/
@@ -377,6 +377,8 @@ ag250_linked link-outside ../link-outside-target
 ag250_refused 'a .claude link that leads outside the repository' link-outside \
   '.claude links to ../link-outside-target, which leaves the repository'
 
+# git failing to tell, at each path it is asked about, and by more than one
+# status: 0 and 1 are the only answers.
 ag250_repo untold
 for st in 2 129 255; do
   ag250_untold untold .claude/settings.json "$st"
@@ -391,6 +393,8 @@ done
 tok 'the stand-in git, told to fail for no path, opts in, so the refusals above are the failure' 'exit 0' \
   "$(AG250_GIT_PATH=none AG250_GIT_STATUS=129 ag250_run untold . "$AG250_GIT:$AG250_STUB:$PATH" | tail -n 1)"
 
+# And what it does not refuse: each of these opts in, and is then asked of a
+# clone (AG-255).
 ag250_repo ignored-neither
 echo '.claude/worktrees/' > "$AG250/ignored-neither/.gitignore"
 ag250_clones 'an ignore line that covers neither file' ignored-neither

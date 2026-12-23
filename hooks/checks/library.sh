@@ -2630,7 +2630,7 @@ ag250_tree() {  # ag250_tree <name> -- every file outside .git, with its checksu
 ag250_calls() {  # ag250_calls <name> -- the stand-in's log, one call a line joined by |
   paste -sd '|' - < "$AG250/$1.log"
 }
-ag250_rows() {  # ag250_rows <folder>
+ag250_rows() {  # ag250_rows <folder> -- what check-config.sh's settings rows say of it
   bash "$HOOKS/tools/check-config.sh" "$1" 2>&1 | grep -E '^(ok|FAIL) +(\.claude/)?settings\.json' | paste -sd '|' -
 }
 # Each refusal: exit 1, "refused", no call to claude, and no file changed.
@@ -2643,13 +2643,12 @@ ag250_refused() {  # ag250_refused <label> <name> <reason fragment> [subdir] [PA
   tok "$label: no claude was run" '' "$(ag250_calls "$name")"
   tok "$label: no file changed" "$before" "$(ag250_tree "$name")"
 }
-# What git ignores never reaches a commit, so the opt-in refuses it (AG-253).
 ag250_ignored() {  # ag250_ignored <label> <name> <path> <source:line:pattern> -- refused, naming all of them
   ag250_refused "$1" "$2" "git ignores $3, so it would never reach a commit; the rule is $4 "
 }
-ag250_wrote() {  # ag250_wrote <label> <name> <present|absent> -- it exits 0, and whether guards.yml is then there
+ag250_wrote() {  # ag250_wrote <label> <name> <present|absent> [PATH] -- it exits 0, and whether guards.yml is then there
   local out
-  out=$(ag250_run "$2")
+  out=$(ag250_run "$2" . "${4:-$AG250_STUB:$PATH}")
   tok "$1" "exit 0, $3" \
     "$(printf '%s' "$out" | tail -n 1), $([ -e "$AG250/$2/.github/workflows/guards.yml" ] && echo present || echo absent)"
 }
@@ -2657,9 +2656,7 @@ ag250_untold() {  # ag250_untold <name> <path> <status> -- refused when check-ig
   AG250_GIT_PATH=$2 AG250_GIT_STATUS=$3 ag250_refused "git check-ignore exiting $3 for $2" "$1" \
     "git could not tell whether it ignores $2: stand-in git: failing as told" . "$AG250_GIT:$AG250_STUB:$PATH"
 }
-# And what it does not refuse: each of these opts in.
-#
-# WHAT A CLONE HAS IS THE RULE (AG-255), so each of them is then asked of a
+# WHAT A CLONE HAS IS THE RULE (AG-255), so what opts in is then asked of a
 # clone: everything is committed as `git add -A` commits it, and the original
 # is moved away first, or an absolute link would still lead into it.
 ag250_opts_in() {  # ag250_opts_in <label> <name>

@@ -92,10 +92,9 @@ ag250_untold untold-beside "$AG261_WF_DIR/z.yml" 128
 # Only a workflow that makes the call is asked about.
 ag261_repo untold-other
 echo 'name: build' > "$AG250/untold-other/$AG261_WF_DIR/build.yml"
-AG261_OUT=$(AG250_GIT_PATH="$AG261_WF_DIR/build.yml" AG250_GIT_STATUS=128 \
-  ag250_run untold-other . "$AG250_GIT:$AG250_STUB:$PATH")
-tok 'git failing for a workflow that does not make the call: it opts in, and writes guards.yml' 'exit 0, present' \
-  "$(printf '%s' "$AG261_OUT" | tail -n 1), $([ -e "$AG250/untold-other/$AG250_WF" ] && echo present || echo absent)"
+AG250_GIT_PATH="$AG261_WF_DIR/build.yml" AG250_GIT_STATUS=128 \
+  ag250_wrote 'git failing for a workflow that does not make the call: it opts in, and writes guards.yml' \
+  untold-other present "$AG250_GIT:$AG250_STUB:$PATH"
 
 # A SUBMODULE NOT INITIALISED, at either folder, with a caller put in its empty
 # folder. Only check-ignore's first query fails there: --no-index calls the file

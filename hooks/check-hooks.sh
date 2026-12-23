@@ -764,16 +764,14 @@ esac
 jq "$f" "$s" > "$s.new" && mv "$s.new" "$s"
 EOF
 chmod +x "$AG250_STUB/claude"
-# check-config.sh's settings rows for a folder: the three it prints when all
-# pass, and what it says of the folder it is given.
+# The three settings rows check-config.sh prints when all pass.
 AG250_ROWS_OK='ok    settings.json declares the marketplace agent-guards, from GitHub, bgunyel/agent-guards|ok    settings.json enables agent-guards@agent-guards|ok    settings.json sets worktree.baseRef to "fresh"'
 AG250_CALLS='plugin marketplace add bgunyel/agent-guards --scope project|plugin install agent-guards@agent-guards --scope project'
 # A workflow, other than guards.yml or not, that calls config-check.yml.
 AG250_CALLER='jobs:\n  ag:\n    uses: bgunyel/agent-guards/.github/workflows/config-check.yml@agent-guards--v0.2.0\n'
 AG250_WF=.github/workflows/guards.yml
-# git failing to tell, at each path it is asked about, and by statuses other
-# than the 128 above: 0 and 1 are the only answers. The stand-in git fails
-# check-ignore for one path, and is the real git for everything else. With
+# The stand-in git fails check-ignore for the path AG250_GIT_PATH names, with
+# AG250_GIT_STATUS, and is the real git for everything else. With
 # AG250_GIT_FORM it fails only the query whose first option that is, so the
 # second of the script's two is failed after the first has answered.
 AG250_GIT="$AG250/git-stub"
