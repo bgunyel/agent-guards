@@ -965,8 +965,8 @@ ag250_repo argument
 tok 'an argument: usage, exit 2' 'exit 2' \
   "$(cd "$AG250/argument" && AG250_LOG=/dev/null PATH="$AG250_STUB:$PATH" bash "$HOOKS/tools/opt-in.sh" . >/dev/null 2>&1; echo "exit $?")"
 
-# GITHUB RUNS NO WORKFLOW THROUGH A LINKED FOLDER (AG-257), so neither folder of
-# the path may be one. ag250_links makes `shared`, which the link leads to.
+# GITHUB RUNS NO WORKFLOW THROUGH A LINKED FOLDER, on `push` or `pull_request`
+# (AG-257), so neither folder of the path may be one.
 ag250_linked_folder() {  # ag250_linked_folder <label> <name> <folder> -- refused, naming the linked folder
   ag250_refused "$1" "$2" "$3 is a symbolic link, and GitHub does not run workflows through a link"
 }

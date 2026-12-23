@@ -1058,7 +1058,7 @@ opt-in-pins-a-branch%tools/opt-in.sh%s/^    uses: \${CALL}\${AG_TAG}$/    uses: 
 opt-in-version-not-the-release%tools/opt-in.sh%s/^AG_VERSION=.*$/AG_VERSION=0.0.0/%AG-250.3%caught
 opt-in-linked-github-accepted%tools/opt-in.sh%s/^  if \[ -L "\$folder" \]; then$/  if [ -L "$folder" ] \&\& [ "$folder" != .github ]; then/%AG-250.2%caught
 opt-in-linked-workflows-accepted%tools/opt-in.sh%s/^  if \[ -L "\$folder" \]; then$/  if [ -L "$folder" ] \&\& [ "$folder" = .github ]; then/%AG-250.2%caught
-opt-in-linked-folder-accepted-beside-a-caller%tools/opt-in.sh%s/^  if \[ -L "\$folder" \]; then$/  if [ -L "$folder" ] \&\& ! grep -qrs -- "$CALL" "$folder\/"; then/%AG-250.2%caught
+opt-in-linked-folder-accepted-with-a-caller-behind-it%tools/opt-in.sh%s/^  if \[ -L "\$folder" \]; then$/  if [ -L "$folder" ] \&\& ! grep -qrs -- "$CALL" "$folder\/"; then/%AG-250.2%caught
 opt-in-file-in-a-folders-place-accepted%tools/opt-in.sh%s/^  elif \[ -e "\$folder" \] && \[ ! -d "\$folder" \]; then$/  elif false; then/%AG-250.2%caught
 opt-in-linked-file-counts-as-caller%tools/opt-in.sh%s/ && \[ ! -L "\$file" \]//%AG-250.1 AG-250.2%caught
 version-check-project-header-escaped%tools/check-version.sh%s/^PROJECT_HEADER='\^\[\[:space:\]\]\*\[\[\]project\[\]\]/PROJECT_HEADER='^[[:space:]]*\\[project\\]/%AG-15.1%caught
