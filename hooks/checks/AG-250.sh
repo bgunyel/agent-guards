@@ -19,7 +19,10 @@
 # AG-253's, AG-255's, AG-256's AND AG-257's CHECKS ARE HERE TOO, and not in files
 # of their own: AG-253 and AG-255 add refusals to AG-250.2, AG-256 and AG-257
 # extend it and AG-250.1, each issue asks for that, and their checks are driven
-# by this file's helpers.
+# by the same helpers. A later issue's checks are in a file of its own, as
+# AG-261's are, though they extend the requirements declared here. What both
+# files use is the driver's prelude's, the fixtures, and the library's, the
+# helpers.
 # No fixture reads the developer's own git configuration (`ag250_isolated`).
 
 section "=== issue AG-250: opt-in.sh opts a repository in with one command ==="
@@ -36,14 +39,16 @@ requirement AG-250.1 <<'REQ'
   repository where another workflow already calls config-check.yml, get no
   workflow written. A workflow calls config-check.yml when it names it
   outside a comment, a `#` opening one at the start of a line or after
-  whitespace, so a commented-out call is none; and a workflow file that is a
-  symbolic link is none, whatever it links to. Of an existing `guards.yml`
+  whitespace, so a commented-out call is none; a workflow file that is a
+  symbolic link is none, whatever it links to; and one of the other workflows
+  that git ignores is none, ignored as AG-250.2 has it, so a tracked one that
+  an ignore line matches counts. Of an existing `guards.yml`
   the script says which pin the first such call names, or that the file does
   not call config-check.yml. A second run changes no file and says that nothing
   changed. A `claude` that exits non-zero, or exits 0 with the
   marketplace not declared or the plugin not enabled, stops it with exit 1
   and no workflow written. It writes no `.claude/agent-guards.json`.
-- from: AG-250, AG-256, AG-257
+- from: AG-250, AG-256, AG-257, AG-261
 - kind: defect-permitting
 - status: active
 - direction: static: it drives opt-in.sh in fixture repositories with a
@@ -64,10 +69,13 @@ requirement AG-250.2 <<'REQ'
   or not a workflow behind it makes the call; when `.github/workflows/guards.yml`
   is there and is not a regular file; when git ignores `guards.yml` and no
   other workflow calls config-check.yml, as AG-250.1 has it, so one whose only
-  call is commented out, and one that is a symbolic link, is not such a
-  workflow; when a clone would not have the
+  call is commented out, one that is a symbolic link, and one that git ignores,
+  is not such a workflow; when a clone would not have the
   settings file; and when `git check-ignore` exits with anything but 0 and 1
-  for a path it is asked about. A clone would not have the settings file when
+  for a path it is asked about. It is asked about each other workflow that
+  names the call outside a comment and is not a symbolic link, whether or not
+  another of them counts, and about no other workflow. A clone would not have
+  the settings file when
   git ignores it, at the path `.claude` leads to; when `.claude`, or what it
   leads to, is not a folder, or is in a submodule, a nested repository or
   `.git`; or when a symbolic link followed on the way, `.claude` or a later
@@ -82,7 +90,7 @@ requirement AG-250.2 <<'REQ'
   a workflow that already calls config-check.yml lifts the refusal of an
   ignored settings file. Any other `.claude` opts in, and a clone
   then passes check-config.sh's settings rows. Given an argument, it exits 2.
-- from: AG-250, AG-253, AG-255, AG-256, AG-257
+- from: AG-250, AG-253, AG-255, AG-256, AG-257, AG-261
 - kind: defect-permitting
 - status: active
 - direction: static: it drives opt-in.sh in fixture repositories and reads
@@ -104,38 +112,6 @@ requirement AG-250.3 <<'REQ'
 REQ
 shape_pin 'AG-250.1:static AG-250.2:static AG-250.3:static'
 
-AG250="$FIXTURES/ag250"
-AG250_STUB="$AG250/stub"
-mkdir -p "$AG250_STUB"
-# The stand-in claude. It appends its arguments to $AG250_LOG, one call a line,
-# and acts on $AG250_CLAUDE: `ok` does what the real CLI does, `fail` exits 1,
-# and `no-marketplace` or `no-install` exits 0 from that command having
-# written nothing, so each of the script's two reads after the calls is asked
-# alone.
-cat > "$AG250_STUB/claude" <<'EOF'
-#!/bin/bash
-printf '%s\n' "$*" >> "$AG250_LOG"
-case "${AG250_CLAUDE:-ok}" in
-  fail)   echo "stand-in claude: failing as told" >&2; exit 1 ;;
-esac
-s=.claude/settings.json
-mkdir -p .claude
-[ -f "$s" ] || echo '{}' > "$s"
-case "$*" in
-  'plugin marketplace add bgunyel/agent-guards --scope project')
-    [ "${AG250_CLAUDE:-ok}" = no-marketplace ] && exit 0
-    jq -e '.extraKnownMarketplaces["agent-guards"]' "$s" >/dev/null && exit 0
-    f='.extraKnownMarketplaces["agent-guards"] = {source: {source: "github", repo: "bgunyel/agent-guards"}}' ;;
-  'plugin install agent-guards@agent-guards --scope project')
-    [ "${AG250_CLAUDE:-ok}" = no-install ] && exit 0
-    jq -e '.enabledPlugins["agent-guards@agent-guards"] == true' "$s" >/dev/null && exit 0
-    f='.enabledPlugins["agent-guards@agent-guards"] = true' ;;
-  *) echo "stand-in claude: not a call opt-in.sh makes: $*" >&2; exit 3 ;;
-esac
-jq "$f" "$s" > "$s.new" && mv "$s.new" "$s"
-EOF
-chmod +x "$AG250_STUB/claude"
-
 # A farm of every executable on this suite's PATH, as the #95 section builds
 # its own, so that one tool can be taken off PATH and nothing else.
 AG250_FARM="$AG250/farm"
@@ -149,50 +125,6 @@ done
 rm -f "$AG250_FARM/claude"
 ln -s "$AG250_STUB/claude" "$AG250_FARM/claude"
 
-# No git configuration of the developer's reaches a fixture, so an ignore line
-# of their own cannot change a result. GIT_CONFIG_GLOBAL alone is not enough:
-# with no configuration at all git still reads $XDG_CONFIG_HOME/git/ignore,
-# and a system file can set core.excludesFile. LC_ALL=C keeps git's own message
-# in the words the checks read; AG250_LOCALE names another locale for a fixture
-# that asks what the script does under one (AG-256).
-ag250_isolated() {  # ag250_isolated <command>... -- run it with none of the developer's git configuration
-  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 XDG_CONFIG_HOME="$AG250/no-config" LC_ALL="${AG250_LOCALE:-C}" "$@"
-}
-ag250_commit() {  # ag250_commit <folder> [option]... -- commit what is staged there, as nobody
-  local d=$1
-  shift
-  ag250_isolated git -C "$d" -c user.name=fixture -c user.email=fixture@example.invalid commit -q -m fixture "$@"
-}
-ag250_repo() {  # ag250_repo <name> -- a fresh git repository with one commit
-  local d="$AG250/$1"
-  rm -rf -- "$d"
-  mkdir -p "$d"
-  ag250_isolated git -C "$d" init -q -b main
-  ag250_commit "$d" --allow-empty
-}
-# ag250_run <name> [subdir] [PATH] -- run the script there: its output with the
-# fixture path taken out, then `exit <status>`. AG250_LOG is the repository's
-# own log, emptied first.
-ag250_run() {
-  local d="$AG250/$1" out st
-  : > "$AG250/$1.log"
-  out=$(cd "$d/${2:-.}" && AG250_LOG="$AG250/$1.log" PATH="${3:-$AG250_STUB:$PATH}" \
-          ag250_isolated bash "$HOOKS/tools/opt-in.sh" 2>&1 < /dev/null); st=$?
-  printf '%s\nexit %s' "${out//"$d"/<repo>}" "$st"
-}
-ag250_tree() {  # ag250_tree <name> -- every file outside .git, with its checksum
-  ( cd "$AG250/$1" && find . -path ./.git -prune -o -type f -print | LC_ALL=C sort | xargs -r cksum )
-}
-ag250_calls() {  # ag250_calls <name> -- the stand-in's log, one call a line joined by |
-  paste -sd '|' - < "$AG250/$1.log"
-}
-# check-config.sh's settings rows for a folder: the three it prints when all
-# pass, and what it says of the folder it is given.
-AG250_ROWS_OK='ok    settings.json declares the marketplace agent-guards, from GitHub, bgunyel/agent-guards|ok    settings.json enables agent-guards@agent-guards|ok    settings.json sets worktree.baseRef to "fresh"'
-ag250_rows() {  # ag250_rows <folder>
-  bash "$HOOKS/tools/check-config.sh" "$1" 2>&1 | grep -E '^(ok|FAIL) +(\.claude/)?settings\.json' | paste -sd '|' -
-}
-AG250_CALLS='plugin marketplace add bgunyel/agent-guards --scope project|plugin install agent-guards@agent-guards --scope project'
 AG250_PIN=$(sed -n 's/^AG_VERSION=\(.*\)$/\1/p' "$HOOKS/tools/opt-in.sh")
 
 req AG-250.1
@@ -280,8 +212,6 @@ ag250_kept 'a guards.yml with two calls' kept-two-calls \
 ag250_kept 'a guards.yml holding a NUL byte' kept-nul \
   'it calls config-check.yml at agent-guards--v0.2.0' 'x: "\0"' "    uses: $AG250_USES"
 
-# A workflow, other than guards.yml or not, that calls config-check.yml.
-AG250_CALLER='jobs:\n  ag:\n    uses: bgunyel/agent-guards/.github/workflows/config-check.yml@agent-guards--v0.2.0\n'
 ag250_repo other
 mkdir -p "$AG250/other/.github/workflows"
 printf "$AG250_CALLER" > "$AG250/other/.github/workflows/ci.yaml"
@@ -298,12 +228,6 @@ ag250_ci_line() {  # ag250_ci_line <name> <line> -- a repository whose one other
   ag250_repo "$1"
   mkdir -p "$AG250/$1/.github/workflows"
   printf '%s\n' "$2" > "$AG250/$1/.github/workflows/ci.yml"
-}
-ag250_wrote() {  # ag250_wrote <label> <name> <present|absent> -- it exits 0, and whether guards.yml is then there
-  local out
-  out=$(ag250_run "$2")
-  tok "$1" "exit 0, $3" \
-    "$(printf '%s' "$out" | tail -n 1), $([ -e "$AG250/$2/.github/workflows/guards.yml" ] && echo present || echo absent)"
 }
 ag250_ci_line commented "#    uses: $AG250_USES"
 ag250_wrote 'the one call commented out: guards.yml is written' commented present
@@ -352,16 +276,6 @@ holds 'a claude that leaves the plugin not enabled: it says so' \
   'opt-in: stopped: claude exited 0 but .claude/settings.json does not enable agent-guards@agent-guards'
 
 req AG-250.2
-# Each refusal: exit 1, "refused", no call to claude, and no file changed.
-ag250_refused() {  # ag250_refused <label> <name> <reason fragment> [subdir] [PATH]
-  local label=$1 name=$2 why=$3 before out
-  before=$(ag250_tree "$name")
-  out=$(ag250_run "$name" "${4:-.}" "${5:-$AG250_STUB:$PATH}")
-  tok "$label: exit 1" 'exit 1' "$(printf '%s' "$out" | tail -n 1)"
-  holds "$label: it says why" "$out" "opt-in: refused: $why"
-  tok "$label: no claude was run" '' "$(ag250_calls "$name")"
-  tok "$label: no file changed" "$before" "$(ag250_tree "$name")"
-}
 ag250_repo sub
 mkdir -p "$AG250/sub/below"
 ag250_refused 'run from below the top folder' sub "run it from the repository's top folder, <repo>, not from <repo>/below" below
@@ -399,10 +313,6 @@ touch "$AG250/workflow-dir/.github/workflows/guards.yml/keep"
 ag250_refused 'guards.yml that is a directory' workflow-dir '.github/workflows/guards.yml is there and is not a regular file'
 
 # What git ignores never reaches a commit, so the opt-in refuses it (AG-253).
-ag250_ignored() {  # ag250_ignored <label> <name> <path> <source:line:pattern> -- refused, naming all of them
-  ag250_refused "$1" "$2" "git ignores $3, so it would never reach a commit; the rule is $4 "
-}
-AG250_WF=.github/workflows/guards.yml
 ag250_repo ignored-folder
 printf '__pycache__/\n.claude/\n' > "$AG250/ignored-folder/.gitignore"
 ag250_ignored 'an ignored .claude/' ignored-folder .claude/settings.json .gitignore:2:.claude/
@@ -467,27 +377,8 @@ ag250_linked link-outside ../link-outside-target
 ag250_refused 'a .claude link that leads outside the repository' link-outside \
   '.claude links to ../link-outside-target, which leaves the repository'
 
-# git failing to tell, at each path it is asked about, and by statuses other
-# than the 128 above: 0 and 1 are the only answers. The stand-in git fails
-# check-ignore for one path, and is the real git for everything else. With
-# AG250_GIT_FORM it fails only the query whose first option that is, so the
-# second of the script's two is failed after the first has answered.
-AG250_GIT="$AG250/git-stub"
-mkdir -p "$AG250_GIT"
-cat > "$AG250_GIT/git" <<EOF
-#!/bin/bash
-if [ "\$1" = check-ignore ] && [ "\${*: -1}" = "\$AG250_GIT_PATH" ] \\
-   && case "\${AG250_GIT_FORM:-any}" in any|"\$2") true ;; *) false ;; esac; then
-  echo "stand-in git: failing as told" >&2
-  exit "\$AG250_GIT_STATUS"
-fi
-exec $(printf %q "$(command -v git)") "\$@"
-EOF
-chmod +x "$AG250_GIT/git"
-ag250_untold() {  # ag250_untold <name> <path> <status> -- refused when check-ignore exits <status> for <path>
-  AG250_GIT_PATH=$2 AG250_GIT_STATUS=$3 ag250_refused "git check-ignore exiting $3 for $2" "$1" \
-    "git could not tell whether it ignores $2: stand-in git: failing as told" . "$AG250_GIT:$AG250_STUB:$PATH"
-}
+# git failing to tell, at each path it is asked about, and by more than one
+# status: 0 and 1 are the only answers.
 ag250_repo untold
 for st in 2 129 255; do
   ag250_untold untold .claude/settings.json "$st"
@@ -502,28 +393,8 @@ done
 tok 'the stand-in git, told to fail for no path, opts in, so the refusals above are the failure' 'exit 0' \
   "$(AG250_GIT_PATH=none AG250_GIT_STATUS=129 ag250_run untold . "$AG250_GIT:$AG250_STUB:$PATH" | tail -n 1)"
 
-# And what it does not refuse: each of these opts in.
-#
-# WHAT A CLONE HAS IS THE RULE (AG-255), so each of them is then asked of a
-# clone: everything is committed as `git add -A` commits it, and the original
-# is moved away first, or an absolute link would still lead into it.
-ag250_opts_in() {  # ag250_opts_in <label> <name>
-  tok "$1: it opts in" 'exit 0' "$(ag250_run "$2" | tail -n 1)"
-  tok "$1: both claude commands were run" "$AG250_CALLS" "$(ag250_calls "$2")"
-}
-ag250_clone() {  # ag250_clone <name> -- commit all of it, clone it to <name>.clone, move the original away
-  local d="$AG250/$1"
-  rm -rf -- "$d.clone" "$d.gone"
-  ag250_isolated git -C "$d" add -A --no-warn-embedded-repo
-  ag250_commit "$d"
-  ag250_isolated git clone -q "$d" "$d.clone"
-  mv -- "$d" "$d.gone"
-}
-ag250_clones() {  # ag250_clones <label> <name> -- it opts in, and a clone passes the settings rows
-  ag250_opts_in "$1" "$2"
-  ag250_clone "$2"
-  tok "$1: a clone passes the settings rows" "$AG250_ROWS_OK" "$(ag250_rows "$AG250/$2.clone")"
-}
+# And what it does not refuse: each of these opts in, and is then asked of a
+# clone (AG-255).
 ag250_repo ignored-neither
 echo '.claude/worktrees/' > "$AG250/ignored-neither/.gitignore"
 ag250_clones 'an ignore line that covers neither file' ignored-neither
@@ -560,17 +431,6 @@ ag250_clones 'a .claude link to a folder of the same repository' link-inside
 tok 'a .claude link to a folder of the same repository: the settings are written in that folder' 'fresh' \
   "$(jq -r .worktree.baseRef "$AG250/link-inside.clone/shared/claude/settings.json")"
 
-ag250_links() {  # ag250_links <name> <link> <target> [<link> <target>]... -- a repository holding a folder, shared, and these links
-  local d="$AG250/$1"
-  ag250_repo "$1"
-  mkdir -p "$d/shared"
-  shift
-  while [ "$#" -gt 0 ]; do
-    case "$1" in */*) mkdir -p "$d/${1%/*}" ;; esac
-    ln -s -- "$2" "$d/$1"
-    shift 2
-  done
-}
 ag250_links clone-control .claude "$AG250/clone-control/shared"
 cp "$AG250/fresh/.claude/settings.json" "$AG250/clone-control/shared/settings.json"
 ag250_clone clone-control
@@ -746,15 +606,6 @@ ag250_links in-git .claude .git/c
 mkdir "$AG250/in-git/.git/c"
 ag250_foreign 'a link to a folder inside .git' in-git .git/c 'fatal: this operation must be run in a work tree'
 tok 'a link to a folder inside .git: nothing was written there' '' "$(ls -A "$AG250/in-git/.git/c")"
-ag250_submodule() {  # ag250_submodule <name> <path> -- a repository with a submodule there, holding a folder c
-  ag250_repo "$1"
-  ag250_isolated git -C "$AG250/$1" -c protocol.file.allow=always submodule --quiet add "$AG250/submodule-source" "$2"
-}
-ag250_repo submodule-source
-mkdir "$AG250/submodule-source/c"
-touch "$AG250/submodule-source/c/keep"
-ag250_isolated git -C "$AG250/submodule-source" add -A
-ag250_commit "$AG250/submodule-source"
 ag250_submodule submodule-target sub
 ln -s sub/c "$AG250/submodule-target/.claude"
 ag250_foreign 'a link into a submodule' submodule-target sub/c 'it is in <repo>/sub'
@@ -929,14 +780,14 @@ ag250_clones 'a link through the folder the settings are written in' through-its
 ag250_links through-workflows .claude .github/workflows/../../shared
 mkdir -p "$AG250/through-workflows/.github/workflows"
 ag250_clones 'a link through the folder the workflow is written in' through-workflows
-# Where another workflow makes the call, guards.yml is not written, and does not
-# keep the folder: an ignored caller leaves nothing there to commit.
+# An ignored caller is none (AG-261), so guards.yml is written there, and keeps
+# the folder.
 ag250_links through-caller .claude .github/workflows/../../shared
 mkdir -p "$AG250/through-caller/.github/workflows"
 printf "$AG250_CALLER" > "$AG250/through-caller/.github/workflows/ci.yml"
 echo 'ci.yml' > "$AG250/through-caller/.gitignore"
-ag250_refused 'a link through the workflows folder, where the one workflow is ignored and guards.yml is not written' \
-  through-caller '.claude links to .github/workflows/../../shared, which goes through .github/workflows, and git would commit nothing in that folder'
+ag250_clones 'a link through the workflows folder, where the one workflow is ignored, so guards.yml is written there' \
+  through-caller
 ag250_links through-git .claude .git/../shared
 ag250_clones 'a link through .git, which every clone has' through-git
 

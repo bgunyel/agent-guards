@@ -17,8 +17,9 @@
 #      included (AG-257), when the workflow it would write is there and is not
 #      a regular file, when git ignores
 #      .claude/settings.json, when git ignores that workflow and no other
-#      workflow calls config-check.yml, when git cannot tell, or when a clone
-#      would not have the settings in .claude (AG-255), because
+#      workflow calls config-check.yml, when git cannot tell whether it ignores
+#      a path it is asked about, another workflow that names the call included,
+#      or when a clone would not have the settings in .claude (AG-255), because
 #        - .claude, or the folder it leads to, is not a folder, or is in a
 #          submodule, a nested repository or .git; or
 #        - a symbolic link on the way there, .claude itself or a later one, is
@@ -42,9 +43,10 @@
 # repository that followed it failed its own config check on the first run.
 #
 # WHAT CALLS config-check.yml (AG-256): a workflow that names it outside a
-# comment. A `#` opens one at the start of a line or after whitespace. The search
-# of the other workflows and the line about an existing guards.yml both ask
-# `calls_in`, so they cannot disagree. It reads lines and no YAML: a quoted ` #`
+# comment and, for one of the other workflows, that git does not ignore
+# (AG-261). A `#` opens a comment at the start of a line or after whitespace.
+# The search of the other workflows and the line about an existing guards.yml
+# both read the text with `calls_in`. It reads lines and no YAML: a quoted ` #`
 # in front of a call on the same line hides it. In another workflow that ends in
 # a second guards.yml, or a refusal when git ignores that one; in guards.yml
 # itself, in being told it does not call config-check.yml. A call that is only
@@ -68,6 +70,11 @@
 # is not, and anything else is git failing to tell, which is refused and never
 # read as "not ignored". `-v` only words the message: it also reports a negated
 # pattern, and exits 0 on one.
+#
+# AN IGNORED CALLER IS PASSED OVER, NOT REFUSED (AG-261): a call that never
+# reaches a commit never runs, so it does not stand in for guards.yml. One git
+# cannot tell about is refused and not passed over, or guards.yml would be
+# written beside a caller that may be in every clone.
 #
 # IT IS ASKED TWICE, BECAUSE ITS 1 CAN BE ABOUT ANOTHER PATH (AG-255). A file
 # git tracks is not ignored, whatever pattern matches it, and check-ignore
@@ -127,17 +134,27 @@ calls_in() {
     | grep -a -o -- "${CALL//./[.]}[^[:space:]]*"
 }
 
-refuse_if_ignored() {  # refuse_if_ignored <path> -- refuse when git ignores it, or cannot tell
-  local asked=$1 said rule rc stage
+# is_ignored <path> -- 0 when git ignores it, 1 when it does not, and anything
+# else when git cannot tell. It leaves git's words in $said, and the path as git
+# was asked about it in $asked. It refuses nothing, so each caller decides.
+is_ignored() {
+  local rc stage
+  asked=$1
   case "$1" in :*) asked=./$1 ;; esac
   said=$(git check-ignore -q -- "$asked" 2>&1); rc=$?
   if [ "$rc" -eq 1 ]; then
     for stage in 0 1 2 3; do
-      git rev-parse -q --verify ":$stage:$1" >/dev/null 2>&1 && return
+      git rev-parse -q --verify ":$stage:$1" >/dev/null 2>&1 && return 1
     done
     said=$(git check-ignore --no-index -q -- "$asked" 2>&1); rc=$?
   fi
-  case $rc in
+  return "$rc"
+}
+
+refuse_if_ignored() {  # refuse_if_ignored <path> -- refuse when git ignores it, or cannot tell
+  local rule
+  is_ignored "$1"
+  case $? in
     1) return ;;
     0) rule=$(git check-ignore --no-index -v -- "$asked")
        refuse "git ignores $1, so it would never reach a commit; the rule is ${rule%%$'\t'*} (file:line:pattern)." \
@@ -271,11 +288,19 @@ done
 if [ -L "$WORKFLOW" ] || { [ -e "$WORKFLOW" ] && [ ! -f "$WORKFLOW" ]; }; then
   refuse "$WORKFLOW is there and is not a regular file"
 fi
-# Where another workflow makes the call, $WORKFLOW is never written (step 4),
-# so whether git ignores it does not matter.
-others=$(for file in .github/workflows/*.yml .github/workflows/*.yaml; do
-  [ "$file" != "$WORKFLOW" ] && [ ! -L "$file" ] && [ -f "$file" ] && calls_in "$file" >/dev/null 2>&1 && printf '%s\n' "$file"
-done)
+# The other workflows that call config-check.yml, one a line. Where there is
+# one, $WORKFLOW is never written (step 4), so whether git ignores it does not
+# matter. git is asked only about a workflow that makes the call, and here, not
+# in $(...), where a refusal would end the subshell and nothing else. One git
+# cannot tell about is refused, even beside another that counts.
+others=
+for file in .github/workflows/*.yml .github/workflows/*.yaml; do
+  [ "$file" != "$WORKFLOW" ] && [ ! -L "$file" ] && [ -f "$file" ] && calls_in "$file" >/dev/null 2>&1 || continue
+  is_ignored "$file"; rc=$?
+  [ "$rc" -eq 0 ] && continue
+  [ "$rc" -eq 1 ] || refuse "git could not tell whether it ignores $file: $said"
+  others+=$file$'\n'
+done
 # git answers nothing about a path beyond a symbolic link, so where .claude is
 # one, what is asked about is what would be committed: every link on the way,
 # and the file at the path they lead to. The folder it is in is asked about

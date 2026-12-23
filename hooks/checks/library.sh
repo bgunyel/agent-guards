@@ -2587,3 +2587,107 @@ dup_stderr() {  # dup_stderr <file> -- any fd but 1 pointed at 2, which a duplic
     | grep -nE "${src}([<>]${fd}|(>|>>|<|<>|>[|])${path}|(>|>>|<>|>[|])${proc})|${imp}(<${fd}|(<|<>)${path}|<>${proc})" \
     | sed "s/${sep}.*//" | tr '\n' ' ' | sed 's/ $//'
 }
+
+# THE OPT-IN FIXTURES' HELPERS, what drives tools/opt-in.sh in a fixture
+# repository with a stand-in `claude`; in the library since AG-261's issue
+# file became their second caller. What they read -- $AG250, the stand-ins and
+# the expected strings -- the driver's prelude sets, and says what the
+# stand-ins do.
+# No git configuration of the developer's reaches a fixture, so an ignore line
+# of their own cannot change a result. GIT_CONFIG_GLOBAL alone is not enough:
+# with no configuration at all git still reads $XDG_CONFIG_HOME/git/ignore,
+# and a system file can set core.excludesFile. LC_ALL=C keeps git's own message
+# in the words the checks read; AG250_LOCALE names another locale for a fixture
+# that asks what the script does under one (AG-256).
+ag250_isolated() {  # ag250_isolated <command>... -- run it with none of the developer's git configuration
+  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 XDG_CONFIG_HOME="$AG250/no-config" LC_ALL="${AG250_LOCALE:-C}" "$@"
+}
+ag250_commit() {  # ag250_commit <folder> [option]... -- commit what is staged there, as nobody
+  local d=$1
+  shift
+  ag250_isolated git -C "$d" -c user.name=fixture -c user.email=fixture@example.invalid commit -q -m fixture "$@"
+}
+ag250_repo() {  # ag250_repo <name> -- a fresh git repository with one commit
+  local d="$AG250/$1"
+  rm -rf -- "$d"
+  mkdir -p "$d"
+  ag250_isolated git -C "$d" init -q -b main
+  ag250_commit "$d" --allow-empty
+}
+# ag250_run <name> [subdir] [PATH] -- run the script there: its output with the
+# fixture path taken out, then `exit <status>`. AG250_LOG is the repository's
+# own log, emptied first.
+ag250_run() {
+  local d="$AG250/$1" out st
+  : > "$AG250/$1.log"
+  out=$(cd "$d/${2:-.}" && AG250_LOG="$AG250/$1.log" PATH="${3:-$AG250_STUB:$PATH}" \
+          ag250_isolated bash "$HOOKS/tools/opt-in.sh" 2>&1 < /dev/null); st=$?
+  printf '%s\nexit %s' "${out//"$d"/<repo>}" "$st"
+}
+ag250_tree() {  # ag250_tree <name> -- every file outside .git, with its checksum
+  ( cd "$AG250/$1" && find . -path ./.git -prune -o -type f -print | LC_ALL=C sort | xargs -r cksum )
+}
+ag250_calls() {  # ag250_calls <name> -- the stand-in's log, one call a line joined by |
+  paste -sd '|' - < "$AG250/$1.log"
+}
+ag250_rows() {  # ag250_rows <folder> -- what check-config.sh's settings rows say of it
+  bash "$HOOKS/tools/check-config.sh" "$1" 2>&1 | grep -E '^(ok|FAIL) +(\.claude/)?settings\.json' | paste -sd '|' -
+}
+# Each refusal: exit 1, "refused", no call to claude, and no file changed.
+ag250_refused() {  # ag250_refused <label> <name> <reason fragment> [subdir] [PATH]
+  local label=$1 name=$2 why=$3 before out
+  before=$(ag250_tree "$name")
+  out=$(ag250_run "$name" "${4:-.}" "${5:-$AG250_STUB:$PATH}")
+  tok "$label: exit 1" 'exit 1' "$(printf '%s' "$out" | tail -n 1)"
+  holds "$label: it says why" "$out" "opt-in: refused: $why"
+  tok "$label: no claude was run" '' "$(ag250_calls "$name")"
+  tok "$label: no file changed" "$before" "$(ag250_tree "$name")"
+}
+ag250_ignored() {  # ag250_ignored <label> <name> <path> <source:line:pattern> -- refused, naming all of them
+  ag250_refused "$1" "$2" "git ignores $3, so it would never reach a commit; the rule is $4 "
+}
+ag250_wrote() {  # ag250_wrote <label> <name> <present|absent> [PATH] -- it exits 0, and whether guards.yml is then there
+  local out
+  out=$(ag250_run "$2" . "${4:-$AG250_STUB:$PATH}")
+  tok "$1" "exit 0, $3" \
+    "$(printf '%s' "$out" | tail -n 1), $([ -e "$AG250/$2/.github/workflows/guards.yml" ] && echo present || echo absent)"
+}
+ag250_untold() {  # ag250_untold <name> <path> <status> -- refused when check-ignore exits <status> for <path>
+  AG250_GIT_PATH=$2 AG250_GIT_STATUS=$3 ag250_refused "git check-ignore exiting $3 for $2" "$1" \
+    "git could not tell whether it ignores $2: stand-in git: failing as told" . "$AG250_GIT:$AG250_STUB:$PATH"
+}
+# WHAT A CLONE HAS IS THE RULE (AG-255), so what opts in is then asked of a
+# clone: everything is committed as `git add -A` commits it, and the original
+# is moved away first, or an absolute link would still lead into it.
+ag250_opts_in() {  # ag250_opts_in <label> <name>
+  tok "$1: it opts in" 'exit 0' "$(ag250_run "$2" | tail -n 1)"
+  tok "$1: both claude commands were run" "$AG250_CALLS" "$(ag250_calls "$2")"
+}
+ag250_clone() {  # ag250_clone <name> -- commit all of it, clone it to <name>.clone, move the original away
+  local d="$AG250/$1"
+  rm -rf -- "$d.clone" "$d.gone"
+  ag250_isolated git -C "$d" add -A --no-warn-embedded-repo
+  ag250_commit "$d"
+  ag250_isolated git clone -q "$d" "$d.clone"
+  mv -- "$d" "$d.gone"
+}
+ag250_clones() {  # ag250_clones <label> <name> -- it opts in, and a clone passes the settings rows
+  ag250_opts_in "$1" "$2"
+  ag250_clone "$2"
+  tok "$1: a clone passes the settings rows" "$AG250_ROWS_OK" "$(ag250_rows "$AG250/$2.clone")"
+}
+ag250_links() {  # ag250_links <name> <link> <target> [<link> <target>]... -- a repository holding a folder, shared, and these links
+  local d="$AG250/$1"
+  ag250_repo "$1"
+  mkdir -p "$d/shared"
+  shift
+  while [ "$#" -gt 0 ]; do
+    case "$1" in */*) mkdir -p "$d/${1%/*}" ;; esac
+    ln -s -- "$2" "$d/$1"
+    shift 2
+  done
+}
+ag250_submodule() {  # ag250_submodule <name> <path> -- a repository with a submodule there, holding a folder c
+  ag250_repo "$1"
+  ag250_isolated git -C "$AG250/$1" -c protocol.file.allow=always submodule --quiet add "$AG250/submodule-source" "$2"
+}
