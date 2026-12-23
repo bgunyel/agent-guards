@@ -730,6 +730,78 @@ done
 # them; see the load-contract section for why that question is asked in one place
 # now.
 
+# THE OPT-IN FIXTURES, what tools/opt-in.sh is driven with (AG-250); here
+# since AG-261's issue file became their second user. The helpers that drive it
+# are in the library.
+AG250="$FIXTURES/ag250"
+AG250_STUB="$AG250/stub"
+mkdir -p "$AG250_STUB"
+# The stand-in claude. It appends its arguments to $AG250_LOG, one call a line,
+# and acts on $AG250_CLAUDE: `ok` does what the real CLI does, `fail` exits 1,
+# and `no-marketplace` or `no-install` exits 0 from that command having
+# written nothing, so each of the script's two reads after the calls is asked
+# alone.
+cat > "$AG250_STUB/claude" <<'EOF'
+#!/bin/bash
+printf '%s\n' "$*" >> "$AG250_LOG"
+case "${AG250_CLAUDE:-ok}" in
+  fail)   echo "stand-in claude: failing as told" >&2; exit 1 ;;
+esac
+s=.claude/settings.json
+mkdir -p .claude
+[ -f "$s" ] || echo '{}' > "$s"
+case "$*" in
+  'plugin marketplace add bgunyel/agent-guards --scope project')
+    [ "${AG250_CLAUDE:-ok}" = no-marketplace ] && exit 0
+    jq -e '.extraKnownMarketplaces["agent-guards"]' "$s" >/dev/null && exit 0
+    f='.extraKnownMarketplaces["agent-guards"] = {source: {source: "github", repo: "bgunyel/agent-guards"}}' ;;
+  'plugin install agent-guards@agent-guards --scope project')
+    [ "${AG250_CLAUDE:-ok}" = no-install ] && exit 0
+    jq -e '.enabledPlugins["agent-guards@agent-guards"] == true' "$s" >/dev/null && exit 0
+    f='.enabledPlugins["agent-guards@agent-guards"] = true' ;;
+  *) echo "stand-in claude: not a call opt-in.sh makes: $*" >&2; exit 3 ;;
+esac
+jq "$f" "$s" > "$s.new" && mv "$s.new" "$s"
+EOF
+chmod +x "$AG250_STUB/claude"
+# check-config.sh's settings rows for a folder: the three it prints when all
+# pass, and what it says of the folder it is given.
+AG250_ROWS_OK='ok    settings.json declares the marketplace agent-guards, from GitHub, bgunyel/agent-guards|ok    settings.json enables agent-guards@agent-guards|ok    settings.json sets worktree.baseRef to "fresh"'
+AG250_CALLS='plugin marketplace add bgunyel/agent-guards --scope project|plugin install agent-guards@agent-guards --scope project'
+# A workflow, other than guards.yml or not, that calls config-check.yml.
+AG250_CALLER='jobs:\n  ag:\n    uses: bgunyel/agent-guards/.github/workflows/config-check.yml@agent-guards--v0.2.0\n'
+AG250_WF=.github/workflows/guards.yml
+# git failing to tell, at each path it is asked about, and by statuses other
+# than the 128 above: 0 and 1 are the only answers. The stand-in git fails
+# check-ignore for one path, and is the real git for everything else. With
+# AG250_GIT_FORM it fails only the query whose first option that is, so the
+# second of the script's two is failed after the first has answered.
+AG250_GIT="$AG250/git-stub"
+mkdir -p "$AG250_GIT"
+cat > "$AG250_GIT/git" <<EOF
+#!/bin/bash
+if [ "\$1" = check-ignore ] && [ "\${*: -1}" = "\$AG250_GIT_PATH" ] \\
+   && case "\${AG250_GIT_FORM:-any}" in any|"\$2") true ;; *) false ;; esac; then
+  echo "stand-in git: failing as told" >&2
+  exit "\$AG250_GIT_STATUS"
+fi
+exec $(printf %q "$(command -v git)") "\$@"
+EOF
+chmod +x "$AG250_GIT/git"
+# A repository for a fixture to add as a submodule, holding a folder c.
+ag250_repo submodule-source
+mkdir "$AG250/submodule-source/c"
+touch "$AG250/submodule-source/c/keep"
+ag250_isolated git -C "$AG250/submodule-source" add -A
+ag250_commit "$AG250/submodule-source"
+# A stand-in that was not written would leave the real claude or git to answer,
+# and a source with no commit cannot be added as a submodule.
+[ -x "$AG250_STUB/claude" ] && [ -x "$AG250_GIT/git" ] \
+  && ag250_isolated git -C "$AG250/submodule-source" rev-parse -q --verify HEAD:c/keep >/dev/null || {
+  echo "the opt-in fixtures were not built; the checks against them would prove nothing" >&2
+  exit 1
+}
+
 # The library UNDER CHECK, not the one beside this file: the checks below call
 # its functions directly, and under #107's override the copy being judged is the
 # one they have to call.

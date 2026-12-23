@@ -1023,7 +1023,7 @@ opt-in-settings-not-object-accepted%tools/opt-in.sh%s/^    || refuse "\$SETTINGS
 opt-in-ignored-settings-accepted%tools/opt-in.sh%s/^refuse_if_ignored "\$committed"$/true/%AG-250.2%caught
 opt-in-ignored-settings-on-disk-accepted%tools/opt-in.sh%s/^refuse_if_ignored "\$committed"$/[ -e "$SETTINGS" ] || refuse_if_ignored "$committed"/%AG-250.2%caught
 opt-in-ignored-settings-accepted-beside-a-caller%tools/opt-in.sh%s/^refuse_if_ignored "\$committed"$/[ -n "$others" ] || refuse_if_ignored "$committed"/%AG-250.2%caught
-opt-in-commented-call-counts-as-caller%tools/opt-in.sh%s/calls_in "\$file" >\/dev\/null 2>&1 && /grep -qF -- "$CALL" "$file" \&\& /%AG-250.1 AG-250.2%caught
+opt-in-commented-call-counts-as-caller%tools/opt-in.sh%s/calls_in "\$file" >\/dev\/null 2>&1 /grep -qF -- "$CALL" "$file" /%AG-250.1 AG-250.2%caught
 opt-in-commented-call-named-in-message%tools/opt-in.sh%s/^  pin=\$(calls_in "\$WORKFLOW" | head -n 1)$/  pin=$(grep -o -- "${CALL}[^[:space:]]*" "$WORKFLOW" | head -n 1)/%AG-250.1%caught
 opt-in-call-read-in-the-callers-locale%tools/opt-in.sh%s/^  local -x LC_ALL=C$/  :/%AG-250.1%caught
 opt-in-last-call-named-in-message%tools/opt-in.sh%s/^  pin=\$(calls_in "\$WORKFLOW" | head -n 1)$/  pin=$(calls_in "$WORKFLOW" | tail -n 1)/%AG-250.1%caught
@@ -1061,6 +1061,12 @@ opt-in-linked-workflows-accepted%tools/opt-in.sh%s/^  if \[ -L "\$folder" \]; th
 opt-in-linked-folder-accepted-with-a-caller-behind-it%tools/opt-in.sh%s/^  if \[ -L "\$folder" \]; then$/  if [ -L "$folder" ] \&\& ! grep -qrs -- "$CALL" "$folder\/"; then/%AG-250.2%caught
 opt-in-file-in-a-folders-place-accepted%tools/opt-in.sh%s/^  elif \[ -e "\$folder" \] && \[ ! -d "\$folder" \]; then$/  elif false; then/%AG-250.2%caught
 opt-in-linked-file-counts-as-caller%tools/opt-in.sh%s/ && \[ ! -L "\$file" \]//%AG-250.1 AG-250.2%caught
+opt-in-ignored-caller-counts%tools/opt-in.sh%s/^  \[ "\$rc" -eq 0 \] && continue$/  [ "$rc" -ne 0 ] || rc=1/%AG-250.1 AG-250.2%caught
+opt-in-untold-caller-skipped%tools/opt-in.sh%s/^  \[ "\$rc" -eq 1 \] || refuse .*$/  [ "$rc" -eq 1 ] || continue/%AG-250.2%caught
+opt-in-caller-asked-bare%tools/opt-in.sh%s/^  is_ignored "\$file"; rc=\$?$/  git check-ignore -q -- "$file"; rc=$?/%AG-250.1%caught
+opt-in-caller-asked-past-the-index%tools/opt-in.sh%s/^  is_ignored "\$file"; rc=\$?$/  git check-ignore --no-index -q -- "$file"; rc=$?/%AG-250.1 AG-250.2%caught
+opt-in-every-workflow-asked-about%tools/opt-in.sh%s/ && calls_in "\$file" >\/dev\/null 2>&1 || continue$/ || continue\n  is_ignored "$file"; [ $? -le 1 ] || refuse "git could not tell whether it ignores $file: $said"\n  calls_in "$file" >\/dev\/null 2>\&1 || continue/%AG-250.2%caught
+opt-in-unwritten-workflow-keeps-a-folder%tools/opt-in.sh%s/^  \[ -n "\$others" \] || writes+=("\$WORKFLOW")$/  writes+=("$WORKFLOW")/%AG-250.2%caught
 version-check-project-header-escaped%tools/check-version.sh%s/^PROJECT_HEADER='\^\[\[:space:\]\]\*\[\[\]project\[\]\]/PROJECT_HEADER='^[[:space:]]*\\[project\\]/%AG-15.1%caught
 tag-push-permitted%no-git-push.sh%s/^      3:--push|3:--push=\*) return 0 ;;$/      3:--push|3:--push=*) return 1 ;;/%AG-10.1%caught
 tag-push-any-option-refused%no-git-push.sh%s/^      3:--push|3:--push=\*) return 0 ;;$/      3:--*) return 0 ;;/%AG-10.1%caught
