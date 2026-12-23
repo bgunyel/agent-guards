@@ -1038,10 +1038,10 @@ opt-in-link-in-foreign-folder-accepted%tools/opt-in.sh%s/^      refuse_if_foreig
 opt-in-name-read-as-pattern%tools/opt-in.sh%s/^      git rev-parse -q --verify ":\$stage:\$1" /      git ls-files --error-unmatch -- ":(top,glob)$1" /%AG-250.2%caught
 opt-in-name-read-as-magic%tools/opt-in.sh%s/^  case "\$1" in :\*) asked=.*$/  true/%AG-250.2%caught
 opt-in-index-entry-below-counts%tools/opt-in.sh%s/^      git rev-parse -q --verify ":\$stage:\$1" /      git --literal-pathspecs ls-files --error-unmatch -- "$1" /%AG-250.2%caught
-opt-in-uncommitted-folder-passed-through%tools/opt-in.sh%s/^    comes_with_a_commit "\${through\[i\]}" \&\& continue$/    continue/%AG-250.2%caught
-opt-in-dropped-entry-counts-as-content%tools/opt-in.sh%s/kept=\$((kept - 1))$/true/%AG-250.2%caught
+opt-in-uncommitted-folder-passed-through%tools/opt-in.sh%s/^    comes_with_a_commit "\${through\[i\]}" || {$/    true || {/%AG-250.2%caught
+opt-in-dropped-entry-counts-as-content%tools/opt-in.sh%s/dropped\["\$file"\]=1 ;;$/true ;;/%AG-250.2%caught
 opt-in-repository-without-commit-counts%tools/opt-in.sh%s/^      \*\/) git_from "\$file" .*$/      *\/) return 0 ;;/%AG-250.2%caught
-opt-in-passed-folder-read-as-pattern%tools/opt-in.sh%s/^  done < <(git --literal-pathspecs /  done < <(git /%AG-250.2%caught
+opt-in-passed-folder-read-as-pattern%tools/opt-in.sh%s/^\( *\)done < <(git --literal-pathspecs /\1done < <(git /%AG-250.2%caught
 opt-in-unanswered-diff-counts-as-content%tools/opt-in.sh%s/ \&\& printf 'answered/; printf 'answered/%AG-250.2%caught
 opt-in-diagnostics-read-as-answer%tools/opt-in.sh%s/^whose() { \(.*\); }$/whose() { \1 2>\&1; }/%AG-250.2%caught
 opt-in-discovery-stopped-by-ceiling%tools/opt-in.sh%s/^  (unset GIT_DIR GIT_WORK_TREE GIT_CEILING_DIRECTORIES$/  (unset GIT_DIR GIT_WORK_TREE/%AG-250.2%caught
@@ -1067,6 +1067,30 @@ opt-in-caller-asked-bare%tools/opt-in.sh%s/^  is_ignored "\$file"; rc=\$?$/  git
 opt-in-caller-asked-past-the-index%tools/opt-in.sh%s/^  is_ignored "\$file"; rc=\$?$/  git check-ignore --no-index -q -- "$file"; rc=$?/%AG-250.1 AG-250.2%caught
 opt-in-every-workflow-asked-about%tools/opt-in.sh%s/ && calls_in "\$file" >\/dev\/null 2>&1 || continue$/ || continue\n  is_ignored "$file"; [ $? -le 1 ] || refuse "git could not tell whether it ignores $file: $said"\n  calls_in "$file" >\/dev\/null 2>\&1 || continue/%AG-250.2%caught
 opt-in-unwritten-workflow-keeps-a-folder%tools/opt-in.sh%s/^  \[ -n "\$others" \] || writes+=("\$WORKFLOW")$/  writes+=("$WORKFLOW")/%AG-250.2%caught
+opt-in-advice-later-link-unlisted%tools/opt-in.sh%s/^      followed+=("\$here")$/      [ "$links" -gt 1 ] || followed+=("$here")/%AG-262%caught
+opt-in-advice-settings-path-not-resolved%tools/opt-in.sh%s/"the file \$committed"/"the file $SETTINGS"/%AG-262%caught
+opt-in-advice-passed-folder-unlisted%tools/opt-in.sh%s/^      keeps+=("at least one file in .*$/      true/%AG-262%caught
+opt-in-advice-repository-asked-for-a-file%tools/opt-in.sh%s/^    if \[ -n "\$keeper" \]; then$/    if false; then/%AG-262%caught
+opt-in-advice-tracked-repository-read-as-file%tools/opt-in.sh%s/^      keeper=\$file$/      keeper=; return 0/%AG-262%caught
+opt-in-advice-held-folder-listed%tools/opt-in.sh%s/^    for file in "\${followed\[@\]}" "\${through\[@\]}"; do$/    for file in; do/%AG-262%caught
+opt-in-advice-listed-twice%tools/opt-in.sh%s/^    case "\$todo".*continue ;; esac$/    :/%AG-262%caught
+opt-in-keeper-carried-to-next-folder%tools/opt-in.sh%s/^  keeper=$/  :/%AG-250.2%caught
+opt-in-answer-carried-to-next-folder%tools/opt-in.sh%s/^  local file modes answered=$/  local file modes/%AG-250.2%caught
+opt-in-advice-tracked-file-yields-to-repository%tools/opt-in.sh%s/{ keeper= one=\$file; return 0; }$/{ one=$file; return 0; }/%AG-262%caught
+opt-in-advice-untracked-file-yields-to-repository%tools/opt-in.sh%s/^      \*) keeper= one=; return 0 ;;$/      *) one=; return 0 ;;/%AG-262%caught
+opt-in-advice-file-unnamed%tools/opt-in.sh%s/, such as \$one, to keep/, to keep/%AG-262%caught
+opt-in-advice-untracked-named-before-tracked%tools/opt-in.sh%s/ls-files -z -c -- "\$1")$/ls-files -z -c -o --exclude-standard -- "$1")/%AG-262%caught
+opt-in-advice-deleted-walked-for-each-file%tools/opt-in.sh%s/^      \[ -z "\${dropped\["\$file"\]+x}" \] || continue$/      for gone in "${!dropped[@]}"; do [ "$gone" != "$file" ] || continue 2; done/%AG-262%caught
+opt-in-advice-untracked-over-tracked-repository%tools/opt-in.sh%s/^  \[ -z "\$keeper" \] || return 0$/  :/%AG-262%caught
+opt-in-advice-untracked-file-named%tools/opt-in.sh%s/^      \*) keeper= one=; return 0 ;;$/      *) keeper= one=$file; return 0 ;;/%AG-262%caught
+opt-in-advice-file-carried-to-next-folder%tools/opt-in.sh%s/^      \*) keeper= one=; return 0 ;;$/      *) keeper=; return 0 ;;/%AG-262%caught
+opt-in-advice-choice-without-its-warning%tools/opt-in.sh%s/, not one inside a repository there,/,/%AG-262%caught
+opt-in-advice-intended-entry-not-marked%tools/opt-in.sh%s/^      ':000000 '\*' A') intended\["\$file"\]=1 ;;$/      ':000000 '*' A') : ;;/%AG-262%caught
+opt-in-advice-intended-entry-named%tools/opt-in.sh%s/^      \[ -z "\${intended\["\$file"\]+x}" \] || continue$/      :/%AG-262%caught
+opt-in-intended-entry-keeps-nothing%tools/opt-in.sh%s/^             printf .*$/             :/%AG-262%caught
+opt-in-advice-conflict-read-as-intended%tools/opt-in.sh%s/^      ':000000 '\*' A') /      ':000000 '*) /%AG-262%caught
+opt-in-advice-intended-repository-read-as-file%tools/opt-in.sh%s/^\( *\)\[ -d "\$file" \] \&\& \[ ! -L "\$file" \] \&\& file+=\/$/\1:/%AG-262%caught
+opt-in-advice-intended-link-read-as-repository%tools/opt-in.sh%s/^\( *\)\[ -d "\$file" \] \&\& \[ ! -L "\$file" \] \&\& file+=\/$/\1[ -d "$file" ] \&\& file+=\//%AG-262%caught
 version-check-project-header-escaped%tools/check-version.sh%s/^PROJECT_HEADER='\^\[\[:space:\]\]\*\[\[\]project\[\]\]/PROJECT_HEADER='^[[:space:]]*\\[project\\]/%AG-15.1%caught
 tag-push-permitted%no-git-push.sh%s/^      3:--push|3:--push=\*) return 0 ;;$/      3:--push|3:--push=*) return 1 ;;/%AG-10.1%caught
 tag-push-any-option-refused%no-git-push.sh%s/^      3:--push|3:--push=\*) return 0 ;;$/      3:--*) return 0 ;;/%AG-10.1%caught
