@@ -49,7 +49,9 @@
 # branch from the same refs and judges a pull request's base against it -- so
 # every degraded line below names both. It named only the stale-branch guard
 # until the third review of PR #158, which is the same under-count CLAUDE.md
-# carried and had fixed one round earlier.
+# carried and had fixed one round earlier. no-commit-to-main.sh reads the refs
+# too, since AG-258, for the base its refusal names; no verdict of it rests on
+# them, so the degraded lines do not name it.
 #
 # IT READS THE MERGE SETTINGS, BECAUSE IT IS THE ONLY PLACE THAT CAN. Both of
 # that guard's detectors rest on a repository setting no bash hook can assert,
@@ -152,6 +154,21 @@ SETTINGS_TIMEOUT=10
 # pull requests this repository had on 2026-09-15; the budget is for a slow
 # network, not for the read.
 PRS_TIMEOUT=10
+# The read of the hook's input, which Claude Code writes and closes at once; the
+# budget is for a hand-run whose stdin is a pipe nothing closes.
+INPUT_TIMEOUT=2
+
+# WHERE THE SESSION STANDS, which the one line about the main checkout depends
+# on and the project directory below does not say: CLAUDE_PROJECT_DIR stays
+# where the session was started while the agent works in a linked worktree.
+# Claude Code hands it to a hook as `cwd` in the input, documented as following
+# the session, and in a worktree session of the desktop app as the only thing
+# that names the worktree, hook commands running in the main checkout's root
+# there. Without an input -- a person running this file, or no jq -- it is the
+# directory this file was run from. Read before the cd below.
+STOOD=
+[ -t 0 ] || STOOD=$(timeout "$INPUT_TIMEOUT" jq -r '.cwd // empty' 2>/dev/null)
+STOOD=${STOOD:-$(pwd)}
 
 echo "== branch lifecycle =="
 
@@ -318,9 +335,9 @@ pr_of() {  # pr_of <branch>
 # digit filter and the version sort are both load-bearing is argued once, in
 # no-work-on-stale-branch.sh's header, rather than twice here in different words
 # -- a second copy of an argument goes stale in silence when the first one is
-# corrected. The next two lines stand verbatim in that file and in
-# no-pr-decisions.sh as well:
-# check-hooks.sh holds the three equal, so a change here is a change there.
+# corrected. The next two lines stand verbatim in that file, in
+# no-pr-decisions.sh and in no-commit-to-main.sh as well:
+# check-hooks.sh holds the four equal, so a change here is a change there.
 DEV=$(git for-each-ref --format='%(refname:lstrip=2)' 'refs/remotes/origin/dev-*' 2>/dev/null \
       | grep -E '^origin/dev-[0-9]+$' | sort -V | tail -1)
 if [ -n "$DEV" ]; then
@@ -329,6 +346,28 @@ else
   echo "active dev branch: none -- no refs/remotes/origin/dev-* exists, so"
   echo "       no-work-on-stale-branch.sh abstains rather than refusing, and"
   echo "       no-pr-decisions.sh accepts any dev-NN base for want of a ref."
+fi
+
+# The one rule a session is told before it starts work, and only where it
+# applies: in the main checkout, which normally stands on dev-NN, where
+# no-commit-to-main.sh refuses its commit. A linked worktree is where the work
+# belongs and is told nothing. The git directory where the session stands is
+# held to the common directory of the project's repository: they are one only
+# in that repository's main checkout, a linked worktree and another repository
+# each having a git directory of its own. They are compared as directories
+# and not as the text git prints, for the reason beside canonical_dir in
+# no-work-on-stale-branch.sh, whose copy this is; check-hooks.sh holds the
+# copies identical. A path that will not resolve prints nothing.
+canonical_dir() {
+  [ -n "$1" ] || return 1
+  (CDPATH= cd -- "$1" >/dev/null 2>&1 && pwd -P)
+}
+if [ -n "$DEV" ]; then
+  GIT_DIR_PATH=$(CDPATH= cd -- "$STOOD" >/dev/null 2>&1 && canonical_dir "$(git rev-parse --git-dir 2>/dev/null)")
+  GIT_COMMON_PATH=$(canonical_dir "$(git rev-parse --git-common-dir 2>/dev/null)")
+  if [ -n "$GIT_DIR_PATH" ] && [ "$GIT_DIR_PATH" = "$GIT_COMMON_PATH" ]; then
+    echo "main checkout: change nothing here -- work in a worktree of your own: git worktree add --no-track -b <branch> <path> refs/remotes/$DEV"
+  fi
 fi
 
 # Whether origin/main is an ancestor of the active dev branch. This is the one

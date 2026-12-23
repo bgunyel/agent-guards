@@ -18,7 +18,7 @@ Before every Bash call:
 
 | Hook | Refuses | Allows |
 |---|---|---|
-| `no-commit-to-main.sh` | A commit on `main`, and any push that lands on `main` | Commits on `dev-NN` and worktree branches |
+| `no-commit-to-main.sh` | A commit on `main`; a push that lands on `main`; `commit`, `merge`, `cherry-pick`, `revert`, `rebase` and `am` on a `dev-NN` branch | Commits on worktree branches; on `dev-NN`, `git pull`, and `--continue`, `--abort`, `--skip` or `--quit` of an operation |
 | `no-git-push.sh` | `git push`, except from a linked worktree pushing its own worktree branch; `claude plugin tag --push`, which pushes a release tag | `git push origin <that branch>` from that worktree; `claude plugin tag` without `--push` |
 | `no-pr-decisions.sh` | Merging, approving, requesting changes on, closing or reopening a pull request; writes to a release | Opening a pull request, commenting on it, editing it |
 | `no-work-on-stale-branch.sh` | A commit on a worktree branch whose work is over | Catching the branch up, or a new worktree |
@@ -30,7 +30,8 @@ Before every Edit and Write: `append-only-docs-edit.sh` refuses changing an
 existing file in a protected folder; a new file is allowed.
 
 At the start of every session: `report-stale-branches.sh` reports branches and
-worktrees whose work is over. It changes nothing.
+worktrees whose work is over and, to a session standing in the main checkout,
+names the command that makes a worktree. It changes nothing.
 
 Two skills come with it: `branch-hygiene` (what is stale, and the procedures
 for rotating the dev branch and sweeping merged worktree branches) and
@@ -39,8 +40,9 @@ repository, and runs none of them).
 
 The rules an agent works under are written out in
 [docs/agent-rules.md](docs/agent-rules.md): what it may push and decide, where
-a worktree branch starts, the working policy nothing enforces, and what the
-guards deliberately leave open. A repository's own `CLAUDE.md` can point
+a worktree branch starts, the working policy, of which the guards enforce one
+part, refusing the commands that commit on `dev-NN`, and what they deliberately
+leave open. A repository's own `CLAUDE.md` can point
 there instead of restating them.
 
 ## The branch model it assumes

@@ -1067,6 +1067,37 @@ tag-push-any-option-refused%no-git-push.sh%s/^      3:--push|3:--push=\*) return
 tag-push-wrapped-permitted%no-git-push.sh%/It is inside a shell wrapper, which is refused outright/,/^  exit 2$/s/^  exit 2$/  true/%AG-10.1%caught
 tag-push-quotes-kept%no-git-push.sh%/^  line=\$(sed /s/ | tr -d '\\042\\047')$/)/%AG-10.1%caught
 tag-push-dollar-quote-kept%no-git-push.sh%s/^  line=\$(sed '[^']*' | tr /  line=$(cat | tr /%AG-10.1%caught
+dev-commit-permitted%no-commit-to-main.sh%s/&& refuse_on_dev "$WRITES"$/\&\& [ "$WRITES" != commit ] \&\& refuse_on_dev "$WRITES"/%AG-258.1%caught
+dev-other-writers-permitted%no-commit-to-main.sh%s/&& refuse_on_dev "$WRITES"$/\&\& [ "$WRITES" = commit ] \&\& refuse_on_dev "$WRITES"/%AG-258.1%caught
+dev-writer-list-drops-am%no-commit-to-main.sh%s/^OTHER_WRITERS='(merge|cherry-pick|revert|rebase|am)'$/OTHER_WRITERS='(merge|cherry-pick|revert|rebase)'/%AG-258.1 AG-258.2%caught
+writer-git-dir-option-permitted%no-commit-to-main.sh%s/grep -qE "$ELSEWHERE_OPT"; then$/grep -qE "$ELSEWHERE_OPT" \&\& [ "$WRITES" != other ]; then/%AG-258.2%caught
+wrapped-writers-permitted%no-commit-to-main.sh%s/(commit|merge|cherry-pick|revert|rebase|am|push)(/(commit|push)(/%AG-258.2%caught
+continuation-refused%no-commit-to-main.sh%/^    --continue|--abort|--skip|--quit) return 1 ;;$/d%AG-258.3%caught
+continuation-read-as-the-last-argument%no-commit-to-main.sh%s/case "${RAW.*" in$/case "${RAW##*[[:space:]]}" in/%AG-258.3%caught
+continuation-exempts-the-whole-line%no-commit-to-main.sh%s/^    --continue|--abort|--skip|--quit) return 1 ;;$/    --continue|--abort|--skip|--quit) exit 0 ;;/%AG-258.3%caught
+dev-refusal-based-on-the-branch-stood-on%no-commit-to-main.sh%s/"${DEV:+refs\/remotes\/}${DEV:-origin\/dev-NN}"/"refs\/remotes\/origin\/$BRANCH"/%AG-258.4%caught
+commit-refusal-drops-the-stash-advice%no-commit-to-main.sh%s/&& CARRY=" $CARRY_OVER"$/\&\& CARRY=/%AG-258.4%caught
+report-names-the-worktree-everywhere%report-stale-branches.sh%s/ && \[ "$GIT_DIR_PATH" = "$GIT_COMMON_PATH" \]; then$/; then/%AG-258.5%caught
+dev-branch-needs-two-digits%no-commit-to-main.sh%s/\^dev-\[0-9\]+\$ \]\]/^dev-[0-9][0-9]$ ]]/%AG-258.1%caught
+dev-judging-stops-after-another-writer%no-commit-to-main.sh%s/refuse_on_dev "$WRITES"$/refuse_on_dev "$WRITES"; [ "$WRITES" = other ] \&\& break/%AG-258.1%caught
+dev-judging-asks-only-a-bare-git%no-commit-to-main.sh%s/grep -a '^\[\[:space:\]\]\*git')$/grep -a '^git [a-z]')/%AG-258.1%caught
+wrapper-misses-git-options%no-commit-to-main.sh%s/+(\[^;&|\]\*\[\[:space:\]\])?(commit|merge/+(commit|merge/%AG-258.2%caught
+refusal-on-moved-command-allows-dev%no-commit-to-main.sh%s/and an agent commits on no dev-NN branch. Run the command/and work goes on dev-NN. Run the command/%AG-258.4%caught
+dev-refusal-drops-its-reason%no-commit-to-main.sh%s/ An agent commits on no dev-NN branch: it works on a worktree branch of its own, and the work reaches dev-NN by pull request\.//%AG-258.4%caught
+dev-refusal-names-the-continuation%no-commit-to-main.sh%s/git merge --abort undoes it;/git merge --continue finishes it;/%AG-258.4%caught
+report-compares-where-the-project-is%report-stale-branches.sh%s/GIT_DIR_PATH=$(CDPATH= cd -- "$STOOD" >\/dev\/null 2>&1 \&\& /GIT_DIR_PATH=$(/%AG-258.5%caught
+report-ignores-the-input%report-stale-branches.sh%/^\[ -t 0 \] || STOOD=/d%AG-258.5%caught
+report-waits-on-its-input%report-stale-branches.sh%s/STOOD=$(timeout "$INPUT_TIMEOUT" jq/STOOD=$(jq/%AG-258.5%caught
+report-takes-two-unresolved-directories-for-one%report-stale-branches.sh%s/if \[ -n "$GIT_DIR_PATH" \] \&\& \[/if [/%AG-258.5%caught
+every-fragment-asked-every-verb%no-commit-to-main.sh%s/^GIT_CMDS=.*$/GIT_CMDS=$CMDS/%AG-258.7%caught
+wrapper-asks-a-word-boundary%no-commit-to-main.sh%s/\]\*git\[/]*\\bgit[/%AG-258.2%caught
+dev-judging-stops-after-a-push%no-commit-to-main.sh%s/^\(    check_push .*\) || exit 2$/\1 || exit 2; break/%AG-258.1%caught
+dev-judging-asks-only-the-first-command%no-commit-to-main.sh%s/^GIT_CMDS=.*$/GIT_CMDS=$(head -n 1 <<<"$CMDS" | grep -a '^[[:space:]]*git')/%AG-258.1%caught
+main-refusal-allows-dev%no-commit-to-main.sh%s/and an agent commits on no dev-NN branch either\./and work goes on dev-NN./%AG-258.4%caught
+wrapper-refusal-names-no-branch%no-commit-to-main.sh%s/through a quoted payload\. Run it plainly, from your worktree branch\./through a quoted payload. Run it plainly./%AG-258.4%caught
+load-refusal-names-main-alone%no-commit-to-main.sh%s/touches main or a dev-NN branch/touches main/%AG-258.4%caught
+report-compares-a-repository-with-itself%report-stale-branches.sh%s/GIT_COMMON_PATH=$(canonical_dir/GIT_COMMON_PATH=$(CDPATH= cd -- "$STOOD" >\/dev\/null 2>\&1; canonical_dir/%AG-258.5%caught
+command-with-no-git-is-asked-anyway%no-commit-to-main.sh%/^\[ -n "$GIT_CMDS" \] || exit 0$/d%AG-258.7%caught
 selftest-anchor-that-matches-nothing%lib/command-scan.sh%s/CS_NO_SUCH_VARIABLE_IS_DEFINED_HERE/x/%FR-4%did-not-apply
 selftest-registered-against-the-wrong-requirement%lib/command-scan.sh%/^CS_WRAP_OPTION_WORDS=/s/nohup|//%GH-100%survived
 MUTATIONS

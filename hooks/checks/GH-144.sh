@@ -63,9 +63,9 @@ requirement GH-144.1 <<'REQ'
   branch from those refs and refused a commit measured against it -- two
   definitions of one term, disagreeing exactly during a rotation, which is when
   both refs exist and when a worktree pull request would land on the branch on
-  its way out. The two lines that derive the branch now stand in three files and
-  the suite holds all three equal, which is the same arrangement, and the same
-  argument, that already held the other two.
+  its way out. The two lines that derive the branch stood in three files with
+  this change, four since AG-258, and the suite holds every copy equal, which is
+  the same arrangement, and the same argument, that already held the other two.
 REQ
 requirement GH-144.2 <<'REQ'
 - text: The lookup only narrows. When the read for the active dev branch comes
@@ -412,7 +412,7 @@ env_cmd "$ENV_DEV_TWO" "$PATH" no-pr-decisions.sh ALLOW 'the graphql create into
   'gh api graphql -f query="mutation{createPullRequest(input:{baseRefName:\"dev-06\"})}"'
 env_cmd "$ENV_DEV_TWO" "$PATH" no-pr-decisions.sh BLOCK 'the graphql create into the lower one' \
   'gh api graphql -f query="mutation{createPullRequest(input:{baseRefName:\"dev-05\"})}"'
-# The two lines the three files share, asked of this one: the version sort and
+# The two lines the files share, asked of this one: the version sort and
 # the filter, whose argument is made once in no-work-on-stale-branch.sh's header
 # and is not repeated here. What these fixtures add is that the argument is
 # measured for THIS hook: each of the two mistakes refuses the branch the other
@@ -433,11 +433,12 @@ env_cmd "$PR_NOISE" "$PATH" no-pr-decisions.sh BLOCK 'and neither is a base spel
 # refs/remotes/origin/dev-06 to remotes/origin/dev-06, the filter dropped it, and
 # dev-05 was read as active: `--base dev-05` permitted, `--base dev-06` refused.
 # A mistaken `git checkout -b origin/dev-06 origin/dev-06` is all it takes. The
-# three copies now read `%(refname:lstrip=2)`, which cannot be ambiguous, and all
-# three are driven here in fixtures holding such a shadow: this hook, the stale
-# guard, and the session report. #62's comparison holds their text equal; these
-# hold what the text does, which is the half a coordinated edit of all three
-# would leave that comparison green on.
+# copies now read `%(refname:lstrip=2)`, which cannot be ambiguous, and they are
+# driven in fixtures holding such a shadow: this hook's, the stale guard's and
+# the session report's here, and no-commit-to-main.sh's in checks/AG-258.sh.
+# #62's comparison holds their text equal; these hold what the text does, which
+# is the half a coordinated edit of every copy would leave that comparison green
+# on.
 #
 # The fixtures are the #108 lifecycle shape -- dev-05 at base, dev-06 at the tip,
 # a stale worktree between them -- so the guard's verdict says which ref it took.

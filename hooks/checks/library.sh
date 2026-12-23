@@ -2037,7 +2037,7 @@ prose_occurrences() {  # prose_occurrences <file> <literal> -- how many times it
 }
 
 # THE POINTER BESIDE THE DEV-BRANCH DERIVATION, the `for-each-ref` over
-# refs/remotes/origin/dev- that three hooks share, read by #62's checks in the
+# refs/remotes/origin/dev- that the hooks share, read by #62's checks in the
 # unsplit file; in the library since #192's issue file drives `beside` too.
 #
 # The comment block standing immediately above the derivation. `armed` would
@@ -2050,6 +2050,42 @@ dev_pointer() {  # dev_pointer <file> -- the comment block above the derivation
   awk '/^#/ { block = block $0 "\n"; next }
        /for-each-ref.*refs\/remotes\/origin\/dev-/ { printf "%s", block; exit }
        { block = "" }' "$1" 2>/dev/null
+}
+
+# THE DEV-BRANCH DERIVATION AND canonical_dir, READ AS TEXT; in the library
+# since AG-258's issue file, which holds the fourth copy of the one and the
+# third of the other, became their second caller.
+#
+# A property of two files at once, which is what `armed` cannot express: it
+# asks whether a file contains a constant, never whether two files agree. These
+# two read what a file actually derives, so the copies can be compared with each
+# other. Anchored on content rather than on a line range -- a line range goes
+# stale the moment either file gains a line above it, and goes stale silently --
+# and on what the derivation reads rather than on the name it assigns, so a
+# second reader of those refs is counted rather than hidden behind the first.
+#
+# Two limits, both named because a check is evidence about what it names. The
+# count finds readers spelled with for-each-ref, so one written as
+# `git branch -r` would read the same refs uncounted -- the permitting
+# direction, and the reason the pin below is there too. And it counts matching
+# lines anywhere in the file, comments included, so quoting the pipeline in
+# either hook's header turns the suite red although nothing has changed: the
+# refusing direction, visible and one edit away.
+dev_read_count() {  # dev_read_count <file> -- how many lines read the dev refs
+  grep -cE 'for-each-ref.*refs/remotes/origin/dev-' "$1" 2>/dev/null
+}
+
+dev_derivation() {  # dev_derivation <file> -- the derivation, as written
+  awk '/for-each-ref.*refs\/remotes\/origin\/dev-/ { inblock = 1 }
+       inblock                                      { print }
+       inblock && /tail -1\)/                       { inblock = 0 }' \
+      "$1" 2>/dev/null
+}
+
+canonical_dir_text() {  # canonical_dir_text <file> -- the function, as written
+  awk '/^canonical_dir\(\) \{$/ { f = 1 }
+       f                        { print }
+       f && /^\}$/              { exit }' "$1" 2>/dev/null
 }
 
 # The block is prose, so it is read through prose_reflow, by the rule for a
