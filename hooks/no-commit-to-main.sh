@@ -6,6 +6,15 @@
 # a refspec whose destination is main. Pushing a dev-NN branch from any branch
 # is fine and is not matched here.
 #
+# AND NO COMMIT ON A dev-NN BRANCH, since AG-258. docs/agent-rules.md tells an
+# agent to work in a worktree of its own, and only that file said so, so an
+# agent that never read it committed on dev-NN in the main checkout, twice. The
+# work then reaches dev-NN without a pull request, so without its review and its
+# checks, and two agents in one checkout share an index. dev-NN has no ruleset,
+# and while an agent acts with a person's credentials the server cannot tell the
+# two apart, so this is where it can be refused. The file keeps its name: it is
+# registered under it in every repository that has the plugin.
+#
 # no-git-push.sh refuses far more pushes than this file does, and would refuse
 # every one this file refuses. This file is kept anyway, for the two reasons it
 # was kept when its siblings were rebuilt on PR #35: the refusal names main and
@@ -40,11 +49,33 @@
 # beside it was two checks here and is the load-contract section now; see the
 # guard below.
 #
-# Not covered, and deliberately: `git merge`, `git rebase`, `git cherry-pick`
-# and `git revert` put commits on main without a `git commit`, and none of them
-# is matched here or was before. `git merge --no-ff dev-NN` on main is the
-# nearest miss -- it is the thing the file is named after, and it is the
-# server-side ruleset on main, not this hook, that refuses it.
+# WHAT WRITES A COMMIT, and on which branch each is refused. `git commit` on
+# main and on any dev-<digits> branch, the active one or a superseded one. `git
+# merge`, `cherry-pick`, `revert`, `rebase` and `am` on a dev-<digits> branch
+# only: on main they are left to the server-side ruleset, as before, so
+# `git merge --no-ff dev-NN` on main is refused by it and not by this hook. A
+# fast-forward writes no commit and is refused on dev-NN all the same, because
+# moving a local dev-NN is a person's act. The branch is the one checked out, in
+# the main checkout or a linked worktree alike.
+#
+# `--continue`, `--abort`, `--skip` and `--quit` as the first argument of those
+# five makes the command none this hook guards, on dev-NN and behind a `cd`: a
+# refusal in the middle of a rebase leaves a state the agent cannot get out of.
+# `git commit` has no continuation.
+#
+# NOT COVERED, AND DELIBERATELY. `git pull` can write a merge commit, on dev-NN
+# too; it is a stated gap. `git rebase <upstream> <branch>` switches to <branch>
+# itself, so it rewrites a dev-NN branch that is not checked out. `git reset`,
+# `git branch -f` and `git fetch origin dev-NN:dev-NN` move a branch without
+# writing a commit and are not matched.
+#
+# COSTS, TAKEN KNOWINGLY. `cd <dir> && git merge ...`, and likewise the other
+# four, is refused everywhere, main and worktree branches included, as `cd <dir>
+# && git commit` is; the way through is two commands. A wrapped continuation,
+# `bash -c "git rebase --continue"`, is refused everywhere, because nothing can
+# be read out of a quoted payload. And a person cannot lift the refusal on
+# dev-NN by telling the agent to commit there: they make that commit from their
+# own terminal, or with `!` in the session.
 #
 # This stops mistakes, not adversaries. The stopping rule in no-git-push.sh
 # governs here too: a shape an agent would plausibly write earns a fix, a
@@ -96,7 +127,6 @@ fi
 SCAN=$(printf '%s\n' "$COMMAND" | cs_normalise)
 CMDS=$(printf '%s\n' "$SCAN" | cs_split)
 
-COMMIT_REFUSE="Blocked: committing to main. Work goes on sequential dev-NN branches, merged into main by pull request only. Create or switch to a dev-NN branch first."
 # PUSH_REFUSE NAMES NO PUSH, and that is a trade (#164). It said "Push your
 # dev-NN branch and open a PR instead", and no-git-push.sh refuses that push
 # from every checkout an agent can stand in, so an agent that did what it said
@@ -114,12 +144,19 @@ COMMIT_REFUSE="Blocked: committing to main. Work goes on sequential dev-NN branc
 # shown there for equality, so any change to the remedy -- a push named here
 # again among them -- turns it red.
 PUSH_REFUSE="Blocked: pushing to main. main is only ever updated by pull request. Leave the commits on the branch and say what is ready to push."
-ELSEWHERE_REFUSE="Blocked: this command moves git somewhere else before committing or pushing, so whether it lands on main cannot be judged from here. main is closed to everything but a pull request. Run it plainly, from the branch it belongs on."
+ELSEWHERE_REFUSE="Blocked: this command moves git somewhere else before writing a commit or pushing, so whether it lands on main or on a dev-NN branch cannot be judged from here. main is closed to everything but a pull request, and an agent commits on no dev-NN branch. Run the command plainly, from your worktree branch."
 
-# A commit or a push inside a wrapper is refused outright, as in both siblings.
-# The payload sits in quotes where no command position exists, so neither a
-# push's destination nor the directory a commit would run in can be read, and
-# main cannot be ruled out. Matched on the raw command -- quotes and heredoc
+# The subcommands that write a commit beside `commit` itself, as one expression:
+# cs_git_args takes the subcommand it looks for as a regular expression, so the
+# five cost one read of a command and not five, on a hook every Bash call runs.
+OTHER_WRITERS='(merge|cherry-pick|revert|rebase|am)'
+
+# A commit or a push inside a wrapper is refused outright, as in both siblings,
+# and so is each of the other writers. The payload sits in quotes where no
+# command position exists, so neither a push's destination nor the directory a
+# commit would run in can be read, and main cannot be ruled out. A continuation
+# is not told apart here, for the same reason. `git` is asked for in front of
+# the verb, because "am", "merge" and "revert" are ordinary words. Matched on the raw command -- quotes and heredoc
 # bodies included -- because that is where the payload still is, and asked
 # before whether there is a commit or a push at all, because a wrapped one has
 # no command word for the tokeniser to find.
@@ -138,17 +175,35 @@ ELSEWHERE_REFUSE="Blocked: this command moves git somewhere else before committi
 # `bash -c '"git" push --all origin'` was permitted where the bare spelling is
 # refused. Written out rather than shared, for the reason given there.
 if echo "$COMMAND" | grep -qE "$CS_WRAPPER_RE" \
-   && echo "$COMMAND" | grep -qE '["'"'"']*git["'"'"']*[[:space:]]+([^;&|]*[[:space:]])?(commit|push)([^-A-Za-z0-9_]|$)'; then
-  echo "Blocked: git commit or push inside a shell wrapper. Whether it lands on main cannot be read through a quoted payload. Run it plainly." >&2
+   && echo "$COMMAND" | grep -qE '["'"'"']*git["'"'"']*[[:space:]]+([^;&|]*[[:space:]])?(commit|merge|cherry-pick|revert|rebase|am|push)([^-A-Za-z0-9_]|$)'; then
+  echo "Blocked: a git command that writes a commit or pushes is inside a shell wrapper. Which branch it lands on cannot be read through a quoted payload. Run it plainly, from your worktree branch." >&2
   exit 2
 fi
+
+# Does this command write a commit? WRITES is `commit` or `other`, and empty
+# where it does not. A continuation is asked about as the first argument and
+# nowhere else, and never of commit: read anywhere on the line, the text of a
+# commit message is an option.
+writes_commit() {  # writes_commit <command>
+  local RAW
+  WRITES=
+  if cs_git_args commit <<<"$1" >/dev/null; then
+    WRITES=commit
+    return 0
+  fi
+  RAW=$(cs_git_args "$OTHER_WRITERS" <<<"$1") || return 1
+  case "${RAW%%[[:space:]]*}" in
+    --continue|--abort|--skip|--quit) return 1 ;;
+  esac
+  WRITES=other
+}
 
 # Is there a commit or a push here at all? Anything else costs one pass and
 # leaves without an opinion -- including every `cd` this file has no business
 # refusing.
 HAVE=
 while IFS= read -r CMD; do
-  if cs_git_args commit <<<"$CMD" >/dev/null || cs_git_args push <<<"$CMD" >/dev/null; then
+  if writes_commit "$CMD" || cs_git_args push <<<"$CMD" >/dev/null; then
     HAVE=1
     break
   fi
@@ -195,6 +250,40 @@ CMDLIST
 ELSEWHERE_OPT='^git[[:space:]]+(-[cC][[:space:]]+[^[:space:]]+[[:space:]]+|--(git-dir|work-tree|namespace|exec-path)=[^[:space:]]*[[:space:]]+|-[^[:space:]]+[[:space:]]+)*(-C|--git-dir|--work-tree)([[:space:]]|=)'
 
 BRANCH=$(git branch --show-current 2>/dev/null)
+
+# The command that makes a worktree branch off the active dev branch, which is
+# the way out of a refused commit. The base is the active branch and not the one
+# stood on, which may be superseded. Read only when refusing, so a permitted
+# command does not pay for it.
+worktree_command() {
+  local DEV
+# Why the digit filter and the version sort are both load-bearing is argued once, in
+# no-work-on-stale-branch.sh's header, rather than twice here in different words
+# -- a second copy of an argument goes stale in silence when the first one is
+# corrected. The next two lines stand verbatim in that file, in
+# no-pr-decisions.sh and in report-stale-branches.sh, and are written at column 0
+# inside this function because they are compared as strings.
+# check-hooks.sh holds the four equal, so a change here is a change there.
+DEV=$(git for-each-ref --format='%(refname:lstrip=2)' 'refs/remotes/origin/dev-*' 2>/dev/null \
+      | grep -E '^origin/dev-[0-9]+$' | sort -V | tail -1)
+  printf 'git worktree add --no-track -b <branch> <path> %s' "${DEV:+refs/remotes/}${DEV:-origin/dev-NN}"
+}
+
+# A stash takes a person's edits with the agent's own unless it is told which
+# files, and every worktree reads one stash, so the message says both.
+CARRY_OVER="To carry uncommitted work over, run as two commands: git stash push -u -- <your own files>, then git stash pop in the new worktree. Name only your own files, since a bare git stash takes a person's edits too, and the stash is shared by all worktrees, so pop your own entry."
+
+refuse_on_main() {
+  echo "Blocked: committing to main. main is only ever updated by pull request, and an agent commits on no dev-NN branch either. Work on a worktree branch of your own: $(worktree_command)" >&2
+  exit 2
+}
+
+refuse_on_dev() {  # refuse_on_dev <commit|other>
+  local CARRY=
+  [ "$1" = commit ] && CARRY=" $CARRY_OVER"
+  echo "Blocked: this writes a commit on $BRANCH. An agent commits on no dev-NN branch: it works on a worktree branch of its own, and the work reaches dev-NN by pull request. Make one with: $(worktree_command)$CARRY" >&2
+  exit 2
+}
 
 # One push's arguments. Returns 1 with a reason on stderr if its destination is
 # main, or cannot be shown not to be.
@@ -271,18 +360,17 @@ check_push() {
   return 0
 }
 
-# Every commit and every push, not the first of each: `git push origin spike &&
+# Every command that writes a commit and every push, not the first of each: `git push origin spike &&
 # git push origin main` is refused on its second half.
 while IFS= read -r CMD; do
-  if cs_git_args commit <<<"$CMD" >/dev/null; then
+  if writes_commit "$CMD"; then
     if printf '%s' "$CMD" | grep -qE "$ELSEWHERE_OPT"; then
       echo "$ELSEWHERE_REFUSE" >&2
       exit 2
     fi
-    if [ "$BRANCH" = "main" ]; then
-      echo "$COMMIT_REFUSE" >&2
-      exit 2
-    fi
+    # On main the five besides commit are left to the ruleset.
+    [ "$BRANCH" = "main" ] && [ "$WRITES" = commit ] && refuse_on_main
+    [[ $BRANCH =~ ^dev-[0-9]+$ ]] && refuse_on_dev "$WRITES"
   fi
   if ARGS=$(cs_git_args push <<<"$CMD"); then
     if printf '%s' "$CMD" | grep -qE "$ELSEWHERE_OPT"; then

@@ -113,11 +113,12 @@
 # that compare it as a string, or print it as a label, keep the short form,
 # which is what an agent reads.
 #
-# report-stale-branches.sh and, since #144, no-pr-decisions.sh derive the same
-# branch from the same two lines and do not re-argue any of this: one argument,
-# for the three copies. Why a copy is preferred to a shared helper, and what
-# holds the three copies equal, is in the check suite at the arming section,
-# which since the split (#204) stands in checks/unsplit.sh.
+# report-stale-branches.sh, since #144 no-pr-decisions.sh and since AG-258
+# no-commit-to-main.sh derive the same branch from the same two lines and do not
+# re-argue any of this: one argument, for the four copies. Why a copy is
+# preferred to a shared helper, and what holds the copies equal, is in the check
+# suite at the arming section, which since the split (#204) stands in
+# checks/unsplit.sh.
 #
 # When no such ref exists -- a fresh clone, or the rotation window after the
 # merged dev-NN is deleted and its successor is not yet pushed -- the guard
@@ -292,8 +293,8 @@ CURRENT=$(git branch --show-current 2>/dev/null)
 
 # The active dev branch. See the header for why the filter and the version sort
 # are both load-bearing. The next two lines stand verbatim in
-# no-pr-decisions.sh and in report-stale-branches.sh as well:
-# check-hooks.sh holds the three equal, so a change here is a change there.
+# no-pr-decisions.sh, in report-stale-branches.sh and in no-commit-to-main.sh:
+# check-hooks.sh holds the four equal, so a change here is a change there.
 DEV=$(git for-each-ref --format='%(refname:lstrip=2)' 'refs/remotes/origin/dev-*' 2>/dev/null \
       | grep -E '^origin/dev-[0-9]+$' | sort -V | tail -1)
 

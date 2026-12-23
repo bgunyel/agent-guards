@@ -318,9 +318,9 @@ pr_of() {  # pr_of <branch>
 # digit filter and the version sort are both load-bearing is argued once, in
 # no-work-on-stale-branch.sh's header, rather than twice here in different words
 # -- a second copy of an argument goes stale in silence when the first one is
-# corrected. The next two lines stand verbatim in that file and in
-# no-pr-decisions.sh as well:
-# check-hooks.sh holds the three equal, so a change here is a change there.
+# corrected. The next two lines stand verbatim in that file, in
+# no-pr-decisions.sh and in no-commit-to-main.sh as well:
+# check-hooks.sh holds the four equal, so a change here is a change there.
 DEV=$(git for-each-ref --format='%(refname:lstrip=2)' 'refs/remotes/origin/dev-*' 2>/dev/null \
       | grep -E '^origin/dev-[0-9]+$' | sort -V | tail -1)
 if [ -n "$DEV" ]; then
@@ -329,6 +329,25 @@ else
   echo "active dev branch: none -- no refs/remotes/origin/dev-* exists, so"
   echo "       no-work-on-stale-branch.sh abstains rather than refusing, and"
   echo "       no-pr-decisions.sh accepts any dev-NN base for want of a ref."
+fi
+
+# The one rule a session is told before it starts work, and only where it
+# applies: in the main checkout, which normally stands on dev-NN, where
+# no-commit-to-main.sh refuses its commit. A linked worktree is where the work
+# belongs and is told nothing. The two directories are compared as directories
+# and not as the text git prints, for the reason beside canonical_dir in
+# no-work-on-stale-branch.sh, whose copy this is; check-hooks.sh holds the
+# copies identical. A path that will not resolve prints nothing.
+canonical_dir() {
+  [ -n "$1" ] || return 1
+  (CDPATH= cd -- "$1" >/dev/null 2>&1 && pwd -P)
+}
+if [ -n "$DEV" ]; then
+  GIT_DIR_PATH=$(canonical_dir "$(git rev-parse --git-dir 2>/dev/null)")
+  GIT_COMMON_PATH=$(canonical_dir "$(git rev-parse --git-common-dir 2>/dev/null)")
+  if [ -n "$GIT_DIR_PATH" ] && [ "$GIT_DIR_PATH" = "$GIT_COMMON_PATH" ]; then
+    echo "main checkout: change nothing here -- work in a worktree of your own: git worktree add --no-track -b <branch> <path> refs/remotes/$DEV"
+  fi
 fi
 
 # Whether origin/main is an ancestor of the active dev branch. This is the one
