@@ -36,7 +36,11 @@
 #   4. writes .github/workflows/guards.yml, calling config-check.yml pinned to
 #      the release this file ships in (AG_VERSION below), unless that file is
 #      already there or another workflow already calls config-check.yml;
-#   5. says which files it changed, and what is left for a person to do.
+#   5. says which files it changed, and what is left for a person to do: to
+#      commit .claude/settings.json and the workflow, or, where .claude is a
+#      symbolic link, a list of what to commit in their place (AG-262): every
+#      link followed, the settings file at the path they lead to, the workflow,
+#      and what keeps each folder the path only passes through.
 #
 # Those are the four things config-check requires of .claude/settings.json and
 # of the repository's CI. The README's install gave two of them, so a
@@ -193,38 +197,46 @@ refuse_if_foreign() {  # refuse_if_foreign <folder> -- refuse when it is not in 
 # of 000000 for what add -A would drop; --diff-filter=D would miss an entry in a
 # merge's conflict that has no stage 2. An untracked name ending in `/` is a
 # repository, which git can add only when it has a commit. git failing is a no.
+#
+# It leaves in $keeper what has to be named to keep the folder (AG-262): nothing
+# where a file in it will do, and else one of the repositories a commit would
+# hold there, the folder itself where it is one. Of the tracked entries it keeps,
+# one that is a folder on disk is a repository: a submodule, or one that stands
+# where a file was.
+keeper=
 comes_with_a_commit() {
-  local file modes last= kept=0
+  local file modes gone dropped=() answered=
+  keeper=
   while IFS= read -r -d '' file; do
     case "$file" in
-      */) git_from "$file" rev-parse -q --verify HEAD >/dev/null 2>&1 && return 0 ;;
-      *) return 0 ;;
+      */) git_from "$file" rev-parse -q --verify HEAD >/dev/null 2>&1 && keeper=${file%/} ;;
+      *) keeper=; return 0 ;;
     esac
   done < <(git --literal-pathspecs ls-files -z -o --exclude-standard -- "$1")
-  # An entry in conflict is listed once for each stage, one after the other.
-  while IFS= read -r -d '' file; do
-    [ "$file" = "$last" ] || kept=$((kept + 1))
-    last=$file
-  done < <(git --literal-pathspecs ls-files -z -c -- "$1")
-  last=
   while IFS= read -r -d '' modes; do
-    if [ "$modes" = answered ]; then [ "$kept" -gt 0 ]; return; fi
+    if [ "$modes" = answered ]; then answered=1; break; fi
     IFS= read -r -d '' file
-    case "$modes" in
-      :??????' 000000 '*) [ "$file" = "$last" ] || kept=$((kept - 1))
-                          last=$file ;;
-    esac
+    case "$modes" in :??????' 000000 '*) dropped+=("$file") ;; esac
   done < <(git --literal-pathspecs diff-files -z --raw --ignore-submodules=dirty -- "$1" && printf 'answered\0')
-  return 1
+  if [ -n "$answered" ]; then
+    while IFS= read -r -d '' file; do
+      for gone in ${dropped[@]+"${dropped[@]}"}; do
+        [ "$gone" != "$file" ] || continue 2
+      done
+      [ -d "$file" ] && [ ! -L "$file" ] || { keeper=; return 0; }
+      keeper=$file
+    done < <(git --literal-pathspecs ls-files -z -c -- "$1")
+  fi
+  [ -n "$keeper" ]
 }
 
 # follow <path> [<link it was read from>] -- walk it from $at, one name at a
 # time, into every link met on the way, and leave in $at the folder it ends in,
 # from the top folder and with no link in it. Refuse a link a clone could not
-# follow. $through holds each folder stepped back out of with `..`, and
-# $through_by, beside it, the link that did so. It sets these and may exit, so
-# it never runs in a subshell.
-at= links=0 through=() through_by=()
+# follow. $followed holds each link followed, $through each folder stepped back
+# out of with `..`, and $through_by, beside it, the link that did so. It sets
+# these and may exit, so it never runs in a subshell.
+at= links=0 followed=() through=() through_by=()
 follow() {
   local rest=$1/ link=${2:-} name here target
   while [ -n "$rest" ]; do
@@ -243,6 +255,7 @@ follow() {
       [ "$links" -le 40 ] || refuse "${SETTINGS%/*} leads through more than 40 symbolic links, or round in a loop of them"
       refuse_if_foreign "$at"
       refuse_if_ignored "$here"
+      followed+=("$here")
       # The x keeps a newline that ends the target, which $(...) would drop.
       target=$(readlink -n -- "$here" && printf x) || refuse "the symbolic link $here could not be read"
       target=${target%x}
@@ -307,6 +320,7 @@ done
 # whether .claude is a link or not: git calls a path in a nested repository not
 # ignored, and commits nothing of it here.
 committed=$SETTINGS
+keeps=()
 if [ -e "${SETTINGS%/*}" ] || [ -L "${SETTINGS%/*}" ]; then
   follow "${SETTINGS%/*}"
   refuse_if_foreign "$at"
@@ -320,9 +334,20 @@ if [ -e "${SETTINGS%/*}" ] || [ -L "${SETTINGS%/*}" ]; then
     for file in "${writes[@]}"; do
       case "$file" in "${through[i]}"/*) continue 2 ;; esac
     done
-    comes_with_a_commit "${through[i]}" && continue
-    refuse_if_ignored "${through[i]}"
-    refuse "${through_by[i]}, which goes through ${through[i]}, and git would commit nothing in that folder, so a clone would not have it"
+    comes_with_a_commit "${through[i]}" || {
+      refuse_if_ignored "${through[i]}"
+      refuse "${through_by[i]}, which goes through ${through[i]}, and git would commit nothing in that folder, so a clone would not have it"
+    }
+    # What keeps it is listed (step 5), unless something else listed is in it: a
+    # link, or a folder further down, which is kept for its own sake.
+    for file in "${followed[@]}" "${through[@]}"; do
+      case "$file" in "${through[i]}"/*) continue 2 ;; esac
+    done
+    if [ -n "$keeper" ]; then
+      keeps+=("the repository $keeper, to keep the folder ${through[i]}")
+    else
+      keeps+=("at least one file in ${through[i]}, to keep that folder")
+    fi
   done
 fi
 refuse_if_ignored "$committed"
@@ -413,10 +438,22 @@ fi
 changed=
 [ "$(sum "$SETTINGS")" = "$SETTINGS_BEFORE" ] || changed="$SETTINGS"
 [ "$(sum "$WORKFLOW")" = "$WORKFLOW_BEFORE" ] || changed="${changed:+$changed and }$WORKFLOW"
+# git adds nothing beyond a symbolic link, so where .claude is one, what to
+# commit is listed (AG-262). A list to read and not a command: a name such as :x
+# breaks a pasted `git add` unless it is written ./:x. A link or a folder the
+# path passes twice is listed once.
+todo="  - Commit $SETTINGS and the workflow."
+if [ "${#followed[@]}" -gt 0 ]; then
+  todo="  - ${SETTINGS%/*} is a symbolic link, so git cannot add $SETTINGS. Commit these instead:"
+  for item in "${followed[@]/#/the link }" "the file $committed" "the workflow" ${keeps[@]+"${keeps[@]}"}; do
+    case "$todo"$'\n' in *$'\n'"      $item"$'\n'*) continue ;; esac
+    todo+=$'\n'"      $item"
+  done
+fi
 cat <<EOF
 
 Left for you:
-  - Commit .claude/settings.json and the workflow.
+$todo
   - After config-check has run once, require \`agent-guards / config-check\` in main's ruleset.
   - To protect a folder or pin a uv group, write .claude/agent-guards.json yourself:
     https://github.com/bgunyel/agent-guards/blob/$AG_TAG/docs/configuration.md

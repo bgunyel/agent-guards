@@ -77,7 +77,9 @@ folder: GitHub does not run workflows through a link. It:
   pinned to the same release. An existing file is never overwritten.
 
 Run twice, it changes nothing. It writes no `.claude/agent-guards.json`: what
-to protect is yours to write (see Configure). Commit what it changed.
+to protect is yours to write (see Configure). Commit what it changed; where
+`.claude` is a symbolic link, commit what it lists under "Left for you", since
+git adds nothing beyond a link.
 
 By hand, the same steps: in the repository, commit this to
 `.claude/settings.json`:
