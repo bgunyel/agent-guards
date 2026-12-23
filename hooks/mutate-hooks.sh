@@ -1090,6 +1090,7 @@ report-ignores-the-input%report-stale-branches.sh%/^\[ -t 0 \] || STOOD=/d%AG-25
 report-waits-on-its-input%report-stale-branches.sh%s/STOOD=$(timeout "$INPUT_TIMEOUT" jq/STOOD=$(jq/%AG-258.5%caught
 report-takes-two-unresolved-directories-for-one%report-stale-branches.sh%s/if \[ -n "$GIT_DIR_PATH" \] \&\& \[/if [/%AG-258.5%caught
 every-fragment-asked-every-verb%no-commit-to-main.sh%s/^GIT_CMDS=.*$/GIT_CMDS=$CMDS/%AG-258.7%caught
+wrapper-asks-a-word-boundary%no-commit-to-main.sh%s/\]\*git\[/]*\\bgit[/%AG-258.2%caught
 selftest-anchor-that-matches-nothing%lib/command-scan.sh%s/CS_NO_SUCH_VARIABLE_IS_DEFINED_HERE/x/%FR-4%did-not-apply
 selftest-registered-against-the-wrong-requirement%lib/command-scan.sh%/^CS_WRAP_OPTION_WORDS=/s/nohup|//%GH-100%survived
 MUTATIONS

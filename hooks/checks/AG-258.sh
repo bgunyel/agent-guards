@@ -256,6 +256,10 @@ check_in "$AG258_WORK" no-commit-to-main.sh BLOCK 'accepted cost: a wrapped read
   'bash -c "git log --grep merge"'
 check_in "$AG258_WORK" no-commit-to-main.sh BLOCK 'accepted cost: git inside a longer word' \
   'bash -c true && echo "a legit merge"'
+# And why no word boundary is asked for in front of `git`: in the raw text of an
+# escaped newline the letter `n` stands there.
+check_in "$AG258_WORK" no-commit-to-main.sh BLOCK 'a commit behind an escaped newline in a wrapper' \
+  "bash -c \$'true\\ngit commit -m x'"
 check_in "$AG258_WORK" no-commit-to-main.sh ALLOW 'prose naming the verbs beside a wrapper, with no git command' \
   'echo "I am about to merge and revert" && bash -c true'
 check_in "$AG258_WORK" no-commit-to-main.sh ALLOW 'a wrapped merge-base is no merge' \
