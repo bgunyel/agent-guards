@@ -16,10 +16,10 @@
 # the script exists to make pass are read from the check itself and not
 # restated here.
 #
-# AG-253's, AG-255's AND AG-256's CHECKS ARE HERE TOO, and not in files of their
-# own: AG-253 and AG-255 add refusals to AG-250.2, AG-256 extends it and
-# AG-250.1, each issue asks for that, and their checks are driven by this file's
-# helpers.
+# AG-253's, AG-255's, AG-256's AND AG-257's CHECKS ARE HERE TOO, and not in files
+# of their own: AG-253 and AG-255 add refusals to AG-250.2, AG-256 and AG-257
+# extend it and AG-250.1, each issue asks for that, and their checks are driven
+# by this file's helpers.
 # No fixture reads the developer's own git configuration (`ag250_isolated`).
 
 section "=== issue AG-250: opt-in.sh opts a repository in with one command ==="
@@ -36,13 +36,14 @@ requirement AG-250.1 <<'REQ'
   repository where another workflow already calls config-check.yml, get no
   workflow written. A workflow calls config-check.yml when it names it
   outside a comment, a `#` opening one at the start of a line or after
-  whitespace, so a commented-out call is none. Of an existing `guards.yml`
+  whitespace, so a commented-out call is none; and a workflow file that is a
+  symbolic link is none, whatever it links to. Of an existing `guards.yml`
   the script says which pin the first such call names, or that the file does
   not call config-check.yml. A second run changes no file and says that nothing
   changed. A `claude` that exits non-zero, or exits 0 with the
   marketplace not declared or the plugin not enabled, stops it with exit 1
   and no workflow written. It writes no `.claude/agent-guards.json`.
-- from: AG-250, AG-256
+- from: AG-250, AG-256, AG-257
 - kind: defect-permitting
 - status: active
 - direction: static: it drives opt-in.sh in fixture repositories with a
@@ -58,10 +59,13 @@ requirement AG-250.2 <<'REQ'
   when it is run outside a git working tree or from below its top folder;
   when `git`, `jq` or `claude` is not on PATH; when `.claude/settings.json`
   is a symbolic link, is not one JSON object, or sets `worktree` to
-  something that is not an object; when `.github/workflows/guards.yml` is
-  there and is not a regular file; when git ignores `guards.yml` and no
+  something that is not an object; when `.github` or `.github/workflows` is
+  there and is not a real folder, a symbolic link wherever it leads and whether
+  or not a workflow behind it makes the call; when `.github/workflows/guards.yml`
+  is there and is not a regular file; when git ignores `guards.yml` and no
   other workflow calls config-check.yml, as AG-250.1 has it, so one whose only
-  call is commented out is not such a workflow; when a clone would not have the
+  call is commented out, and one that is a symbolic link, is not such a
+  workflow; when a clone would not have the
   settings file; and when `git check-ignore` exits with anything but 0 and 1
   for a path it is asked about. A clone would not have the settings file when
   git ignores it, at the path `.claude` leads to; when `.claude`, or what it
@@ -70,19 +74,23 @@ requirement AG-250.2 <<'REQ'
   one, a parent folder in a target included, is ignored, is in another
   repository, is absolute, leaves the repository, coming back or not, goes
   round in a loop or is the 41st, or steps with `..` out of a folder git
-  would commit nothing in. The refusal names the link or folder, and for an
-  ignored one the source, line and pattern git gives. Tracked is not ignored,
+  would commit nothing in. The refusal names the link or folder, for a linked
+  `.github` or `.github/workflows` says that GitHub does not run workflows
+  through a link, and for an ignored one the source, line and pattern git gives. Tracked is not ignored,
   and is an index entry at exactly that path: not one below it, and not one
   its name matches as a pattern. Neither a settings file already on disk nor
   a workflow that already calls config-check.yml lifts the refusal of an
   ignored settings file. Any other `.claude` opts in, and a clone
   then passes check-config.sh's settings rows. Given an argument, it exits 2.
-- from: AG-250, AG-253, AG-255, AG-256
+- from: AG-250, AG-253, AG-255, AG-256, AG-257
 - kind: defect-permitting
 - status: active
 - direction: static: it drives opt-in.sh in fixture repositories and reads
   its status, the stand-in's log and the files, and runs check-config.sh on
   clones of those that opt in
+- note: What GitHub does with a linked folder or workflow file was seen on
+  github.com on 2026-12-22, on `push` and `pull_request` only, and is not asked
+  by any check here.
 REQ
 requirement AG-250.3 <<'REQ'
 - text: `opt-in.sh`'s `AG_VERSION` is `.claude-plugin/plugin.json`'s version,
@@ -956,6 +964,69 @@ done
 ag250_repo argument
 tok 'an argument: usage, exit 2' 'exit 2' \
   "$(cd "$AG250/argument" && AG250_LOG=/dev/null PATH="$AG250_STUB:$PATH" bash "$HOOKS/tools/opt-in.sh" . >/dev/null 2>&1; echo "exit $?")"
+
+# GITHUB RUNS NO WORKFLOW THROUGH A LINKED FOLDER (AG-257), so neither folder of
+# the path may be one. ag250_links makes `shared`, which the link leads to.
+ag250_linked_folder() {  # ag250_linked_folder <label> <name> <folder> -- refused, naming the linked folder
+  ag250_refused "$1" "$2" "$3 is a symbolic link, and GitHub does not run workflows through a link"
+}
+ag250_links gh-workflows-caller .github/workflows ../shared
+printf "$AG250_CALLER" > "$AG250/gh-workflows-caller/shared/ci.yml"
+ag250_linked_folder 'a linked .github/workflows whose workflow calls config-check.yml' \
+  gh-workflows-caller .github/workflows
+ag250_links gh-github-caller .github shared
+mkdir "$AG250/gh-github-caller/shared/workflows"
+printf "$AG250_CALLER" > "$AG250/gh-github-caller/shared/workflows/ci.yml"
+ag250_linked_folder 'a linked .github whose workflow calls config-check.yml' gh-github-caller .github
+# And with no other caller, wherever the link leads.
+for how in 'empty:../shared:shared' 'dangling:../nothere:nothere'; do
+  IFS=: read -r name target bare <<< "$how"
+  ag250_links "gh-workflows-$name" .github/workflows "$target"
+  ag250_linked_folder "a linked .github/workflows, $name, with no other caller" \
+    "gh-workflows-$name" .github/workflows
+  ag250_links "gh-github-$name" .github "$bare"
+  ag250_linked_folder "a linked .github, $name, with no other caller" "gh-github-$name" .github
+done
+# Anything else that is not a folder is refused as one, before claude is run. A
+# committed link that git checks out with core.symlinks=false is such a file.
+ag250_repo gh-github-file
+echo ../shared > "$AG250/gh-github-file/.github"
+ag250_refused 'a .github that is a file' gh-github-file '.github is there and is not a folder'
+ag250_repo gh-workflows-file
+mkdir "$AG250/gh-workflows-file/.github"
+echo ../shared > "$AG250/gh-workflows-file/.github/workflows"
+ag250_refused 'a .github/workflows that is a file' gh-workflows-file '.github/workflows is there and is not a folder'
+# A real .github without workflows is not refused.
+ag250_repo gh-no-workflows
+mkdir "$AG250/gh-no-workflows/.github"
+ag250_wrote 'a .github folder without workflows: guards.yml is written' gh-no-workflows present
+
+# NOR DOES GITHUB RUN A WORKFLOW FILE THAT IS A LINK, so one is no caller. What
+# it leads to makes the call, so only the link keeps it from counting.
+ag250_linked_file() {  # ag250_linked_file <name> [<extension>] -- a repository whose .github/workflows/aa.<extension> links to a caller
+  ag250_links "$1" ".github/workflows/aa.${2:-yml}" ../../shared/ci.yml
+  printf "$AG250_CALLER" > "$AG250/$1/shared/ci.yml"
+}
+req AG-250.1
+for ext in yml yaml; do
+  ag250_linked_file "gh-file-$ext" "$ext"
+  ag250_wrote "a linked .$ext file as the only caller: guards.yml is written" "gh-file-$ext" present
+done
+# A real caller beside it still counts. The link's name sorts first, so it would
+# be the one named if it counted.
+ag250_linked_file gh-file-beside
+printf "$AG250_CALLER" > "$AG250/gh-file-beside/.github/workflows/ci.yml"
+AG250_OUT=$(ag250_run gh-file-beside)
+tok 'a linked file beside a regular caller: guards.yml is not written' 'absent' \
+  "$([ -e "$AG250/gh-file-beside/.github/workflows/guards.yml" ] && echo present || echo absent)"
+tok 'and the message names the regular file' \
+  'opt-in: .github/workflows/ci.yml already calls config-check.yml, so .github/workflows/guards.yml was not written' \
+  "$(printf '%s' "$AG250_OUT" | grep 'already calls')"
+req AG-250.2
+ag250_linked_file gh-file-ignored
+echo 'guards.yml' > "$AG250/gh-file-ignored/.gitignore"
+ag250_ignored 'an ignored guards.yml, where the one caller is a linked file' \
+  gh-file-ignored "$AG250_WF" .gitignore:1:guards.yml
 
 req AG-250.3
 tok 'AG_VERSION is plugin.json'"'"'s version' \

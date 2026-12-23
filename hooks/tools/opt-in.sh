@@ -12,8 +12,10 @@
 #   1. refuses, changing nothing and running no `claude`, when it is not run
 #      from the top folder of a git working tree, when `git`, `jq` or `claude`
 #      is not on PATH, when .claude/settings.json is there and is not one JSON
-#      object whose `worktree`, if set, is an object, when the workflow it
-#      would write is there and is not a regular file, when git ignores
+#      object whose `worktree`, if set, is an object, when .github or
+#      .github/workflows is there and is not a real folder, a symbolic link
+#      included (AG-257), when the workflow it would write is there and is not
+#      a regular file, when git ignores
 #      .claude/settings.json, when git ignores that workflow and no other
 #      workflow calls config-check.yml, when git cannot tell, or when a clone
 #      would not have the settings in .claude (AG-255), because
@@ -46,7 +48,18 @@
 # in front of a call on the same line hides it. In another workflow that ends in
 # a second guards.yml, or a refusal when git ignores that one; in guards.yml
 # itself, in being told it does not call config-check.yml. A call that is only
-# text, in a `run:` step, or in a job that never runs, counts.
+# text, in a `run:` step, or in a job that never runs, counts. A workflow file
+# that is a symbolic link is no caller, whatever it links to (AG-257).
+#
+# WHY A LINK IS REFUSED (AG-257). GitHub runs no workflow through one, so an
+# opt-in that counted it left a repository with no config check, and said
+# nothing. Seen on github.com, 2026-12-22, on `push` and `pull_request`: with
+# .github or .github/workflows a link, no run; with a workflow file that is a
+# link, a run that failed as invalid on `push` and none on `pull_request`. Other
+# events were not tried. A linked folder is refused outright, and first: the
+# search would follow it, and finding a caller there skips the question to git
+# that fails beyond a link. A linked file is only left out of the search, so a
+# real caller beside it still counts.
 #
 # WHY AN IGNORED FILE IS REFUSED (AG-253). An ignored file never reaches a
 # commit, so the opt-in would report success and the repository would not have
@@ -248,13 +261,20 @@ elif [ -e "$SETTINGS" ]; then
   jq -e '.worktree == null or (.worktree | type == "object")' "$SETTINGS" >/dev/null \
     || refuse "$SETTINGS sets \"worktree\" to something that is not an object; fix it first"
 fi
+for folder in .github .github/workflows; do
+  if [ -L "$folder" ]; then
+    refuse "$folder is a symbolic link, and GitHub does not run workflows through a link"
+  elif [ -e "$folder" ] && [ ! -d "$folder" ]; then
+    refuse "$folder is there and is not a folder"
+  fi
+done
 if [ -L "$WORKFLOW" ] || { [ -e "$WORKFLOW" ] && [ ! -f "$WORKFLOW" ]; }; then
   refuse "$WORKFLOW is there and is not a regular file"
 fi
 # Where another workflow makes the call, $WORKFLOW is never written (step 4),
 # so whether git ignores it does not matter.
 others=$(for file in .github/workflows/*.yml .github/workflows/*.yaml; do
-  [ "$file" != "$WORKFLOW" ] && [ -f "$file" ] && calls_in "$file" >/dev/null 2>&1 && printf '%s\n' "$file"
+  [ "$file" != "$WORKFLOW" ] && [ ! -L "$file" ] && [ -f "$file" ] && calls_in "$file" >/dev/null 2>&1 && printf '%s\n' "$file"
 done)
 # git answers nothing about a path beyond a symbolic link, so where .claude is
 # one, what is asked about is what would be committed: every link on the way,

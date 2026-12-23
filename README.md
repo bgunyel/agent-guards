@@ -64,7 +64,9 @@ workflow it would write (a `.claude/` line in `.gitignore`, for example): an
 ignored file never reaches a commit. The message names the pattern to narrow.
 It also refuses a `.claude` whose settings a clone would not have: a symbolic
 link that is absolute, leaves the repository or goes through an ignored link,
-or a folder that belongs to a submodule or another repository. It:
+or a folder that belongs to a submodule or another repository. And it refuses a
+`.github` or `.github/workflows` that is a symbolic link or anything else but a
+folder: GitHub does not run workflows through a link. It:
 
 - registers the marketplace and installs the plugin, both in project scope,
   through `claude plugin`;
