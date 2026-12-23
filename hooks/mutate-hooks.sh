@@ -1039,7 +1039,7 @@ opt-in-name-read-as-pattern%tools/opt-in.sh%s/^      git rev-parse -q --verify "
 opt-in-name-read-as-magic%tools/opt-in.sh%s/^  case "\$1" in :\*) asked=.*$/  true/%AG-250.2%caught
 opt-in-index-entry-below-counts%tools/opt-in.sh%s/^      git rev-parse -q --verify ":\$stage:\$1" /      git --literal-pathspecs ls-files --error-unmatch -- "$1" /%AG-250.2%caught
 opt-in-uncommitted-folder-passed-through%tools/opt-in.sh%s/^    comes_with_a_commit "\${through\[i\]}" || {$/    true || {/%AG-250.2%caught
-opt-in-dropped-entry-counts-as-content%tools/opt-in.sh%s/dropped+=("\$file") ;; esac$/true ;; esac/%AG-250.2%caught
+opt-in-dropped-entry-counts-as-content%tools/opt-in.sh%s/dropped\["\$file"\]=1 ;; esac$/true ;; esac/%AG-250.2%caught
 opt-in-repository-without-commit-counts%tools/opt-in.sh%s/^      \*\/) git_from "\$file" .*$/      *\/) return 0 ;;/%AG-250.2%caught
 opt-in-passed-folder-read-as-pattern%tools/opt-in.sh%s/^\( *\)done < <(git --literal-pathspecs /\1done < <(git /%AG-250.2%caught
 opt-in-unanswered-diff-counts-as-content%tools/opt-in.sh%s/ \&\& printf 'answered/; printf 'answered/%AG-250.2%caught
@@ -1074,6 +1074,13 @@ opt-in-advice-repository-asked-for-a-file%tools/opt-in.sh%s/^    if \[ -n "\$kee
 opt-in-advice-tracked-repository-read-as-file%tools/opt-in.sh%s/^      keeper=\$file$/      keeper=; return 0/%AG-262%caught
 opt-in-advice-held-folder-listed%tools/opt-in.sh%s/^    for file in "\${followed\[@\]}" "\${through\[@\]}"; do$/    for file in; do/%AG-262%caught
 opt-in-advice-listed-twice%tools/opt-in.sh%s/^    case "\$todo".*continue ;; esac$/    :/%AG-262%caught
+opt-in-keeper-carried-to-next-folder%tools/opt-in.sh%s/^  keeper=$/  :/%AG-250.2%caught
+opt-in-answer-carried-to-next-folder%tools/opt-in.sh%s/^  local file modes answered=$/  local file modes/%AG-250.2%caught
+opt-in-advice-tracked-file-yields-to-repository%tools/opt-in.sh%s/{ keeper= one=\$file; return 0; }$/{ one=$file; return 0; }/%AG-262%caught
+opt-in-advice-untracked-file-yields-to-repository%tools/opt-in.sh%s/^      \*) keeper= one=\$file; return 0 ;;$/      *) one=$file; return 0 ;;/%AG-262%caught
+opt-in-advice-file-unnamed%tools/opt-in.sh%s/, such as \$one, to keep/, to keep/%AG-262%caught
+opt-in-advice-untracked-named-before-tracked%tools/opt-in.sh%s/ls-files -z -c -- "\$1")$/ls-files -z -c -o --exclude-standard -- "$1")/%AG-262%caught
+opt-in-advice-deleted-walked-for-each-file%tools/opt-in.sh%s/^      \[ -z "\${dropped\["\$file"\]+x}" \] || continue$/      for gone in "${!dropped[@]}"; do [ "$gone" != "$file" ] || continue 2; done/%AG-262%caught
 version-check-project-header-escaped%tools/check-version.sh%s/^PROJECT_HEADER='\^\[\[:space:\]\]\*\[\[\]project\[\]\]/PROJECT_HEADER='^[[:space:]]*\\[project\\]/%AG-15.1%caught
 tag-push-permitted%no-git-push.sh%s/^      3:--push|3:--push=\*) return 0 ;;$/      3:--push|3:--push=*) return 1 ;;/%AG-10.1%caught
 tag-push-any-option-refused%no-git-push.sh%s/^      3:--push|3:--push=\*) return 0 ;;$/      3:--*) return 0 ;;/%AG-10.1%caught

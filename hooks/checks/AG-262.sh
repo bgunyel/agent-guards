@@ -20,15 +20,18 @@ requirement AG-262 <<'REQ'
   have the settings, in place of `.claude/settings.json`: every link followed on
   the way, a parent folder in a target included; the settings file at the path
   they lead to; the workflow; and, for each folder the path steps back out of
-  with `..`, what keeps it, at least one file in it, or, where a commit would
-  hold only repositories there, one of them, the folder itself where it is one.
+  with `..`, what keeps it: at least one file in it, with one named as an
+  example, never a file of a repository there, and a tracked one where there
+  is one; or, where a commit would hold only repositories there, one of them,
+  the folder itself where it is one.
   A folder is not named when it is `.git`, or holds another such folder, a link
   of the list, the settings file, or `guards.yml` where no other workflow makes
   the call. Where another one does, a folder holding that workflow is named all
   the same: "the workflow" does not say which it is. Nothing is listed twice.
   Where `.claude` is an ordinary
   folder or is not there, the block says to commit `.claude/settings.json` and
-  the workflow.
+  the workflow. The time it takes does not grow with the square of the number
+  of files deleted from a folder the path passes through.
 - from: AG-262
 - kind: defect-permitting
 - status: active
@@ -45,15 +48,6 @@ req AG-262
 ag262_list() {  # ag262_list <output>
   printf '%s\n' "$1" | sed -n '/^  - .* Commit these instead:$/,/^  - /s/^      //p'
 }
-# A file in <folder> that a commit can hold, the first git names: one, whatever
-# else the folder holds.
-ag262_one_file() {  # ag262_one_file <repository> <folder>
-  local file
-  while IFS= read -r -d '' file; do
-    case "$file" in */) continue ;; esac
-    if [ -f "$1/$file" ] || [ -L "$1/$file" ]; then printf '%s' "$file"; return; fi
-  done < <(ag250_isolated git -C "$1" --literal-pathspecs ls-files -z -c -o --exclude-standard -- "$2")
-}
 # Commit what the list names, then clone it to <name>.clone and move the original
 # away. What `git add` says is not read: it exits 1 on a tracked path that an
 # ignore line matches, having staged it, so what it did is read off the clone.
@@ -64,9 +58,9 @@ ag262_commit() {  # ag262_commit <name> <list>
       'the link '*) path=${item#the link } ;;
       'the file '*) path=${item#the file } ;;
       'the workflow') path=$AG250_WF ;;
-      'at least one file in '*', to keep that folder')
-        path=${item#at least one file in }
-        path=$(ag262_one_file "$d" "${path%, to keep that folder}") ;;
+      'at least one file in '*', such as '*', to keep that folder')
+        path=${item#*, such as }
+        path=${path%, to keep that folder} ;;
       'the repository '*', to keep the folder '*)
         path=${item#the repository }
         path=${path%, to keep the folder *} ;;
@@ -123,7 +117,7 @@ tok 'a second run that changes nothing says so' \
   "$(printf '%s' "$AG262_OUT" | sed -n '$!p' | tail -n 1)"
 tok 'and it prints the same list' "$AG262_FIRST" "$(ag262_list "$AG262_OUT")"
 ag262_case 'a path through a folder of two files' ag262-files \
-  "$AG262_LINK" "$AG262_FILE" "$AG262_WF" 'at least one file in d, to keep that folder'
+  "$AG262_LINK" "$AG262_FILE" "$AG262_WF" 'at least one file in d, such as d/f, to keep that folder'
 tok 'a path through a folder of two files: the clone holds one of them' 'd/f' \
   "$(cd "$AG250/ag262-files.clone" && find d -type f | LC_ALL=C sort | paste -sd '|' -)"
 # A repository of its own is named as one.
@@ -163,19 +157,28 @@ ag250_links ag262-mixed .claude p/../shared
 ag250_repo ag262-mixed/p/a
 echo z > "$AG250/ag262-mixed/p/z"
 ag262_case 'a path through a folder that holds a repository and a file' ag262-mixed \
-  "$AG262_LINK" "$AG262_FILE" "$AG262_WF" 'at least one file in p, to keep that folder'
+  "$AG262_LINK" "$AG262_FILE" "$AG262_WF" 'at least one file in p, such as p/z, to keep that folder'
 ag250_submodule ag262-mixed-tracked was/a
 mkdir "$AG250/ag262-mixed-tracked/shared"
 echo z > "$AG250/ag262-mixed-tracked/was/z"
 ag250_isolated git -C "$AG250/ag262-mixed-tracked" add was/z
 ln -s was/../shared "$AG250/ag262-mixed-tracked/.claude"
 ag262_case 'a path through a folder that holds a submodule and a tracked file' ag262-mixed-tracked \
-  "$AG262_LINK" "$AG262_FILE" "$AG262_WF" 'at least one file in was, to keep that folder'
+  "$AG262_LINK" "$AG262_FILE" "$AG262_WF" 'at least one file in was, such as was/z, to keep that folder'
 # A tracked link to a folder is a file to git, and no repository.
 ag250_links ag262-link-kept .claude d/../shared d/link ../shared
 ag250_isolated git -C "$AG250/ag262-link-kept" add d
 ag262_case 'a path through a folder whose one tracked file is a link to a folder' ag262-link-kept \
-  "$AG262_LINK" "$AG262_FILE" "$AG262_WF" 'at least one file in d, to keep that folder'
+  "$AG262_LINK" "$AG262_FILE" "$AG262_WF" 'at least one file in d, such as d/link, to keep that folder'
+# The one named is a tracked file where there is one: an untracked one that git
+# lists first may be a stray, and a person would commit it on this advice.
+ag250_links ag262-stray .claude d/../shared
+mkdir "$AG250/ag262-stray/d"
+echo z > "$AG250/ag262-stray/d/z"
+ag250_isolated git -C "$AG250/ag262-stray" add d/z
+echo stray > "$AG250/ag262-stray/d/.env"
+ag262_case 'a path through a folder with a tracked file and an untracked one' ag262-stray \
+  "$AG262_LINK" "$AG262_FILE" "$AG262_WF" 'at least one file in d, such as d/z, to keep that folder'
 # What a commit would drop keeps nothing, so it is not what is named.
 ag250_links ag262-dropped .claude was/../shared
 mkdir "$AG250/ag262-dropped/was"
@@ -199,7 +202,7 @@ ag250_links ag262-deeper .claude a/b/../../shared
 mkdir -p "$AG250/ag262-deeper/a/b"
 echo f > "$AG250/ag262-deeper/a/b/f"
 ag262_case 'a path through a folder and the one holding it' ag262-deeper \
-  "$AG262_LINK" "$AG262_FILE" "$AG262_WF" 'at least one file in a/b, to keep that folder'
+  "$AG262_LINK" "$AG262_FILE" "$AG262_WF" 'at least one file in a/b, such as a/b/f, to keep that folder'
 ag250_links ag262-settings-folder .claude shared/../shared
 ag262_case 'a path through the folder the settings are in' ag262-settings-folder \
   "$AG262_LINK" "$AG262_FILE" "$AG262_WF"
@@ -214,14 +217,51 @@ ag250_links ag262-caller .claude .github/workflows/../../shared
 mkdir -p "$AG250/ag262-caller/.github/workflows"
 printf "$AG250_CALLER" > "$AG250/ag262-caller/.github/workflows/ci.yml"
 ag262_case 'a path through the workflows folder, where another workflow makes the call' ag262-caller \
-  "$AG262_LINK" "$AG262_FILE" "$AG262_WF" 'at least one file in .github/workflows, to keep that folder'
+  "$AG262_LINK" "$AG262_FILE" "$AG262_WF" 'at least one file in .github/workflows, such as .github/workflows/ci.yml, to keep that folder'
 
 # NOTHING IS LISTED TWICE.
 ag250_links ag262-twice .claude d/../d/../l/../l l shared
 mkdir "$AG250/ag262-twice/d"
 echo f > "$AG250/ag262-twice/d/f"
 ag262_case 'a path that passes a folder and a link twice' ag262-twice \
-  "$AG262_LINK" 'the link l' "$AG262_FILE" "$AG262_WF" 'at least one file in d, to keep that folder'
+  "$AG262_LINK" 'the link l' "$AG262_FILE" "$AG262_WF" 'at least one file in d, such as d/f, to keep that folder'
+
+# NOTHING ONE FOLDER ANSWERS IS CARRIED TO THE NEXT. A repository in the first
+# folder the path passes through does not keep the empty one after it.
+req AG-250.2
+ag250_links ag262-carried .claude nested/../empty/../shared
+ag250_repo ag262-carried/nested
+mkdir "$AG250/ag262-carried/empty"
+ag250_refused 'a link through a repository and then an empty folder' ag262-carried \
+  '.claude links to nested/../empty/../shared, which goes through empty, and git would commit nothing in that folder'
+# Nor does diff-files having answered for the first stand for the second.
+ag250_links ag262-unanswered .claude a/../b/../shared a/file ../shared b/file ../shared
+ag250_isolated git -C "$AG250/ag262-unanswered" add a b
+AG262_DIFF="$AG250/git-diff-stub-b"
+mkdir -p "$AG262_DIFF"
+printf '#!/bin/bash\ncase " $* " in *" diff-files "*" b ") exit 128 ;; esac\nexec "%s" "$@"\n' "$(command -v git)" > "$AG262_DIFF/git"
+chmod +x "$AG262_DIFF/git"
+ag250_refused 'a link through two folders, where git diff-files fails on the second' ag262-unanswered \
+  '.claude links to a/../b/../shared, which goes through b, and git would commit nothing in that folder' \
+  . "$AG262_DIFF:$AG250_STUB:$PATH"
+req AG-262
+
+# THE TIME. Every file git tracks under a passed-through folder is looked up
+# among those deleted from it; a walk over the deleted ones for each did not end
+# in minutes at this size, and a run that does not end looks like a hang. The
+# bound is far above what the run takes on a busy machine.
+ag250_links ag262-many .claude d/../shared
+mkdir "$AG250/ag262-many/d"
+(cd "$AG250/ag262-many/d" && seq -f 'f%g' 1 10000 | xargs touch)
+echo z > "$AG250/ag262-many/d/z"
+ag250_isolated git -C "$AG250/ag262-many" add d
+find "$AG250/ag262-many/d" -name 'f*' -delete
+: > "$AG250/ag262-many.log"
+AG262_OUT=$(cd "$AG250/ag262-many" && AG250_LOG="$AG250/ag262-many.log" PATH="$AG250_STUB:$PATH" \
+  ag250_isolated timeout 60 bash "$HOOKS/tools/opt-in.sh" 2>&1 < /dev/null); AG262_ST=$?
+tok 'ten thousand files deleted from a passed-through folder: it answers within a minute' 'exit 0' "exit $AG262_ST"
+tok 'and names the file that is left' 'at least one file in d, such as d/z, to keep that folder' \
+  "$(ag262_list "$AG262_OUT" | tail -n 1)"
 
 # CONTROLS: where .claude is no link the output is as it was.
 AG262_PIN=$(sed -n 's/^AG_VERSION=\(.*\)$/\1/p' "$HOOKS/tools/opt-in.sh")

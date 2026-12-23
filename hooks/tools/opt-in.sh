@@ -40,7 +40,8 @@
 #      commit .claude/settings.json and the workflow, or, where .claude is a
 #      symbolic link, a list of what to commit in their place (AG-262): every
 #      link followed, the settings file at the path they lead to, the workflow,
-#      and what keeps each folder the path only passes through.
+#      and what keeps each folder the path only passes through, with a file or a
+#      repository that does.
 #
 # Those are the four things config-check requires of .claude/settings.json and
 # of the repository's CI. The README's install gave two of them, so a
@@ -198,35 +199,39 @@ refuse_if_foreign() {  # refuse_if_foreign <folder> -- refuse when it is not in 
 # merge's conflict that has no stage 2. An untracked name ending in `/` is a
 # repository, which git can add only when it has a commit. git failing is a no.
 #
-# It leaves in $keeper what has to be named to keep the folder (AG-262): nothing
-# where a file in it will do, and else one of the repositories a commit would
-# hold there, the folder itself where it is one. Of the tracked entries it keeps,
+# It leaves what has to be named to keep the folder (AG-262): in $keeper, one of
+# the repositories a commit would hold there, the folder itself where it is one;
+# or, $keeper empty, in $one, a file in it that this repository holds or would
+# take. A file of one of those repositories is not such a file: git add exits 0
+# on it and stages nothing. A tracked file is named before an untracked one,
+# which may be a stray nobody meant to commit. Of the tracked entries it keeps,
 # one that is a folder on disk is a repository: a submodule, or one that stands
 # where a file was.
-keeper=
+# What add -A would drop is looked up by name, not by a walk over the list of it,
+# whose time grows with the square of the files deleted.
+keeper= one=
 comes_with_a_commit() {
-  local file modes gone dropped=() answered=
+  local file modes answered=
+  local -A dropped=()
   keeper=
-  while IFS= read -r -d '' file; do
-    case "$file" in
-      */) git_from "$file" rev-parse -q --verify HEAD >/dev/null 2>&1 && keeper=${file%/} ;;
-      *) keeper=; return 0 ;;
-    esac
-  done < <(git --literal-pathspecs ls-files -z -o --exclude-standard -- "$1")
   while IFS= read -r -d '' modes; do
     if [ "$modes" = answered ]; then answered=1; break; fi
     IFS= read -r -d '' file
-    case "$modes" in :??????' 000000 '*) dropped+=("$file") ;; esac
+    case "$modes" in :??????' 000000 '*) dropped["$file"]=1 ;; esac
   done < <(git --literal-pathspecs diff-files -z --raw --ignore-submodules=dirty -- "$1" && printf 'answered\0')
   if [ -n "$answered" ]; then
     while IFS= read -r -d '' file; do
-      for gone in ${dropped[@]+"${dropped[@]}"}; do
-        [ "$gone" != "$file" ] || continue 2
-      done
-      [ -d "$file" ] && [ ! -L "$file" ] || { keeper=; return 0; }
+      [ -z "${dropped["$file"]+x}" ] || continue
+      [ -d "$file" ] && [ ! -L "$file" ] || { keeper= one=$file; return 0; }
       keeper=$file
     done < <(git --literal-pathspecs ls-files -z -c -- "$1")
   fi
+  while IFS= read -r -d '' file; do
+    case "$file" in
+      */) git_from "$file" rev-parse -q --verify HEAD >/dev/null 2>&1 && keeper=${file%/} ;;
+      *) keeper= one=$file; return 0 ;;
+    esac
+  done < <(git --literal-pathspecs ls-files -z -o --exclude-standard -- "$1")
   [ -n "$keeper" ]
 }
 
@@ -349,7 +354,7 @@ if [ -e "${SETTINGS%/*}" ] || [ -L "${SETTINGS%/*}" ]; then
     if [ -n "$keeper" ]; then
       keeps+=("the repository $keeper, to keep the folder ${through[i]}")
     else
-      keeps+=("at least one file in ${through[i]}, to keep that folder")
+      keeps+=("at least one file in ${through[i]}, such as $one, to keep that folder")
     fi
   done
 fi
