@@ -235,6 +235,22 @@ mkdir "$AG250/ag262-intended-beside/shared"
 ln -s d/../shared "$AG250/ag262-intended-beside/.claude"
 ag262_case 'a path through a folder with a submodule and a file only meant to be added' ag262-intended-beside \
   "$AG262_LINK" "$AG262_FILE" "$AG262_WF" 'the repository d/m, to keep the folder d'
+# Such an entry can be a repository, and then it is named as one, the folder
+# itself included: there is no file there to choose. A link to a folder is not.
+ag250_links ag262-intended-repository .claude d/../shared
+ag250_repo ag262-intended-repository/d
+ag250_isolated git -C "$AG250/ag262-intended-repository" add -N d
+ag262_case 'a path through a repository that is only meant to be added' ag262-intended-repository \
+  "$AG262_LINK" "$AG262_FILE" "$AG262_WF" 'the repository d, to keep the folder d'
+ag250_links ag262-intended-holds .claude d/../shared
+ag250_repo ag262-intended-holds/d/r
+ag250_isolated git -C "$AG250/ag262-intended-holds" add -N d/r
+ag262_case 'a path through a folder that holds only a repository only meant to be added' ag262-intended-holds \
+  "$AG262_LINK" "$AG262_FILE" "$AG262_WF" 'the repository d/r, to keep the folder d'
+ag250_links ag262-intended-link .claude d/../shared d/link ../shared
+ag250_isolated git -C "$AG250/ag262-intended-link" add -N d/link
+ag262_case 'a path through a folder whose one entry, only meant to be added, is a link to a folder' ag262-intended-link \
+  "$AG262_LINK" "$AG262_FILE" "$AG262_WF" "$(ag262_chosen d)"
 # A file in a merge's conflict is tracked, and is not such an entry.
 ag250_links ag262-conflict .claude d/../shared
 mkdir "$AG250/ag262-conflict/d"

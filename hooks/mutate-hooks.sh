@@ -1087,8 +1087,10 @@ opt-in-advice-file-carried-to-next-folder%tools/opt-in.sh%s/^      \*) keeper= o
 opt-in-advice-choice-without-its-warning%tools/opt-in.sh%s/, not one inside a repository there,/,/%AG-262%caught
 opt-in-advice-intended-entry-not-marked%tools/opt-in.sh%s/^      ':000000 '\*' A') intended\["\$file"\]=1 ;;$/      ':000000 '*' A') : ;;/%AG-262%caught
 opt-in-advice-intended-entry-named%tools/opt-in.sh%s/^      \[ -z "\${intended\["\$file"\]+x}" \] || continue$/      :/%AG-262%caught
-opt-in-intended-entry-keeps-nothing%tools/opt-in.sh%s/^           for file in "\${!intended\[@\]}"; do printf .*$/           :)/%AG-262%caught
+opt-in-intended-entry-keeps-nothing%tools/opt-in.sh%s/^             printf .*$/             :/%AG-262%caught
 opt-in-advice-conflict-read-as-intended%tools/opt-in.sh%s/^      ':000000 '\*' A') /      ':000000 '*) /%AG-262%caught
+opt-in-advice-intended-repository-read-as-file%tools/opt-in.sh%s/^\( *\)\[ -d "\$file" \] \&\& \[ ! -L "\$file" \] \&\& file+=\/$/\1:/%AG-262%caught
+opt-in-advice-intended-link-read-as-repository%tools/opt-in.sh%s/^\( *\)\[ -d "\$file" \] \&\& \[ ! -L "\$file" \] \&\& file+=\/$/\1[ -d "$file" ] \&\& file+=\//%AG-262%caught
 version-check-project-header-escaped%tools/check-version.sh%s/^PROJECT_HEADER='\^\[\[:space:\]\]\*\[\[\]project\[\]\]/PROJECT_HEADER='^[[:space:]]*\\[project\\]/%AG-15.1%caught
 tag-push-permitted%no-git-push.sh%s/^      3:--push|3:--push=\*) return 0 ;;$/      3:--push|3:--push=*) return 1 ;;/%AG-10.1%caught
 tag-push-any-option-refused%no-git-push.sh%s/^      3:--push|3:--push=\*) return 0 ;;$/      3:--*) return 0 ;;/%AG-10.1%caught

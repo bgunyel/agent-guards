@@ -240,7 +240,11 @@ comes_with_a_commit() {
       *) keeper= one=; return 0 ;;
     esac
   done < <(git --literal-pathspecs ls-files -z -o --exclude-standard -- "$1"
-           for file in "${!intended[@]}"; do printf '%s\0' "$file"; done)
+           # Written as ls-files -o writes one: a repository ends in /.
+           for file in "${!intended[@]}"; do
+             [ -d "$file" ] && [ ! -L "$file" ] && file+=/
+             printf '%s\0' "$file"
+           done)
   [ -n "$keeper" ]
 }
 
