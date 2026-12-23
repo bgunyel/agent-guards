@@ -22,8 +22,11 @@ requirement AG-262 <<'REQ'
   they lead to; the workflow; and, for each folder the path steps back out of
   with `..`, what keeps it, at least one file in it, or, where a commit would
   hold only repositories there, one of them, the folder itself where it is one.
-  A folder is not named when it holds another item of the list, another such
-  folder, or is `.git`. Nothing is listed twice. Where `.claude` is an ordinary
+  A folder is not named when it is `.git`, or holds another such folder, a link
+  of the list, the settings file, or `guards.yml` where no other workflow makes
+  the call. Where another one does, a folder holding that workflow is named all
+  the same: "the workflow" does not say which it is. Nothing is listed twice.
+  Where `.claude` is an ordinary
   folder or is not there, the block says to commit `.claude/settings.json` and
   the workflow.
 - from: AG-262
@@ -52,9 +55,8 @@ ag262_one_file() {  # ag262_one_file <repository> <folder>
   done < <(ag250_isolated git -C "$1" --literal-pathspecs ls-files -z -c -o --exclude-standard -- "$2")
 }
 # Commit what the list names, then clone it to <name>.clone and move the original
-# away. An item of no form the list has is added as a path, so git refuses it.
-# `git add` also exits 1 on a tracked path that an ignore line matches, so what
-# it did is read off the clone.
+# away. What `git add` says is not read: it exits 1 on a tracked path that an
+# ignore line matches, having staged it, so what it did is read off the clone.
 ag262_commit() {  # ag262_commit <name> <list>
   local d="$AG250/$1" item path
   while IFS= read -r item; do
@@ -93,13 +95,9 @@ ag262_case() {
 AG262_LINK='the link .claude'
 AG262_FILE='the file shared/settings.json'
 AG262_WF='the workflow'
-# ag262_folder <name> <target> -- .claude links to <target>, which leads to shared
-ag262_folder() {
-  ag250_links "$1" .claude "$2"
-}
 
 # THE LINKS AND THE FILE.
-ag262_folder ag262-plain shared
+ag250_links ag262-plain .claude shared
 ag262_case 'a link to a folder' ag262-plain "$AG262_LINK" "$AG262_FILE" "$AG262_WF"
 ag250_links ag262-chain .claude l2 l2 cfg/real
 mkdir -p "$AG250/ag262-chain/cfg/real"
@@ -113,7 +111,7 @@ ag250_links ag262-top .claude .
 ag262_case 'a link to the top folder' ag262-top "$AG262_LINK" 'the file settings.json' "$AG262_WF"
 
 # A FOLDER THE PATH ONLY PASSES THROUGH. One file keeps it.
-ag262_folder ag262-files d/../shared
+ag250_links ag262-files .claude d/../shared
 mkdir "$AG250/ag262-files/d"
 echo f > "$AG250/ag262-files/d/f"
 echo g > "$AG250/ag262-files/d/g"
@@ -129,15 +127,15 @@ ag262_case 'a path through a folder of two files' ag262-files \
 tok 'a path through a folder of two files: the clone holds one of them' 'd/f' \
   "$(cd "$AG250/ag262-files.clone" && find d -type f | LC_ALL=C sort | paste -sd '|' -)"
 # A repository of its own is named as one.
-ag262_folder ag262-repository nested/../shared
+ag250_links ag262-repository .claude nested/../shared
 ag250_repo ag262-repository/nested
 ag262_case 'a path through a repository' ag262-repository \
   "$AG262_LINK" "$AG262_FILE" "$AG262_WF" 'the repository nested, to keep the folder nested'
-ag262_folder ag262-holds-repository p/../shared
+ag250_links ag262-holds-repository .claude p/../shared
 ag250_repo ag262-holds-repository/p/r
 ag262_case 'a path through a folder that holds only a repository' ag262-holds-repository \
   "$AG262_LINK" "$AG262_FILE" "$AG262_WF" 'the repository p/r, to keep the folder p'
-ag262_folder ag262-beside-ignored p/../shared
+ag250_links ag262-beside-ignored .claude p/../shared
 ag250_repo ag262-beside-ignored/p/r
 echo x > "$AG250/ag262-beside-ignored/p/junk"
 echo 'junk' > "$AG250/ag262-beside-ignored/.gitignore"
@@ -161,7 +159,7 @@ ag262_case 'a path through a folder that holds only a submodule' ag262-holds-sub
   "$AG262_LINK" "$AG262_FILE" "$AG262_WF" 'the repository was/m, to keep the folder was'
 # A file in the folder wins over a repository there, whichever git names first,
 # tracked or not.
-ag262_folder ag262-mixed p/../shared
+ag250_links ag262-mixed .claude p/../shared
 ag250_repo ag262-mixed/p/a
 echo z > "$AG250/ag262-mixed/p/z"
 ag262_case 'a path through a folder that holds a repository and a file' ag262-mixed \
@@ -173,8 +171,13 @@ ag250_isolated git -C "$AG250/ag262-mixed-tracked" add was/z
 ln -s was/../shared "$AG250/ag262-mixed-tracked/.claude"
 ag262_case 'a path through a folder that holds a submodule and a tracked file' ag262-mixed-tracked \
   "$AG262_LINK" "$AG262_FILE" "$AG262_WF" 'at least one file in was, to keep that folder'
+# A tracked link to a folder is a file to git, and no repository.
+ag250_links ag262-link-kept .claude d/../shared d/link ../shared
+ag250_isolated git -C "$AG250/ag262-link-kept" add d
+ag262_case 'a path through a folder whose one tracked file is a link to a folder' ag262-link-kept \
+  "$AG262_LINK" "$AG262_FILE" "$AG262_WF" 'at least one file in d, to keep that folder'
 # What a commit would drop keeps nothing, so it is not what is named.
-ag262_folder ag262-dropped was/../shared
+ag250_links ag262-dropped .claude was/../shared
 mkdir "$AG250/ag262-dropped/was"
 echo x > "$AG250/ag262-dropped/was/file"
 ag250_isolated git -C "$AG250/ag262-dropped" add was
@@ -183,7 +186,7 @@ mkdir "$AG250/ag262-dropped/was/file"
 ag250_repo ag262-dropped/was/r
 ag262_case 'a path through a folder whose one file is deleted, beside a repository' ag262-dropped \
   "$AG262_LINK" "$AG262_FILE" "$AG262_WF" 'the repository was/r, to keep the folder was'
-ag262_folder ag262-was-file nested/../shared
+ag250_links ag262-was-file .claude nested/../shared
 echo x > "$AG250/ag262-was-file/nested"
 ag250_isolated git -C "$AG250/ag262-was-file" add nested
 rm "$AG250/ag262-was-file/nested"
@@ -192,22 +195,22 @@ ag262_case 'a path through a repository where a tracked file was' ag262-was-file
   "$AG262_LINK" "$AG262_FILE" "$AG262_WF" 'the repository nested, to keep the folder nested'
 
 # A FOLDER SOMETHING ELSE ON THE LIST IS IN IS NOT NAMED.
-ag262_folder ag262-deeper a/b/../../shared
+ag250_links ag262-deeper .claude a/b/../../shared
 mkdir -p "$AG250/ag262-deeper/a/b"
 echo f > "$AG250/ag262-deeper/a/b/f"
 ag262_case 'a path through a folder and the one holding it' ag262-deeper \
   "$AG262_LINK" "$AG262_FILE" "$AG262_WF" 'at least one file in a/b, to keep that folder'
-ag262_folder ag262-settings-folder shared/../shared
+ag250_links ag262-settings-folder .claude shared/../shared
 ag262_case 'a path through the folder the settings are in' ag262-settings-folder \
   "$AG262_LINK" "$AG262_FILE" "$AG262_WF"
-ag262_folder ag262-git .git/../shared
+ag250_links ag262-git .claude .git/../shared
 ag262_case 'a path through .git' ag262-git "$AG262_LINK" "$AG262_FILE" "$AG262_WF"
-ag262_folder ag262-workflows .github/workflows/../../shared
+ag250_links ag262-workflows .claude .github/workflows/../../shared
 mkdir -p "$AG250/ag262-workflows/.github/workflows"
 ag262_case 'a path through the folder the workflow is written in' ag262-workflows \
   "$AG262_LINK" "$AG262_FILE" "$AG262_WF"
 # With another caller no guards.yml is written, so the folder is named.
-ag262_folder ag262-caller .github/workflows/../../shared
+ag250_links ag262-caller .claude .github/workflows/../../shared
 mkdir -p "$AG250/ag262-caller/.github/workflows"
 printf "$AG250_CALLER" > "$AG250/ag262-caller/.github/workflows/ci.yml"
 ag262_case 'a path through the workflows folder, where another workflow makes the call' ag262-caller \

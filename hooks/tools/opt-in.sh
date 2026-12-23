@@ -338,8 +338,11 @@ if [ -e "${SETTINGS%/*}" ] || [ -L "${SETTINGS%/*}" ]; then
       refuse_if_ignored "${through[i]}"
       refuse "${through_by[i]}, which goes through ${through[i]}, and git would commit nothing in that folder, so a clone would not have it"
     }
-    # What keeps it is listed (step 5), unless something else listed is in it: a
-    # link, or a folder further down, which is kept for its own sake.
+    # What keeps it is listed (step 5), unless a listed link is in it, or a
+    # folder further down, which is kept for its own sake; the loop above has
+    # left out one that holds the settings file or a guards.yml written here.
+    # A folder that holds another workflow's call is listed all the same: "the
+    # workflow" does not say which it is.
     for file in "${followed[@]}" "${through[@]}"; do
       case "$file" in "${through[i]}"/*) continue 2 ;; esac
     done
