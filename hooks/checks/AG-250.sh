@@ -987,6 +987,16 @@ for how in 'empty:../shared:shared' 'dangling:../nothere:nothere'; do
   ag250_links "gh-github-$name" .github "$bare"
   ag250_linked_folder "a linked .github, $name, with no other caller" "gh-github-$name" .github
 done
+# To a file, and by an absolute path. The absolute one has a caller behind it:
+# without one, git's own refusal would still give exit 1.
+ag250_links gh-github-tofile .github shared/notes
+: > "$AG250/gh-github-tofile/shared/notes"
+ag250_linked_folder 'a linked .github that leads to a file' gh-github-tofile .github
+ag250_links gh-github-absolute .github "$AG250/gh-github-elsewhere"
+mkdir -p "$AG250/gh-github-elsewhere/workflows"
+printf "$AG250_CALLER" > "$AG250/gh-github-elsewhere/workflows/ci.yml"
+ag250_linked_folder 'an absolute .github link whose workflow calls config-check.yml' \
+  gh-github-absolute .github
 # Anything else that is not a folder is refused as one, before claude is run. A
 # committed link that git checks out with core.symlinks=false is such a file.
 ag250_repo gh-github-file
@@ -1012,6 +1022,14 @@ for ext in yml yaml; do
   ag250_linked_file "gh-file-$ext" "$ext"
   ag250_wrote "a linked .$ext file as the only caller: guards.yml is written" "gh-file-$ext" present
 done
+# Whatever it links to: a file beside it, inside .github, and an absolute path.
+ag250_links gh-file-inside .github/workflows/aa.yml caller.txt
+printf "$AG250_CALLER" > "$AG250/gh-file-inside/.github/workflows/caller.txt"
+ag250_wrote 'a linked file that leads inside .github, as the only caller: guards.yml is written' \
+  gh-file-inside present
+ag250_links gh-file-absolute .github/workflows/aa.yml "$AG250/gh-file-elsewhere.yml"
+printf "$AG250_CALLER" > "$AG250/gh-file-elsewhere.yml"
+ag250_wrote 'an absolute linked file as the only caller: guards.yml is written' gh-file-absolute present
 # A real caller beside it still counts. The link's name sorts first, so it would
 # be the one named if it counted.
 ag250_linked_file gh-file-beside
