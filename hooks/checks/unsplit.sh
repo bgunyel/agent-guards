@@ -5191,8 +5191,9 @@ says "$NOT_A_REPO" no-git-push.sh 'could not be resolved' \
 # before it loads lib/command-scan.sh, so a shared function would cost a library
 # load on every git command -- and the behavioural checks above held the copies
 # to one answer only at the cases they name. So the text is held too, the way the
-# dev-branch derivation is: each file defines it once, the two are equal, and
-# each is the function as pinned here.
+# dev-branch derivation is: each guard defines it once, the two are equal, and
+# each is the function as pinned here. The session report's copy, AG-258's, is
+# held to the same pin by checks/AG-258.sh.
 #
 # CDPATH is why the text matters. git prints `.git` at the root of a checkout,
 # and `cd .git` looks that name up through CDPATH before the working directory,
@@ -5214,7 +5215,7 @@ tok 'no-git-push.sh defines canonical_dir exactly once' \
     '1' "$(grep -c '^canonical_dir() {$' "$HOOKS/no-git-push.sh")"
 tok 'and no-work-on-stale-branch.sh defines it exactly once' \
     '1' "$(grep -c '^canonical_dir() {$' "$HOOKS/no-work-on-stale-branch.sh")"
-tok 'the two copies of canonical_dir are identical' \
+tok "the two guards' copies of canonical_dir are identical" \
     "$(canonical_dir_text "$HOOKS/no-git-push.sh")" \
     "$(canonical_dir_text "$HOOKS/no-work-on-stale-branch.sh")"
 tok 'no-git-push.sh holds canonical_dir as pinned here' \
@@ -5989,12 +5990,14 @@ tok 'settings.json runs the guard on every Bash command' \
 REPORT_TIMEOUT=$(jq -r '.hooks.SessionStart[]?.hooks[]? | select(.command | contains("report-stale-branches")) | .timeout' "$SETTINGS" 2>/dev/null)
 req FR-43
 tok 'the report hook outlasts its own network calls' '50' "$REPORT_TIMEOUT"
-# All three budgets, summed off the script. The END guard makes a renamed or
-# deleted budget print nothing rather than a smaller sum, which is the permitting
-# direction: a sum that lost a term would compare favourably and say nothing.
-BUDGET_SUM=$(awk -F= '/^FETCH_TIMEOUT=[0-9]+$/ || /^SETTINGS_TIMEOUT=[0-9]+$/ || /^PRS_TIMEOUT=[0-9]+$/ { s += $2; n += 1 }
-                      END { if (n == 3) print s }' "$HOOKS/report-stale-branches.sh")
-tok 'the report sets three budgets, and this is their sum' '35' "$BUDGET_SUM"
+# Every budget, summed off the script: the network calls' and, since AG-258, the
+# read of the hook's input, which is closed at once and leaves the cap as it was.
+# The END guard makes a renamed or deleted budget print nothing rather than a
+# smaller sum, which is the permitting direction: a sum that lost a term would
+# compare favourably and say nothing.
+BUDGET_SUM=$(awk -F= '/^FETCH_TIMEOUT=[0-9]+$/ || /^SETTINGS_TIMEOUT=[0-9]+$/ || /^PRS_TIMEOUT=[0-9]+$/ || /^INPUT_TIMEOUT=[0-9]+$/ { s += $2; n += 1 }
+                      END { if (n == 4) print s }' "$HOOKS/report-stale-branches.sh")
+tok 'the report sets four budgets, and this is their sum' '37' "$BUDGET_SUM"
 # Redundant with the two literals above by arithmetic, and kept for the reason
 # the guard-equals-report check above is kept: it is the line that states the
 # property the other two only imply, and it is the one still standing the day
@@ -8215,6 +8218,9 @@ says "$ON_DEV" "$(nolib_path no-commit-to-main.sh)" 'no-commit-to-main.sh could 
   'the refusal names this hook and not one of its three siblings' 'ls'
 says "$ON_DEV" "$(nolib_path no-commit-to-main.sh)" 'Refusing rather than permitting' \
   'and says that it is refusing rather than permitting' 'ls'
+req AG-258.4
+says "$ON_DEV" "$(nolib_path no-commit-to-main.sh)" 'whether this command touches main or a dev-NN branch' \
+  'and, since AG-258, names a dev branch beside main' 'ls'
 
 echo "--- no-work-on-stale-branch.sh, the one that had it right ---"
 # Its guard is the one that is scoped rather than unconditional, and the scope is
@@ -11831,7 +11837,7 @@ MUT_ROWS=$(awk '/^MUTATIONS=\$\(cat <</ { f = 1; next }
 # moves when a mutation is registered, which is the edit it is here to make
 # visible.
 tok 'the registry holds as many mutations as this suite expects' \
-    '284' "$(printf '%s\n' "$MUT_ROWS" | grep -c '%')"
+    '296' "$(printf '%s\n' "$MUT_ROWS" | grep -c '%')"
 MUT_BAD=
 MUT_OUTCOMES=
 mapfile -t MUT_REQ_SPLIT < <(requirements_split "$HOOKS/requirements.md")
@@ -11960,7 +11966,7 @@ tok 'one registered mutation is expected not to apply' \
 tok 'and one is expected to survive, being registered against the wrong requirement' \
     '1' "$(printf '%s' "$MUT_OUTCOMES" | grep -c '^survived$')"
 tok 'and every other registered mutation is expected to be caught' \
-    '282' "$(printf '%s' "$MUT_OUTCOMES" | grep -c '^caught$')"
+    '294' "$(printf '%s' "$MUT_OUTCOMES" | grep -c '^caught$')"
 
 # ISSUE #148: EVERY COUNT ABOUT THE REGISTRY IS DERIVED BY `--list`, AND THE
 # DISTINCTION THAT SAYS WHICH NUMBERS THIS FILE STILL WRITES AS LITERALS.

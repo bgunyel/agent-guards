@@ -70,7 +70,12 @@
 # `git branch -f` and `git fetch origin dev-NN:dev-NN` move a branch without
 # writing a commit and are not matched.
 #
-# COSTS, TAKEN KNOWINGLY. `cd <dir> && git merge ...`, and likewise the other
+# COSTS, TAKEN KNOWINGLY. The wrapper rule is a loose match on raw text, so on
+# every branch a wrapped read that only names a verb is refused, `bash -c "git
+# log --grep merge"` among them, and so is a wrapper beside any text holding
+# `git`, inside a longer word too, with a verb behind it: `echo "a legit merge"`.
+# Asking for a word boundary in front of `git` would permit what is refused
+# today, so it is not asked. `cd <dir> && git merge ...`, and likewise the other
 # four, is refused everywhere, main and worktree branches included, as `cd <dir>
 # && git commit` is; the way through is two commands. A wrapped continuation,
 # `bash -c "git rebase --continue"`, is refused everywhere, because nothing can
@@ -148,8 +153,8 @@ PUSH_REFUSE="Blocked: pushing to main. main is only ever updated by pull request
 ELSEWHERE_REFUSE="Blocked: this command moves git somewhere else before writing a commit or pushing, so whether it lands on main or on a dev-NN branch cannot be judged from here. main is closed to everything but a pull request, and an agent commits on no dev-NN branch. Run the command plainly, from your worktree branch."
 
 # The subcommands that write a commit beside `commit` itself, as one expression:
-# cs_git_args takes the subcommand it looks for as a regular expression, so the
-# five cost one read of a command and not five, on a hook every Bash call runs.
+# cs_git_args takes the subcommand it looks for as a regular expression, so
+# writes_commit asks one question of a command and not one for each verb.
 OTHER_WRITERS='(merge|cherry-pick|revert|rebase|am)'
 
 # A commit or a push inside a wrapper is refused outright, as in both siblings,
@@ -181,18 +186,31 @@ if echo "$COMMAND" | grep -qE "$CS_WRAPPER_RE" \
   exit 2
 fi
 
+# Only a fragment that opens with `git` is asked about any verb below:
+# cs_git_args matches no other, and every question put to it starts a process,
+# for every fragment, on a hook that permits when it outruns its timeout. Every
+# loop below reads this list, and a command that leaves it empty has nothing
+# here to judge. -a, so that no byte makes grep answer "binary file" instead of
+# the lines.
+GIT_CMDS=$(printf '%s\n' "$CMDS" | grep -a '^[[:space:]]*git')
+[ -n "$GIT_CMDS" ] || exit 0
+
 # Does this command write a commit? WRITES is `commit` or `other`, and empty
-# where it does not. A continuation is asked about as the first argument and
-# nowhere else, and never of commit: read anywhere on the line, the text of a
-# commit message is an option.
+# where it does not. A command that writes none costs one read here; which of
+# the two it is, is asked only of one that does. A continuation is asked about
+# as the first argument and nowhere else, and never of commit: read anywhere on
+# the line, the text of a commit message is an option.
 writes_commit() {  # writes_commit <command>
   local RAW
   WRITES=
+  cs_git_args "(commit|$OTHER_WRITERS)" <<<"$1" >/dev/null || return 1
   if cs_git_args commit <<<"$1" >/dev/null; then
     WRITES=commit
     return 0
   fi
-  RAW=$(cs_git_args "$OTHER_WRITERS" <<<"$1") || return 1
+  # Captured only here: `$( )` forks a shell, which a fragment that writes no
+  # commit should not pay for.
+  RAW=$(cs_git_args "$OTHER_WRITERS" <<<"$1")
   case "${RAW%%[[:space:]]*}" in
     --continue|--abort|--skip|--quit) return 1 ;;
   esac
@@ -209,7 +227,7 @@ while IFS= read -r CMD; do
     break
   fi
 done <<CMDLIST
-$CMDS
+$GIT_CMDS
 CMDLIST
 [ -n "$HAVE" ] || exit 0
 
@@ -240,7 +258,7 @@ while IFS= read -r CMD; do
     exit 2
   fi
 done <<CMDLIST
-$CMDS
+$GIT_CMDS
 CMDLIST
 
 # git's own directory options, matched only where git accepts them -- in front
@@ -271,8 +289,12 @@ DEV=$(git for-each-ref --format='%(refname:lstrip=2)' 'refs/remotes/origin/dev-*
 }
 
 # A stash takes a person's edits with the agent's own unless it is told which
-# files, and every worktree reads one stash, so the message says both.
-CARRY_OVER="To carry uncommitted work over, run as two commands: git stash push -u -- <your own files>, then git stash pop in the new worktree. Name only your own files, since a bare git stash takes a person's edits too, and the stash is shared by all worktrees, so pop your own entry."
+# files, and every worktree reads one stash, so the message says both. A `git
+# pull` this hook permits can stop on a conflict here, git then asks for the
+# commit this refuses, and no stash carries unmerged files: --abort is named,
+# and only for the agent's own pull, since it discards a person's resolutions.
+# --continue is not named, because it commits on the dev branch.
+CARRY_OVER="To carry uncommitted work over, run as two commands: git stash push -u -- <your own files>, then git stash pop in the new worktree. Name only your own files, since a bare git stash takes a person's edits too, and the stash is shared by all worktrees, so pop your own entry. If a git pull you ran stopped on a conflict here, git merge --abort undoes it; a stash cannot carry unmerged files."
 
 refuse_on_main() {
   echo "Blocked: committing to main. main is only ever updated by pull request, and an agent commits on no dev-NN branch either. Work on a worktree branch of your own: $(worktree_command)" >&2
@@ -389,7 +411,7 @@ while IFS= read -r CMD; do
     check_push "$(printf '%s' "$ARGS" | tr -d '\042\047')" || exit 2
   fi
 done <<CMDLIST
-$CMDS
+$GIT_CMDS
 CMDLIST
 
 exit 0

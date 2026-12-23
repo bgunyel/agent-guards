@@ -50,10 +50,10 @@
 # alike, but a function that answers "which directory is this" should not
 # answer with another one.
 #
-# canonical_dir below is the second copy of a function in
-# no-work-on-stale-branch.sh. check-hooks.sh holds the two texts identical, and
-# drives both hooks from a main checkout and a linked worktree two directories
-# deep and through a symlink.
+# canonical_dir below is a copy of a function that stands in
+# no-work-on-stale-branch.sh and in report-stale-branches.sh too. check-hooks.sh
+# holds the copies identical, and drives each file from a main checkout and a
+# linked worktree two directories deep and through a symlink.
 #
 # That check is the only signal available here that separates Bertan from an
 # agent, because an agent pushes as bgunyel today. A server-side ruleset cannot

@@ -33,9 +33,9 @@
 # no-git-push.sh made the same comparison and failed the permitting one. Its
 # header carries why the fix is `pwd -P` rather than
 # `rev-parse --path-format=absolute`, and why CDPATH is emptied for the cd.
-# canonical_dir below is a copy of the one there: check-hooks.sh holds the two
-# texts identical, and drives both hooks two directories deep and through a
-# symlink.
+# canonical_dir below is a copy of the one there, and report-stale-branches.sh
+# holds another: check-hooks.sh holds the copies identical, and drives each file
+# two directories deep and through a symlink.
 #
 # TWO DETECTORS, EACH COVERING THE OTHER'S BLIND SPOT.
 #

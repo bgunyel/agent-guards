@@ -30,7 +30,8 @@ Before every Edit and Write: `append-only-docs-edit.sh` refuses changing an
 existing file in a protected folder; a new file is allowed.
 
 At the start of every session: `report-stale-branches.sh` reports branches and
-worktrees whose work is over. It changes nothing.
+worktrees whose work is over and, to a session standing in the main checkout,
+names the command that makes a worktree. It changes nothing.
 
 Two skills come with it: `branch-hygiene` (what is stale, and the procedures
 for rotating the dev branch and sweeping merged worktree branches) and

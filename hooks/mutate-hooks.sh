@@ -1078,6 +1078,18 @@ continuation-exempts-the-whole-line%no-commit-to-main.sh%s/^    --continue|--abo
 dev-refusal-based-on-the-branch-stood-on%no-commit-to-main.sh%s/"${DEV:+refs\/remotes\/}${DEV:-origin\/dev-NN}"/"refs\/remotes\/origin\/$BRANCH"/%AG-258.4%caught
 commit-refusal-drops-the-stash-advice%no-commit-to-main.sh%s/&& CARRY=" $CARRY_OVER"$/\&\& CARRY=/%AG-258.4%caught
 report-names-the-worktree-everywhere%report-stale-branches.sh%s/ && \[ "$GIT_DIR_PATH" = "$GIT_COMMON_PATH" \]; then$/; then/%AG-258.5%caught
+dev-branch-needs-two-digits%no-commit-to-main.sh%s/\^dev-\[0-9\]+\$ \]\]/^dev-[0-9][0-9]$ ]]/%AG-258.1%caught
+dev-judging-stops-after-another-writer%no-commit-to-main.sh%s/refuse_on_dev "$WRITES"$/refuse_on_dev "$WRITES"; [ "$WRITES" = other ] \&\& break/%AG-258.1%caught
+dev-judging-asks-only-a-bare-git%no-commit-to-main.sh%s/grep -a '^\[\[:space:\]\]\*git')$/grep -a '^git [a-z]')/%AG-258.1%caught
+wrapper-misses-git-options%no-commit-to-main.sh%s/+(\[^;&|\]\*\[\[:space:\]\])?(commit|merge/+(commit|merge/%AG-258.2%caught
+refusal-on-moved-command-allows-dev%no-commit-to-main.sh%s/and an agent commits on no dev-NN branch. Run the command/and work goes on dev-NN. Run the command/%AG-258.4%caught
+dev-refusal-drops-its-reason%no-commit-to-main.sh%s/ An agent commits on no dev-NN branch: it works on a worktree branch of its own, and the work reaches dev-NN by pull request\.//%AG-258.4%caught
+dev-refusal-names-the-continuation%no-commit-to-main.sh%s/git merge --abort undoes it;/git merge --continue finishes it;/%AG-258.4%caught
+report-compares-where-the-project-is%report-stale-branches.sh%s/GIT_DIR_PATH=$(CDPATH= cd -- "$STOOD" >\/dev\/null 2>&1 \&\& /GIT_DIR_PATH=$(/%AG-258.5%caught
+report-ignores-the-input%report-stale-branches.sh%/^\[ -t 0 \] || STOOD=/d%AG-258.5%caught
+report-waits-on-its-input%report-stale-branches.sh%s/STOOD=$(timeout "$INPUT_TIMEOUT" jq/STOOD=$(jq/%AG-258.5%caught
+report-takes-two-unresolved-directories-for-one%report-stale-branches.sh%s/if \[ -n "$GIT_DIR_PATH" \] \&\& \[/if [/%AG-258.5%caught
+every-fragment-asked-every-verb%no-commit-to-main.sh%s/^GIT_CMDS=.*$/GIT_CMDS=$CMDS/%AG-258.7%caught
 selftest-anchor-that-matches-nothing%lib/command-scan.sh%s/CS_NO_SUCH_VARIABLE_IS_DEFINED_HERE/x/%FR-4%did-not-apply
 selftest-registered-against-the-wrong-requirement%lib/command-scan.sh%/^CS_WRAP_OPTION_WORDS=/s/nohup|//%GH-100%survived
 MUTATIONS

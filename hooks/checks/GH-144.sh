@@ -412,7 +412,7 @@ env_cmd "$ENV_DEV_TWO" "$PATH" no-pr-decisions.sh ALLOW 'the graphql create into
   'gh api graphql -f query="mutation{createPullRequest(input:{baseRefName:\"dev-06\"})}"'
 env_cmd "$ENV_DEV_TWO" "$PATH" no-pr-decisions.sh BLOCK 'the graphql create into the lower one' \
   'gh api graphql -f query="mutation{createPullRequest(input:{baseRefName:\"dev-05\"})}"'
-# The two lines the three files share, asked of this one: the version sort and
+# The two lines the files share, asked of this one: the version sort and
 # the filter, whose argument is made once in no-work-on-stale-branch.sh's header
 # and is not repeated here. What these fixtures add is that the argument is
 # measured for THIS hook: each of the two mistakes refuses the branch the other
@@ -433,11 +433,12 @@ env_cmd "$PR_NOISE" "$PATH" no-pr-decisions.sh BLOCK 'and neither is a base spel
 # refs/remotes/origin/dev-06 to remotes/origin/dev-06, the filter dropped it, and
 # dev-05 was read as active: `--base dev-05` permitted, `--base dev-06` refused.
 # A mistaken `git checkout -b origin/dev-06 origin/dev-06` is all it takes. The
-# three copies now read `%(refname:lstrip=2)`, which cannot be ambiguous, and all
-# three are driven here in fixtures holding such a shadow: this hook, the stale
-# guard, and the session report. #62's comparison holds their text equal; these
-# hold what the text does, which is the half a coordinated edit of all three
-# would leave that comparison green on.
+# copies now read `%(refname:lstrip=2)`, which cannot be ambiguous, and they are
+# driven in fixtures holding such a shadow: this hook's, the stale guard's and
+# the session report's here, and no-commit-to-main.sh's in checks/AG-258.sh.
+# #62's comparison holds their text equal; these hold what the text does, which
+# is the half a coordinated edit of every copy would leave that comparison green
+# on.
 #
 # The fixtures are the #108 lifecycle shape -- dev-05 at base, dev-06 at the tip,
 # a stale worktree between them -- so the guard's verdict says which ref it took.

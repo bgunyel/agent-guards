@@ -58,11 +58,12 @@ once that has merged. `main` and `dev-NN` are a person's to push; on GitHub,
 pull request, which no ruleset can do for `dev-NN` while an agent acts with that
 person's credentials, since the server cannot tell the two apart. Enforced by
 `no-git-push.sh`, `no-pr-decisions.sh`, `no-commit-to-main.sh` and
-`no-work-on-stale-branch.sh`, all four built on `lib/command-scan.sh`, two of
+`no-work-on-stale-branch.sh`, all four built on `lib/command-scan.sh`, three of
 them — `no-pr-decisions.sh` for the branch a pull request's base is judged
-against, and `no-work-on-stale-branch.sh` for the branch a commit is measured
-against — reading refs that `report-stale-branches.sh` prunes for them each
-session, so that both are only as current as that session's fetch;
+against, `no-work-on-stale-branch.sh` for the branch a commit is measured
+against, and `no-commit-to-main.sh` for the base its refusal names — reading
+refs that `report-stale-branches.sh` prunes for them each session, so that each
+is only as current as that session's fetch;
 agent-guards' suite, `hooks/check-hooks.sh`, checks the boundary in both
 directions, and that this paragraph names every hook that carries it. These
 hooks see only the Bash tool, so a person's own terminal is not subject to any
@@ -291,6 +292,8 @@ superseded branch as active, and that costs a wrong verdict in BOTH directions:
 request on the branch on its way out, and `--base dev-06` — the correct base —
 is refused. Measured in a fixture holding only the superseded ref. Only where no
 `dev-NN` ref can be read at all does the rule fall back to accepting any of them.
+A refusal of `no-commit-to-main.sh` read then names the superseded branch as the
+base of the worktree it sends an agent to.
 _Avoid_: development branch, current branch
 
 **Reserved act**:
