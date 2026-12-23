@@ -40,8 +40,8 @@
 #      commit .claude/settings.json and the workflow, or, where .claude is a
 #      symbolic link, a list of what to commit in their place (AG-262): every
 #      link followed, the settings file at the path they lead to, the workflow,
-#      and what keeps each folder the path only passes through, with a file or a
-#      repository that does.
+#      and what keeps each folder the path only passes through, naming a tracked
+#      file or repository that does, where there is one.
 #
 # Those are the four things config-check requires of .claude/settings.json and
 # of the repository's CI. The README's install gave two of them, so a
@@ -199,14 +199,15 @@ refuse_if_foreign() {  # refuse_if_foreign <folder> -- refuse when it is not in 
 # merge's conflict that has no stage 2. An untracked name ending in `/` is a
 # repository, which git can add only when it has a commit. git failing is a no.
 #
-# It leaves what has to be named to keep the folder (AG-262): in $keeper, one of
-# the repositories a commit would hold there, the folder itself where it is one;
-# or, $keeper empty, in $one, a file in it that this repository holds or would
-# take. A file of one of those repositories is not such a file: git add exits 0
-# on it and stages nothing. A tracked file is named before an untracked one,
-# which may be a stray nobody meant to commit. Of the tracked entries it keeps,
-# one that is a folder on disk is a repository: a submodule, or one that stands
-# where a file was.
+# It leaves what has to be named to keep the folder (AG-262). What git tracks
+# comes first, so that nobody is told to commit what they need not: in $one a
+# tracked file, or else in $keeper a tracked repository. Only where nothing
+# tracked keeps the folder is what is untracked looked at, and then no file is
+# named, $keeper and $one both empty, where a file would do: the one git lists
+# first may be a secrets file, and which to commit is the person's choice. Where
+# only repositories would do, one is in $keeper, the folder itself where it is
+# one. Of the tracked entries it keeps, one that is a folder on disk is a
+# repository: a submodule, or one that stands where a file was.
 # What add -A would drop is looked up by name, not by a walk over the list of it,
 # whose time grows with the square of the files deleted.
 keeper= one=
@@ -226,10 +227,11 @@ comes_with_a_commit() {
       keeper=$file
     done < <(git --literal-pathspecs ls-files -z -c -- "$1")
   fi
+  [ -z "$keeper" ] || return 0
   while IFS= read -r -d '' file; do
     case "$file" in
       */) git_from "$file" rev-parse -q --verify HEAD >/dev/null 2>&1 && keeper=${file%/} ;;
-      *) keeper= one=$file; return 0 ;;
+      *) keeper= one=; return 0 ;;
     esac
   done < <(git --literal-pathspecs ls-files -z -o --exclude-standard -- "$1")
   [ -n "$keeper" ]
@@ -353,8 +355,11 @@ if [ -e "${SETTINGS%/*}" ] || [ -L "${SETTINGS%/*}" ]; then
     done
     if [ -n "$keeper" ]; then
       keeps+=("the repository $keeper, to keep the folder ${through[i]}")
-    else
+    elif [ -n "$one" ]; then
       keeps+=("at least one file in ${through[i]}, such as $one, to keep that folder")
+    else
+      # In words: git add on a file of a repository there stages nothing.
+      keeps+=("at least one file in ${through[i]} that you choose, not one inside a repository there, to keep that folder")
     fi
   done
 fi

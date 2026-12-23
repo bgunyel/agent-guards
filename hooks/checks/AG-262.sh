@@ -20,10 +20,12 @@ requirement AG-262 <<'REQ'
   have the settings, in place of `.claude/settings.json`: every link followed on
   the way, a parent folder in a target included; the settings file at the path
   they lead to; the workflow; and, for each folder the path steps back out of
-  with `..`, what keeps it: at least one file in it, with one named as an
-  example, never a file of a repository there, and a tracked one where there
-  is one; or, where a commit would hold only repositories there, one of them,
-  the folder itself where it is one.
+  with `..`, what keeps it. Where something git tracks keeps it, that is named:
+  at least one file in it, with a tracked one as the example, or else a
+  tracked repository there. Where nothing tracked does, no untracked file is
+  named: at least one file in it that the person chooses, not one inside a
+  repository there; or, where a commit would hold only repositories there, one
+  of them, the folder itself where it is one.
   A folder is not named when it is `.git`, or holds another such folder, a link
   of the list, the settings file, or `guards.yml` where no other workflow makes
   the call. Where another one does, a folder holding that workflow is named all
@@ -48,6 +50,16 @@ req AG-262
 ag262_list() {  # ag262_list <output>
   printf '%s\n' "$1" | sed -n '/^  - .* Commit these instead:$/,/^  - /s/^      //p'
 }
+# A file in <folder> that a commit can hold, the first git names: what stands for
+# the person where the list leaves the choice to them. git names no file of a
+# repository there.
+ag262_one_file() {  # ag262_one_file <repository> <folder>
+  local file
+  while IFS= read -r -d '' file; do
+    case "$file" in */) continue ;; esac
+    if [ -f "$1/$file" ] || [ -L "$1/$file" ]; then printf '%s' "$file"; return; fi
+  done < <(ag250_isolated git -C "$1" --literal-pathspecs ls-files -z -c -o --exclude-standard -- "$2")
+}
 # Commit what the list names, then clone it to <name>.clone and move the original
 # away. What `git add` says is not read: it exits 1 on a tracked path that an
 # ignore line matches, having staged it, so what it did is read off the clone.
@@ -61,6 +73,9 @@ ag262_commit() {  # ag262_commit <name> <list>
       'at least one file in '*', such as '*', to keep that folder')
         path=${item#*, such as }
         path=${path%, to keep that folder} ;;
+      'at least one file in '*' that you choose, not one inside a repository there, to keep that folder')
+        path=${item#at least one file in }
+        path=$(ag262_one_file "$d" "${path% that you choose, *}") ;;
       'the repository '*', to keep the folder '*)
         path=${item#the repository }
         path=${path%, to keep the folder *} ;;
@@ -85,6 +100,10 @@ ag262_case() {
   ag262_commit "$name" "$list"
   tok "$label: a clone of what the list commits passes the settings rows" \
     "$AG250_ROWS_OK" "$(ag250_rows "$AG250/$name.clone")"
+}
+# The line where nothing tracked keeps <folder>.
+ag262_chosen() {  # ag262_chosen <folder>
+  printf 'at least one file in %s that you choose, not one inside a repository there, to keep that folder' "$1"
 }
 AG262_LINK='the link .claude'
 AG262_FILE='the file shared/settings.json'
@@ -117,7 +136,7 @@ tok 'a second run that changes nothing says so' \
   "$(printf '%s' "$AG262_OUT" | sed -n '$!p' | tail -n 1)"
 tok 'and it prints the same list' "$AG262_FIRST" "$(ag262_list "$AG262_OUT")"
 ag262_case 'a path through a folder of two files' ag262-files \
-  "$AG262_LINK" "$AG262_FILE" "$AG262_WF" 'at least one file in d, such as d/f, to keep that folder'
+  "$AG262_LINK" "$AG262_FILE" "$AG262_WF" "$(ag262_chosen d)"
 tok 'a path through a folder of two files: the clone holds one of them' 'd/f' \
   "$(cd "$AG250/ag262-files.clone" && find d -type f | LC_ALL=C sort | paste -sd '|' -)"
 # A repository of its own is named as one.
@@ -157,7 +176,7 @@ ag250_links ag262-mixed .claude p/../shared
 ag250_repo ag262-mixed/p/a
 echo z > "$AG250/ag262-mixed/p/z"
 ag262_case 'a path through a folder that holds a repository and a file' ag262-mixed \
-  "$AG262_LINK" "$AG262_FILE" "$AG262_WF" 'at least one file in p, such as p/z, to keep that folder'
+  "$AG262_LINK" "$AG262_FILE" "$AG262_WF" "$(ag262_chosen p)"
 ag250_submodule ag262-mixed-tracked was/a
 mkdir "$AG250/ag262-mixed-tracked/shared"
 echo z > "$AG250/ag262-mixed-tracked/was/z"
@@ -170,8 +189,8 @@ ag250_links ag262-link-kept .claude d/../shared d/link ../shared
 ag250_isolated git -C "$AG250/ag262-link-kept" add d
 ag262_case 'a path through a folder whose one tracked file is a link to a folder' ag262-link-kept \
   "$AG262_LINK" "$AG262_FILE" "$AG262_WF" 'at least one file in d, such as d/link, to keep that folder'
-# The one named is a tracked file where there is one: an untracked one that git
-# lists first may be a stray, and a person would commit it on this advice.
+# WHAT GIT TRACKS IS NAMED, AND NOTHING UNTRACKED THAT NEED NOT BE. git lists a
+# dotfile first, and a person would commit what the line names.
 ag250_links ag262-stray .claude d/../shared
 mkdir "$AG250/ag262-stray/d"
 echo z > "$AG250/ag262-stray/d/z"
@@ -179,6 +198,27 @@ ag250_isolated git -C "$AG250/ag262-stray" add d/z
 echo stray > "$AG250/ag262-stray/d/.env"
 ag262_case 'a path through a folder with a tracked file and an untracked one' ag262-stray \
   "$AG262_LINK" "$AG262_FILE" "$AG262_WF" 'at least one file in d, such as d/z, to keep that folder'
+# With nothing tracked there, no file is named at all.
+ag250_links ag262-untracked .claude d/../shared
+mkdir "$AG250/ag262-untracked/d"
+echo s > "$AG250/ag262-untracked/d/.env"
+echo r > "$AG250/ag262-untracked/d/README"
+ag262_case 'a path through a folder of untracked files' ag262-untracked \
+  "$AG262_LINK" "$AG262_FILE" "$AG262_WF" "$(ag262_chosen d)"
+# A tracked submodule keeps the folder by itself, beside a clone or a file that
+# is not tracked.
+ag250_submodule ag262-stray-clone d/m
+ag250_repo ag262-stray-clone/d/stray
+mkdir "$AG250/ag262-stray-clone/shared"
+ln -s d/../shared "$AG250/ag262-stray-clone/.claude"
+ag262_case 'a path through a folder with a submodule and an untracked repository' ag262-stray-clone \
+  "$AG262_LINK" "$AG262_FILE" "$AG262_WF" 'the repository d/m, to keep the folder d'
+ag250_submodule ag262-stray-file d/m
+echo s > "$AG250/ag262-stray-file/d/.env"
+mkdir "$AG250/ag262-stray-file/shared"
+ln -s d/../shared "$AG250/ag262-stray-file/.claude"
+ag262_case 'a path through a folder with a submodule and an untracked file' ag262-stray-file \
+  "$AG262_LINK" "$AG262_FILE" "$AG262_WF" 'the repository d/m, to keep the folder d'
 # What a commit would drop keeps nothing, so it is not what is named.
 ag250_links ag262-dropped .claude was/../shared
 mkdir "$AG250/ag262-dropped/was"
@@ -202,7 +242,7 @@ ag250_links ag262-deeper .claude a/b/../../shared
 mkdir -p "$AG250/ag262-deeper/a/b"
 echo f > "$AG250/ag262-deeper/a/b/f"
 ag262_case 'a path through a folder and the one holding it' ag262-deeper \
-  "$AG262_LINK" "$AG262_FILE" "$AG262_WF" 'at least one file in a/b, such as a/b/f, to keep that folder'
+  "$AG262_LINK" "$AG262_FILE" "$AG262_WF" "$(ag262_chosen a/b)"
 ag250_links ag262-settings-folder .claude shared/../shared
 ag262_case 'a path through the folder the settings are in' ag262-settings-folder \
   "$AG262_LINK" "$AG262_FILE" "$AG262_WF"
@@ -217,17 +257,25 @@ ag250_links ag262-caller .claude .github/workflows/../../shared
 mkdir -p "$AG250/ag262-caller/.github/workflows"
 printf "$AG250_CALLER" > "$AG250/ag262-caller/.github/workflows/ci.yml"
 ag262_case 'a path through the workflows folder, where another workflow makes the call' ag262-caller \
-  "$AG262_LINK" "$AG262_FILE" "$AG262_WF" 'at least one file in .github/workflows, such as .github/workflows/ci.yml, to keep that folder'
+  "$AG262_LINK" "$AG262_FILE" "$AG262_WF" "$(ag262_chosen .github/workflows)"
 
 # NOTHING IS LISTED TWICE.
 ag250_links ag262-twice .claude d/../d/../l/../l l shared
 mkdir "$AG250/ag262-twice/d"
 echo f > "$AG250/ag262-twice/d/f"
 ag262_case 'a path that passes a folder and a link twice' ag262-twice \
-  "$AG262_LINK" 'the link l' "$AG262_FILE" "$AG262_WF" 'at least one file in d, such as d/f, to keep that folder'
+  "$AG262_LINK" 'the link l' "$AG262_FILE" "$AG262_WF" "$(ag262_chosen d)"
 
-# NOTHING ONE FOLDER ANSWERS IS CARRIED TO THE NEXT. A repository in the first
-# folder the path passes through does not keep the empty one after it.
+# NOTHING ONE FOLDER ANSWERS IS CARRIED TO THE NEXT. The tracked file of the
+# first is not named for the second, where nothing is tracked.
+ag250_links ag262-named .claude a/../b/../shared
+mkdir "$AG250/ag262-named/a" "$AG250/ag262-named/b"
+echo x > "$AG250/ag262-named/a/file"
+echo y > "$AG250/ag262-named/b/file"
+ag250_isolated git -C "$AG250/ag262-named" add a
+ag262_case 'a path through a folder with a tracked file, then one without' ag262-named \
+  "$AG262_LINK" "$AG262_FILE" "$AG262_WF" 'at least one file in a, such as a/file, to keep that folder' "$(ag262_chosen b)"
+# A repository in the first does not keep the empty one after it.
 req AG-250.2
 ag250_links ag262-carried .claude nested/../empty/../shared
 ag250_repo ag262-carried/nested

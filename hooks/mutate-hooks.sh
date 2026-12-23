@@ -1077,10 +1077,14 @@ opt-in-advice-listed-twice%tools/opt-in.sh%s/^    case "\$todo".*continue ;; esa
 opt-in-keeper-carried-to-next-folder%tools/opt-in.sh%s/^  keeper=$/  :/%AG-250.2%caught
 opt-in-answer-carried-to-next-folder%tools/opt-in.sh%s/^  local file modes answered=$/  local file modes/%AG-250.2%caught
 opt-in-advice-tracked-file-yields-to-repository%tools/opt-in.sh%s/{ keeper= one=\$file; return 0; }$/{ one=$file; return 0; }/%AG-262%caught
-opt-in-advice-untracked-file-yields-to-repository%tools/opt-in.sh%s/^      \*) keeper= one=\$file; return 0 ;;$/      *) one=$file; return 0 ;;/%AG-262%caught
+opt-in-advice-untracked-file-yields-to-repository%tools/opt-in.sh%s/^      \*) keeper= one=; return 0 ;;$/      *) one=; return 0 ;;/%AG-262%caught
 opt-in-advice-file-unnamed%tools/opt-in.sh%s/, such as \$one, to keep/, to keep/%AG-262%caught
 opt-in-advice-untracked-named-before-tracked%tools/opt-in.sh%s/ls-files -z -c -- "\$1")$/ls-files -z -c -o --exclude-standard -- "$1")/%AG-262%caught
 opt-in-advice-deleted-walked-for-each-file%tools/opt-in.sh%s/^      \[ -z "\${dropped\["\$file"\]+x}" \] || continue$/      for gone in "${!dropped[@]}"; do [ "$gone" != "$file" ] || continue 2; done/%AG-262%caught
+opt-in-advice-untracked-over-tracked-repository%tools/opt-in.sh%s/^  \[ -z "\$keeper" \] || return 0$/  :/%AG-262%caught
+opt-in-advice-untracked-file-named%tools/opt-in.sh%s/^      \*) keeper= one=; return 0 ;;$/      *) keeper= one=$file; return 0 ;;/%AG-262%caught
+opt-in-advice-file-carried-to-next-folder%tools/opt-in.sh%s/^      \*) keeper= one=; return 0 ;;$/      *) keeper=; return 0 ;;/%AG-262%caught
+opt-in-advice-choice-without-its-warning%tools/opt-in.sh%s/, not one inside a repository there,/,/%AG-262%caught
 version-check-project-header-escaped%tools/check-version.sh%s/^PROJECT_HEADER='\^\[\[:space:\]\]\*\[\[\]project\[\]\]/PROJECT_HEADER='^[[:space:]]*\\[project\\]/%AG-15.1%caught
 tag-push-permitted%no-git-push.sh%s/^      3:--push|3:--push=\*) return 0 ;;$/      3:--push|3:--push=*) return 1 ;;/%AG-10.1%caught
 tag-push-any-option-refused%no-git-push.sh%s/^      3:--push|3:--push=\*) return 0 ;;$/      3:--*) return 0 ;;/%AG-10.1%caught
