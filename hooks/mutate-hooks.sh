@@ -1039,7 +1039,7 @@ opt-in-name-read-as-pattern%tools/opt-in.sh%s/^      git rev-parse -q --verify "
 opt-in-name-read-as-magic%tools/opt-in.sh%s/^  case "\$1" in :\*) asked=.*$/  true/%AG-250.2%caught
 opt-in-index-entry-below-counts%tools/opt-in.sh%s/^      git rev-parse -q --verify ":\$stage:\$1" /      git --literal-pathspecs ls-files --error-unmatch -- "$1" /%AG-250.2%caught
 opt-in-uncommitted-folder-passed-through%tools/opt-in.sh%s/^    comes_with_a_commit "\${through\[i\]}" || {$/    true || {/%AG-250.2%caught
-opt-in-dropped-entry-counts-as-content%tools/opt-in.sh%s/dropped\["\$file"\]=1 ;; esac$/true ;; esac/%AG-250.2%caught
+opt-in-dropped-entry-counts-as-content%tools/opt-in.sh%s/dropped\["\$file"\]=1 ;;$/true ;;/%AG-250.2%caught
 opt-in-repository-without-commit-counts%tools/opt-in.sh%s/^      \*\/) git_from "\$file" .*$/      *\/) return 0 ;;/%AG-250.2%caught
 opt-in-passed-folder-read-as-pattern%tools/opt-in.sh%s/^\( *\)done < <(git --literal-pathspecs /\1done < <(git /%AG-250.2%caught
 opt-in-unanswered-diff-counts-as-content%tools/opt-in.sh%s/ \&\& printf 'answered/; printf 'answered/%AG-250.2%caught
@@ -1085,6 +1085,10 @@ opt-in-advice-untracked-over-tracked-repository%tools/opt-in.sh%s/^  \[ -z "\$ke
 opt-in-advice-untracked-file-named%tools/opt-in.sh%s/^      \*) keeper= one=; return 0 ;;$/      *) keeper= one=$file; return 0 ;;/%AG-262%caught
 opt-in-advice-file-carried-to-next-folder%tools/opt-in.sh%s/^      \*) keeper= one=; return 0 ;;$/      *) keeper=; return 0 ;;/%AG-262%caught
 opt-in-advice-choice-without-its-warning%tools/opt-in.sh%s/, not one inside a repository there,/,/%AG-262%caught
+opt-in-advice-intended-entry-not-marked%tools/opt-in.sh%s/^      ':000000 '\*' A') intended\["\$file"\]=1 ;;$/      ':000000 '*' A') : ;;/%AG-262%caught
+opt-in-advice-intended-entry-named%tools/opt-in.sh%s/^      \[ -z "\${intended\["\$file"\]+x}" \] || continue$/      :/%AG-262%caught
+opt-in-intended-entry-keeps-nothing%tools/opt-in.sh%s/^           for file in "\${!intended\[@\]}"; do printf .*$/           :)/%AG-262%caught
+opt-in-advice-conflict-read-as-intended%tools/opt-in.sh%s/^      ':000000 '\*' A') /      ':000000 '*) /%AG-262%caught
 version-check-project-header-escaped%tools/check-version.sh%s/^PROJECT_HEADER='\^\[\[:space:\]\]\*\[\[\]project\[\]\]/PROJECT_HEADER='^[[:space:]]*\\[project\\]/%AG-15.1%caught
 tag-push-permitted%no-git-push.sh%s/^      3:--push|3:--push=\*) return 0 ;;$/      3:--push|3:--push=*) return 1 ;;/%AG-10.1%caught
 tag-push-any-option-refused%no-git-push.sh%s/^      3:--push|3:--push=\*) return 0 ;;$/      3:--*) return 0 ;;/%AG-10.1%caught

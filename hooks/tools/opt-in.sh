@@ -207,22 +207,28 @@ refuse_if_foreign() {  # refuse_if_foreign <folder> -- refuse when it is not in 
 # first may be a secrets file, and which to commit is the person's choice. Where
 # only repositories would do, one is in $keeper, the folder itself where it is
 # one. Of the tracked entries it keeps, one that is a folder on disk is a
-# repository: a submodule, or one that stands where a file was.
+# repository: a submodule, or one that stands where a file was. An entry that is
+# only meant to be added (git add -N, which diff-files marks A) is in the index
+# and in no commit, so it is looked at with what is untracked.
 # What add -A would drop is looked up by name, not by a walk over the list of it,
 # whose time grows with the square of the files deleted.
 keeper= one=
 comes_with_a_commit() {
   local file modes answered=
-  local -A dropped=()
+  local -A dropped=() intended=()
   keeper=
   while IFS= read -r -d '' modes; do
     if [ "$modes" = answered ]; then answered=1; break; fi
     IFS= read -r -d '' file
-    case "$modes" in :??????' 000000 '*) dropped["$file"]=1 ;; esac
+    case "$modes" in
+      :??????' 000000 '*) dropped["$file"]=1 ;;
+      ':000000 '*' A') intended["$file"]=1 ;;
+    esac
   done < <(git --literal-pathspecs diff-files -z --raw --ignore-submodules=dirty -- "$1" && printf 'answered\0')
   if [ -n "$answered" ]; then
     while IFS= read -r -d '' file; do
       [ -z "${dropped["$file"]+x}" ] || continue
+      [ -z "${intended["$file"]+x}" ] || continue
       [ -d "$file" ] && [ ! -L "$file" ] || { keeper= one=$file; return 0; }
       keeper=$file
     done < <(git --literal-pathspecs ls-files -z -c -- "$1")
@@ -233,7 +239,8 @@ comes_with_a_commit() {
       */) git_from "$file" rev-parse -q --verify HEAD >/dev/null 2>&1 && keeper=${file%/} ;;
       *) keeper= one=; return 0 ;;
     esac
-  done < <(git --literal-pathspecs ls-files -z -o --exclude-standard -- "$1")
+  done < <(git --literal-pathspecs ls-files -z -o --exclude-standard -- "$1"
+           for file in "${!intended[@]}"; do printf '%s\0' "$file"; done)
   [ -n "$keeper" ]
 }
 

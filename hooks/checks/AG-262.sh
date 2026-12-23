@@ -25,7 +25,8 @@ requirement AG-262 <<'REQ'
   tracked repository there. Where nothing tracked does, no untracked file is
   named: at least one file in it that the person chooses, not one inside a
   repository there; or, where a commit would hold only repositories there, one
-  of them, the folder itself where it is one.
+  of them, the folder itself where it is one. An entry that is only meant to be
+  added (`git add -N`) is not yet tracked here: no commit holds it.
   A folder is not named when it is `.git`, or holds another such folder, a link
   of the list, the settings file, or `guards.yml` where no other workflow makes
   the call. Where another one does, a folder holding that workflow is named all
@@ -219,6 +220,30 @@ mkdir "$AG250/ag262-stray-file/shared"
 ln -s d/../shared "$AG250/ag262-stray-file/.claude"
 ag262_case 'a path through a folder with a submodule and an untracked file' ag262-stray-file \
   "$AG262_LINK" "$AG262_FILE" "$AG262_WF" 'the repository d/m, to keep the folder d'
+# An entry that is only meant to be added is in the index and in no commit: it
+# is not named either, and a tracked submodule beside it is.
+ag250_links ag262-intended .claude d/../shared
+mkdir "$AG250/ag262-intended/d"
+echo s > "$AG250/ag262-intended/d/.env"
+ag250_isolated git -C "$AG250/ag262-intended" add -N d
+ag262_case 'a path through a folder whose one file is only meant to be added' ag262-intended \
+  "$AG262_LINK" "$AG262_FILE" "$AG262_WF" "$(ag262_chosen d)"
+ag250_submodule ag262-intended-beside d/m
+echo s > "$AG250/ag262-intended-beside/d/.env"
+ag250_isolated git -C "$AG250/ag262-intended-beside" add -N d/.env
+mkdir "$AG250/ag262-intended-beside/shared"
+ln -s d/../shared "$AG250/ag262-intended-beside/.claude"
+ag262_case 'a path through a folder with a submodule and a file only meant to be added' ag262-intended-beside \
+  "$AG262_LINK" "$AG262_FILE" "$AG262_WF" 'the repository d/m, to keep the folder d'
+# A file in a merge's conflict is tracked, and is not such an entry.
+ag250_links ag262-conflict .claude d/../shared
+mkdir "$AG250/ag262-conflict/d"
+echo c > "$AG250/ag262-conflict/d/clash"
+AG262_BLOB=$(echo m | ag250_isolated git -C "$AG250/ag262-conflict" hash-object -w --stdin)
+printf '100644 %s 2\td/clash\n100644 %s 3\td/clash\n' "$AG262_BLOB" "$AG262_BLOB" \
+  | ag250_isolated git -C "$AG250/ag262-conflict" update-index --index-info
+ag262_case 'a path through a folder whose one file is in conflict' ag262-conflict \
+  "$AG262_LINK" "$AG262_FILE" "$AG262_WF" 'at least one file in d, such as d/clash, to keep that folder'
 # What a commit would drop keeps nothing, so it is not what is named.
 ag250_links ag262-dropped .claude was/../shared
 mkdir "$AG250/ag262-dropped/was"
