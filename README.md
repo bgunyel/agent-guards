@@ -45,6 +45,94 @@ part, refusing the commands that commit on `dev-NN`, and what they deliberately
 leave open. A repository's own `CLAUDE.md` can point
 there instead of restating them.
 
+## Keep `.env` values out of commits and pushes
+
+A second guard is installed once per computer, not per repository, because it
+is a git hook: it covers commits and pushes made by a person or an agent, in
+every repository and work tree. It refuses one whose added lines, new paths or
+message hold any part of a value from any `.env` file on the computer. The
+refusal names the file, the line and the setting, never the value.
+
+It is for values only the `.env` file says are yours, such as a server name, a
+project id or a user name, which no secret scanner recognises.
+
+### Install it
+
+From a clone of agent-guards, naming the folders that hold your repositories:
+
+```bash
+python3 hooks/env-guard/install.py --folder ~/source           # a trial run: changes nothing
+python3 hooks/env-guard/install.py --folder ~/source --apply   # install
+```
+
+`--folder` and `--exclude` (a path or a pattern such as `*/node_modules`) may be
+repeated. Nothing is excluded unless you name it. Run the trial first: it lists
+the `.env` files it found, those left out, those in your home folder outside the
+folders, the settings too short to compare, the settings whose values are already
+in tracked files, and the repositories it will not cover.
+
+Everything lives in `~/.agent-guards/`: the settings, the installed programs and
+the stored list of `.env` paths. The installer sets the computer-wide
+`core.hooksPath` to `~/.agent-guards/hooks`, and refuses if that is already set
+to something else. Every repository's own `.git/hooks` still run, after the
+check. After an update of agent-guards, run `install.py --apply` again.
+
+### Settings and exceptions
+
+`~/.agent-guards/settings.json`:
+
+```json
+{
+  "folders": ["~/source"],
+  "exclude": ["*/node_modules", "*/.venv"],
+  "except_names": ["LOG_LEVEL"],
+  "except_values": ["true", "false", "localhost", "5432"]
+}
+```
+
+`except_names` leaves out a setting and all its parts, `except_values` leaves out
+a value wherever it comes from. Neither list has anything in it until you write
+it. The trial run shows what to put there. Setting names always pass.
+
+### What is compared
+
+Every value of every `.env`, `.env.*` and `*.env` file, except `.env.example`,
+commented-out settings included. An address is also split into server name, its
+first label, project id, user and password, each compared on its own, as written
+and percent-decoded. A value or part of 8 or more characters is found anywhere;
+of 4 to 7, only as a whole word; under 4, not at all.
+
+It refuses when it cannot check: an `.env` file that cannot be read or parsed, a
+configured folder that is missing, broken settings, a missing program.
+
+### Switch it off
+
+A person turns it off for the whole computer with
+`git config --global --unset core.hooksPath`, and removes it by deleting
+`~/.agent-guards` as well. `git commit --no-verify` skips the commit check for
+one commit (the push still checks it), and `git push --no-verify` skips the push
+check. Nothing yet stops an agent from doing any of these (AG-284).
+
+### Its limits
+
+- Text typed on github.com is outside the check, and so for now is the text an
+  agent sends with `gh` (AG-284).
+- A repository that sets its own `core.hooksPath`, as some hook managers do, is
+  not covered. The installer lists them.
+- Cherry-pick, revert, rebase, `am`, and a commit made with `--no-verify` are
+  checked only at the push.
+- A new `.env` file in another repository counts only after the next refresh of
+  the stored list, which a check starts and does not wait for. Those of the
+  repository you commit to always count.
+- A push to a URL rather than a remote's name has no record of what is already
+  there, so the whole history behind it is checked.
+- A connection string of `key=value` pairs is compared as a whole, not split.
+- It does not search the history a remote already has.
+
+It needs Python 3.8 or later and git. The repository being committed to is
+searched for `.env` files at every check, so in a very large work tree exclude
+what never holds one.
+
 ## The branch model it assumes
 
 `main` changes only through pull requests. Work goes on `dev-01`, `dev-02`, …,
@@ -222,6 +310,7 @@ check is named `version-check`.
 - Linux. The hooks need bash 4 or later, GNU coreutils, `git` and `jq`; the
   session report also uses `gh`. macOS ships bash 3.2 and BSD tools, and the
   guards have not been tested there.
+- Python 3.8 or later, for the `.env` guard only.
 - On Windows, run Claude Code inside WSL. On native Windows the PowerShell
   tool is not guarded: a `git push` run through it is never inspected (AG-16).
 - The `dev-NN` branch model above.
