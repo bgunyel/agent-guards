@@ -60,7 +60,16 @@ Bash, `append-only-docs-edit.sh` for Edit and Write). Each entry has:
     clause-and-effect#177).
 
 A folder's own `README.md` stays editable in either kind: it describes the
-folder, it is not an entry.
+folder, it is not an entry. That is the `README.md` directly in the folder, with
+no other protected folder above it. A `README.md` deeper in the folder is an
+entry like any other file there, so a report kept as a directory, whose
+`README.md` is the report, is history.
+
+A folder is matched by its path segments wherever they stand, so in a project
+that itself stands under a directory of a protected folder's name, every
+existing file is under that folder, the project's own folder READMEs among
+them, and an Edit or Write of one is refused. A linked worktree under
+`.claude/worktrees/` is not that case.
 
 No folder may be declared inside another declared folder, and no path may be
 declared twice: each guarded file has exactly one kind.
