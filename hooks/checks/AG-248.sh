@@ -23,9 +23,10 @@ requirement AG-248 <<'REQ'
   an Edit and for a Write, as any other existing file there is. A `README.md`
   that does not exist yet can be written. A declared folder's own stays editable
   in a linked worktree under `.claude/worktrees/`, whichever checkout is the
-  project directory. `append-only-docs.sh`, which exempts no `README.md`,
-  refuses a command that removes or overwrites an existing one deeper in a
-  declared folder.
+  project directory. The name is that one exactly: a file whose name differs
+  from it, in the case of a letter or by anything added, removed or changed, is
+  not exempt. `append-only-docs.sh` refuses a command that removes or
+  overwrites an existing `README.md` deeper in a declared folder.
 - from: AG-248
 - kind: defect-permitting
 - status: active
@@ -86,7 +87,17 @@ for ag248_d in dev-log lessons-learned eval-reports; do
 done
 ag248_ask "$AG248_HOST" BLOCK "$AG248_REPORT/README.md" 'the README.md of a report kept as a directory'
 ag248_ask "$AG248_HOST" BLOCK "$AG248_HOST/$AG248_REPORT/part/README.md" 'a README.md two directories down'
-# The name is the whole of the last segment, not a line of it.
+# THE NAME, from just outside it, each file directly in a protected folder,
+# where README.md itself is exempt. Each is a loosening of the name test that
+# permits an existing entry: the case of the name or of the extension ignored,
+# the dot read as any character, the extension dropped or another accepted, and
+# something accepted in front of the name, inside it or after it.
+for ag248_n in readme.md README.MD READMExmd README README.txt README.mdx \
+               OLD-README.md README-findings.md README.md.bak; do
+  ag248_file "$AG248_HOST/docs/dev-log/$ag248_n"
+  ag248_ask "$AG248_HOST" BLOCK "docs/dev-log/$ag248_n" 'an existing file whose name is not README.md'
+done
+# And the name is the whole of the last segment, not a line of it.
 ag248_ask "$AG248_HOST" BLOCK "docs/eval-reports/$(printf 'notes\nREADME.md')" \
   'a file whose name only ends in a line reading README.md'
 # A new one is a new entry.
@@ -149,7 +160,7 @@ ag248_file "$AG248_OVERLAP/a/b/c/README.md" "$AG248_OVERLAP/b/c/README.md"
 ag248_ask "$AG248_OVERLAP" BLOCK a/b/c/README.md 'a README.md of a folder that overlaps the one above it'
 ag248_ask "$AG248_OVERLAP" ALLOW b/c/README.md 'a README.md of that folder with nothing above it'
 
-# THE BASH HALF has no exemption, pinned over a report's README.md.
+# THE BASH HALF needs no change, pinned over a report's README.md.
 for ag248_c in "rm $AG248_REPORT/README.md" "echo y > $AG248_REPORT/README.md" \
                "sed -i s/x/y/ $AG248_REPORT/README.md"; do
   REPO_ROOT="$AG248_HOST" feed "$PATH" append-only-docs.sh BLOCK "$ag248_c" \

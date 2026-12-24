@@ -991,6 +991,7 @@ undeclared-test-group-not-off%pytest-via-uv-group.sh%s/^\[ -n "\$GROUP" \] || ex
 undeclared-migrations-group-not-off%alembic-via-uv-group.sh%s/^\[ -n "\$GROUP" \] || exit 0$/[ -n "$GROUP" ] || GROUP=migrations/%AG-1.5%caught
 edit-readme-exempt-at-any-depth%append-only-docs-edit.sh%s@ \&\& ! \[\[ "\${ABS./\*/\*}/" =~ \$GUARDED_RE \]\]; then$@; then@%AG-248%caught
 edit-readme-exempt-by-its-own-folder-alone%append-only-docs-edit.sh%s@! \[\[ "\${ABS./\*/\*}/" =~ \$GUARDED_RE \]\]; then$@[[ "$(dirname "$ABS")/" =~ $GUARDED_RE$ ]]; then@%AG-248%caught
+edit-readme-exempt-by-a-name-prefix%append-only-docs-edit.sh%s@\[ "\${ABS##\*/}" = README\.md \]@[[ "${ABS##*/}" == README* ]]@%AG-248%caught
 config-edit-permitted%append-only-docs-edit.sh%s@^  \*/\.claude/agent-guards\.json)$@  */.claude/no-such-file-at-all.json)@%AG-1.3%caught
 config-bash-permitted%append-only-docs.sh%s@^CONFIG_PATH_RE=.*$@CONFIG_PATH_RE='no-such-file-at-all'@%AG-1.3%caught
 malformed-config-permits%lib/command-scan.sh%/^    BAD\$'\\n'\*)$/,/return 2 ;;/s/return 2 ;;/return 0 ;;/%AG-1.1%caught
