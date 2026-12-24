@@ -467,8 +467,12 @@ ABS=$(norm_path "$ABS")
 # repository" in two more ways, both refusing, both pinned in checks/GH-159.sh:
 #   - A project directory that itself stands under a `docs/dev-log/` (or either
 #     sibling) ancestor has every existing file in it refused, `src/main.py`
-#     included, since the ancestor's segments are the path's own -- every file
-#     but a README, which the exemption below permits wherever the guard fires.
+#     included, since the ancestor's segments are the path's own -- and every
+#     README.md in it, its own protected folders' among them, since the
+#     exemption below asks for no guarded folder above the one the README is in
+#     (AG-248). That project's docs/dev-log/README.md is refused: a cost, taken
+#     knowingly, and a visible one. A linked worktree under .claude/worktrees/
+#     is not that case, since `.claude/worktrees/<name>/` is no guarded folder.
 #     ADR 0003's correction is not widened with it: heading_correction asks
 #     that every guarded pair in the path be a dev-log one, so under that
 #     ancestor it reaches a dev-log entry and not one of the other two
@@ -519,11 +523,22 @@ case "$ABS" in
 esac
 
 if [ -n "$GUARDED_RE" ] && echo "$ABS" | grep -qE "$GUARDED_RE"; then
-  # A README describes its directory rather than recording a session, a failure
-  # or a measurement. CLAUDE.md's rule is about entries — "old entries are
-  # history" — so the directory's own description stays revisable in place,
-  # exactly as docs/design/README.md is.
-  if basename "$ABS" | grep -qE '^README\.md$'; then
+  # A protected folder's own README describes the folder rather than recording a
+  # session, a failure or a measurement. CLAUDE.md's rule is about entries —
+  # "old entries are history" — so that one stays revisable in place, exactly as
+  # docs/design/README.md is.
+  #
+  # ONLY THE FOLDER'S OWN (AG-248). The exemption was any file of that name at
+  # any depth, and a report kept as a directory has its README.md as the report
+  # itself, so a merged one could be rewritten. It is the folder's own when no
+  # guarded folder ends above the directory it sits in, which is what is asked:
+  # the path up to that directory's parent, matched like any other. That one
+  # test is both halves of the rule here, inside the guarded block -- the path
+  # holds a guarded folder, so where none ends higher, one ends at the README's
+  # own directory. Asking only whether that directory is a declared folder would
+  # exempt a docs/dev-log/README.md below another guarded folder, the nesting
+  # review of #159 found letting an edit through.
+  if [ "${ABS##*/}" = README.md ] && ! [[ "${ABS%/*/*}/" =~ $GUARDED_RE ]]; then
     exit 0
   fi
   if [ -e "$ABS" ]; then

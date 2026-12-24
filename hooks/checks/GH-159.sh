@@ -68,7 +68,8 @@ requirement GH-159.1 <<'REQ'
   a Write of an existing entry is refused in the main checkout and in a linked
   worktree of it, whichever of the two is the project directory, spelled
   absolutely, relatively, and through `.` and `..` segments; a Write of a new
-  entry and an Edit of a directory's README stay permitted in both, and so do
+  entry and an Edit of a protected folder's own README stay permitted in both,
+  and so do
   a `.bak` sibling, a sibling whose name only begins with a guarded one, a
   guarded name under a `notdocs/` parent, and `docs/design/` and
   `docs/research/`. The one heading correction ADR 0003 permits is permitted
@@ -84,9 +85,10 @@ requirement GH-159.1 <<'REQ'
   is guarded there, and pinned as one. Every nesting of two guarded
   directories inside one another is a row. An
   identically-named existing entry in a repository that is not this one is
-  refused too, and so is every existing file but a README of a project
-  directory that stands under a guarded ancestor, and a draft entry in a
-  worktree, untracked, with the main checkout as the project directory
+  refused too, and so is every existing file of a project directory that
+  stands under a guarded ancestor, a README.md among them (AG-248), and a
+  draft entry in a worktree, untracked, with the main checkout as the project
+  directory
   (#190): the accepted trade, since a refusal is visible and one edit away and
   a permitted rewrite of history is neither.
 - from: #159, and review of its branch
@@ -533,11 +535,12 @@ done
 
 # THE TRADE, WIDER THAN "ANOTHER REPOSITORY" (review of #159's branch, round 1).
 # The guard reads the path's own segments, so a project directory standing under
-# a guarded ancestor has every existing file but a README refused, and an entry
-# is refused from its first write whatever branch it is on -- a draft in a
-# worktree, not yet merged, which CONTEXT.md calls corrected as the ordinary
-# case, is refused with the main checkout as the project directory now too (#190
-# owns existence against the merge base). Both refusing; both stated in the hook.
+# a guarded ancestor has every existing file refused, a README among them
+# (AG-248), and an entry is refused from its first write whatever branch it is
+# on -- a draft in a worktree, not yet merged, which CONTEXT.md calls corrected
+# as the ordinary case, is refused with the main checkout as the project
+# directory now too (#190 owns existence against the merge base). Both
+# refusing; both stated in the hook.
 R159_ANC="$FIXTURES/r159-anc/docs/dev-log/proj"
 mkdir -p "$R159_ANC/src"
 host_config "$R159_ANC"
@@ -547,8 +550,8 @@ r159_present "$R159_ANC/src/main.py" "$R159_ANC/src/README.md"
 REPO_ROOT="$R159_ANC" feed "$PATH" append-only-docs-edit.sh BLOCK \
   'ACCEPTED TRADE, not a defect: an Edit of src/main.py in a project directory under a docs/dev-log/ ancestor' \
   "$(r159_call Edit src/main.py)"
-REPO_ROOT="$R159_ANC" feed "$PATH" append-only-docs-edit.sh ALLOW \
-  'and a README there is permitted, as a README under a guarded directory is: the trade reaches every file but one' \
+REPO_ROOT="$R159_ANC" feed "$PATH" append-only-docs-edit.sh BLOCK \
+  'ACCEPTED TRADE, not a defect: and a README there is refused too, since a README is exempt only with no guarded folder above its own (AG-248)' \
   "$(r159_call Edit src/README.md)"
 # ADR 0003'S EXCEPTION IS THE DEV-LOG'S, and only where every guarded pair in
 # the path is a dev-log one (review of #159's branch, rounds 2 and 5). Asking
