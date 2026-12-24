@@ -7,10 +7,9 @@
 # directory has its README.md as the report itself, so a merged report could be
 # rewritten with Edit or Write, and nothing reported it.
 #
-# THE FIXTURES declare the folders of the suite's host, and one that is not
-# under docs/; two more declare a pair of folders whose paths overlap. Every
-# file a row asks about is made here, and every "new" one is not. Each verdict
-# is a literal.
+# THE FIXTURES declare the folders of the suite's host, or one that is not
+# under docs/, or a pair whose paths overlap. Every file a row asks about is
+# made here, and every "new" one is not. Each verdict is a literal.
 
 section "=== issue AG-248: a README.md is exempt only as a protected folder's own ==="
 
@@ -25,7 +24,8 @@ requirement AG-248 <<'REQ'
   that does not exist yet can be written. A declared folder's own stays editable
   in a linked worktree under `.claude/worktrees/`, whichever checkout is the
   project directory. `append-only-docs.sh`, which exempts no `README.md`,
-  refuses a change to an existing one deeper in a declared folder.
+  refuses a command that removes or overwrites an existing one deeper in a
+  declared folder.
 - from: AG-248
 - kind: defect-permitting
 - status: active

@@ -67,9 +67,9 @@ entry like any other file there, so a report kept as a directory, whose
 
 A folder is matched by its path segments wherever they stand, so in a project
 that itself stands under a directory of a protected folder's name, every
-existing file is under that folder, the project's own folder READMEs among
-them, and an Edit or Write of one is refused. A linked worktree under
-`.claude/worktrees/` is not that case.
+existing file of the project is under that folder. Its own folders' `README.md`
+files are then not exempt: an Edit or Write of one is refused. A linked
+worktree under `.claude/worktrees/` is not that case.
 
 No folder may be declared inside another declared folder, and no path may be
 declared twice: each guarded file has exactly one kind.
