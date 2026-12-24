@@ -1258,6 +1258,21 @@ chmod +x "$AG282_HOME/bare.git/hooks/pre-receive"
 ag282_in app git push -q "$AG282_HOME/bare.git" main
 holds 'a bare repository'"'"'s own hook refuses a push into it' "$AG282_OUT" 'own pre-receive'
 
+# A newer git runs reference-transaction from git init, before there is a HEAD
+# and while git itself says there is no repository. GIT_DIR says where it is.
+mkdir -p "$AG282_HOME/unmade/.git/hooks"
+ag282_unmade() {  # AG282_ST -- the installed hook, run as git init runs it
+  AG282_OUT=$(cd "$AG282_HOME/unmade" \
+    && ag282_env GIT_DIR="$AG282_HOME/unmade/.git" "$AG282_GUARD/hooks/reference-transaction" preparing 2>&1 </dev/null)
+  AG282_ST=$?
+}
+ag282_unmade
+ag282_passes 'a repository that is still being made'
+printf '#!/bin/sh\nexit 7\n' > "$AG282_HOME/unmade/.git/hooks/reference-transaction"
+chmod +x "$AG282_HOME/unmade/.git/hooks/reference-transaction"
+ag282_unmade
+tok 'and a hook it already has is run' 'exit 7' "exit $AG282_ST"
+
 # push-to-checkout changes what git does by being there.
 ag282_env git init -q "$AG282_HOME/target"
 ag282_env git -C "$AG282_HOME/target" config receive.denyCurrentBranch updateInstead

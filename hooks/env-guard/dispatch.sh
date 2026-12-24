@@ -52,13 +52,16 @@ esac
 # THE REPOSITORY'S OWN HOOK. git runs reference-transaction for every ref it
 # updates, so the folder is found without starting git wherever that can be
 # done: git runs a hook at the top of the work tree, or in the git folder.
+# Where git sets GIT_DIR it is taken at its word: git 2.56 runs that hook from
+# `git init`, before there is a HEAD and while git itself finds no repository,
+# and a refusal there stops the repository from being made.
 folder=${GIT_DIR:-.git}
 if [ -f "$folder" ] && IFS= read -r line < "$folder"; then
   # A linked work tree's .git is a file that names its git folder.
   folder=${line#gitdir: }
 fi
 common=${GIT_COMMON_DIR:-}
-if [ -z "$common" ] && [ -f "$folder/HEAD" ]; then
+if [ -z "$common" ] && { [ -n "${GIT_DIR:-}" ] || [ -f "$folder/HEAD" ]; }; then
   # A commondir that cannot be read leaves the question to git, below.
   if [ ! -f "$folder/commondir" ]; then
     common=$folder

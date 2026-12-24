@@ -1276,6 +1276,7 @@ env-guard-other-push-address-trusted%env-guard/envhook.py%s/if remote and not pu
 env-guard-linked-folders-not-followed%env-guard/envcompare.py%s/unreadable, follow_links=True))$/unreadable))/%AG-282.9%caught
 env-guard-linked-folder-searched-again%env-guard/envcompare.py%s/if (found\.st_dev, found\.st_ino) in searched:$/if False:/%AG-282.9%caught
 env-guard-linked-repository-not-surveyed%env-guard/install.py%s/survey(folder, skip={guard_dir}, follow_links=True)$/survey(folder, skip={guard_dir})/%AG-282.13%caught
+env-guard-repository-being-made-refused%env-guard/dispatch.sh%s/{ \[ -n "${GIT_DIR:-}" \] || \[ -f "$folder\/HEAD" \]; }/[ -f "$folder\/HEAD" ]/%AG-282.12%caught
 selftest-anchor-that-matches-nothing%lib/command-scan.sh%s/CS_NO_SUCH_VARIABLE_IS_DEFINED_HERE/x/%FR-4%did-not-apply
 selftest-registered-against-the-wrong-requirement%lib/command-scan.sh%/^CS_WRAP_OPTION_WORDS=/s/nohup|//%GH-100%survived
 MUTATIONS
