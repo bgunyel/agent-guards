@@ -20,13 +20,16 @@ requirement AG-248 <<'REQ'
   of the same one counting. Every other existing `README.md` under a declared
   folder -- one deeper in it, such as that of a report kept as a directory, or
   one directly in a folder that stands below a declared folder -- is refused for
-  an Edit and for a Write, as any other existing file there is. A `README.md`
-  that does not exist yet can be written. A declared folder's own stays editable
-  in a linked worktree under `.claude/worktrees/`, whichever checkout is the
-  project directory. The name is that one exactly: a file whose name differs
-  from it, in the case of a letter or by anything added, removed or changed, is
-  not exempt. `append-only-docs.sh` refuses a command that removes or
-  overwrites an existing `README.md` deeper in a declared folder.
+  an Edit and for a Write, as any other existing file there is. A Write of a
+  `README.md` that does not exist yet is permitted. A declared folder's own
+  stays editable in a linked worktree under `.claude/worktrees/`, whichever
+  checkout is the project directory. The name is that one exactly: a file whose
+  name differs from it, in the case of a letter or by anything added, removed or
+  changed, is not exempt -- save newlines at the end of the path, which the hook
+  strips before it judges it (AG-280). `append-only-docs.sh` refuses the plain
+  spellings `rm <path>`, `echo y > <path>` and `sed -i <script> <path>` of an
+  existing `README.md` deeper in a declared folder; it does not refuse every way
+  of rewriting one (AG-152).
 - from: AG-248
 - kind: defect-permitting
 - status: active
@@ -123,7 +126,7 @@ ag248_file "$AG248_ANC/docs/dev-log/README.md"
 ag248_ask "$AG248_ANC" BLOCK docs/dev-log/README.md \
   "ACCEPTED TRADE, not a defect: the folder README of a project under a docs/dev-log/ ancestor"
 
-# A LINKED WORKTREE under .claude/worktrees/ is not that case.
+# A LINKED WORKTREE under .claude/worktrees/ is not by itself that case.
 git init -q -b main "$AG248_HOST" \
   && git -C "$AG248_HOST" -c user.name=checks -c user.email=checks@example.invalid \
     commit -q --allow-empty -m ag248 \
