@@ -1142,16 +1142,16 @@ env-guard-pre-merge-commit-not-checked%env-guard/dispatch.sh%s/^  pre-commit|pre
 env-guard-commit-message-not-checked%env-guard/dispatch.sh%s/^    check "$hook" "$1" || exit 1 ;;$/    : ;;/%AG-282.1 AG-282.7%caught
 env-guard-scissors-ignored%env-guard/envhook.py%s/lines = above_the_scissors(lines, comment)$/pass/%AG-282.1%caught
 env-guard-binary-files-hidden%env-guard/envhook.py%s/"--text", //%AG-282.6%caught
-env-guard-work-tree-compared%env-guard/envhook.py%s/command = \["diff-index", "--cached"\]/command = ["diff-index"]/%AG-282.6%caught
+env-guard-work-tree-compared%env-guard/envhook.py%s/compared(\["diff-index", "--cached"\]/compared(["diff-index"]/%AG-282.6%caught
 env-guard-comment-lines-always-dropped%env-guard/envhook.py%s/if cleanup == "strip" or (editor and cleanup == "default"):$/if True:/%AG-282.7%caught
 env-guard-comment-lines-never-dropped%env-guard/envhook.py%s/if cleanup == "strip" or (editor and cleanup == "default"):$/if False:/%AG-282.7%caught
 env-guard-any-scissors-line-cuts%env-guard/envhook.py%s/^                return lines$/                return lines[:at]/%AG-282.7%caught
 env-guard-editor-assumed%env-guard/envhook.py%s/editor = os\.environ\.get("GIT_EDITOR") != ":"$/editor = True/%AG-282.7%caught
-env-guard-commit-cleanup-ignored%env-guard/envhook.py%s/cleanup = config("commit\.cleanup") or "default"$/cleanup = "default"/%AG-282.7%caught
+env-guard-commit-cleanup-ignored%env-guard/envhook.py%s/or config("commit\.cleanup") or "default"$/or "default"/%AG-282.7%caught
 env-guard-comment-char-ignored%env-guard/envhook.py%s/comment = config("core\.commentString").*$/comment = "#"/%AG-282.7%caught
 env-guard-push-not-checked%env-guard/dispatch.sh%s/| check "$hook" || exit 1 ;;$/| cat >\/dev\/null ;;/%AG-282.8%caught
 env-guard-push-checks-tips-alone%env-guard/envhook.py%s/check_commits(report, git("rev-list".*$/check_commits(report, tips)/%AG-282.8%caught
-env-guard-push-excludes-nothing%env-guard/envhook.py%s/excluded = already_there(remote, .*$/excluded = []/%AG-282.8%caught
+env-guard-push-excludes-nothing%env-guard/envhook.py%s/known = already_there(remote, .*$/known = []/%AG-282.8%caught
 env-guard-push-ignores-tracking-refs%env-guard/envhook.py%s/^                if ref\.startswith(prefix):$/                if False:/%AG-282.8%caught
 env-guard-pushed-message-not-checked%env-guard/envhook.py%s/^        check_object_text(report, content, "commit .*$/        pass/%AG-282.8%caught
 env-guard-tag-message-not-checked%env-guard/envhook.py%s/^            check_object_text(report, content, "tag .*$/            pass/%AG-282.8%caught
@@ -1160,7 +1160,7 @@ env-guard-merge-empty-side-miscounted%env-guard/envhook.py%s/if len(against) < m
 env-guard-pushed-blob-not-checked%env-guard/envhook.py%s/^            blobs\.append((name, content))$/            pass/%AG-282.8%caught
 env-guard-pushed-tree-not-checked%env-guard/envhook.py%s/^            trees\.append(name)$/            pass/%AG-282.8%caught
 env-guard-replace-refs-followed%env-guard/envhook.py%s/\["git", "--no-replace-objects"\]/["git"]/%AG-282.8%caught
-env-guard-addresses-not-split%env-guard/envcompare.py%s/for text, part, fold in address_parts(line):$/for text, part, fold in []:/%AG-282.2%caught
+env-guard-addresses-not-split%env-guard/envcompare.py%s/for text, part, fold in address_parts(line, name):$/for text, part, fold in []:/%AG-282.2%caught
 env-guard-first-label-not-a-part%env-guard/envcompare.py%s/parts\.append((labels\[0\], "first label of the server name", True))$/pass/%AG-282.2%caught
 env-guard-server-project-id-not-a-part%env-guard/envcompare.py%s/^            parts\.append((label, "project id", True))$/            pass/%AG-282.2%caught
 env-guard-generic-labels-compared%env-guard/envcompare.py%s/if low not in GENERIC_LABELS and not REGION\.match(low):$/if True:/%AG-282.2%caught
@@ -1226,7 +1226,7 @@ env-guard-relative-folder-accepted%env-guard/envcompare.py%s/if not os\.path\.is
 env-guard-failed-refresh-passes%env-guard/envcompare.py%s/reasons\.extend(refresh_problems(guard_dir))$/pass/%AG-282.10%caught
 env-guard-unfinished-refresh-passes%env-guard/envcompare.py%s/return \["the last refresh of the stored list did not finish"\]$/return []/%AG-282.10%caught
 env-guard-missing-list-passes%env-guard/envcompare.py%s/raise CannotCheck("the stored list of \.env files is missing.*$/return []/%AG-282.10%caught
-env-guard-gone-listed-file-refuses%env-guard/envcompare.py%s/notices\.append("a listed \.env file.*$/reasons.append(path)/%AG-282.10%caught
+env-guard-gone-listed-file-refuses%env-guard/envcompare.py%s/^    reasons\.extend(unread)$/&\n    reasons.extend(gone)/%AG-282.10%caught
 env-guard-scan-that-cannot-check-says-clean%env-guard/envcompare.py%s/return CANNOT$/return CLEAN/%AG-282.10%caught
 env-guard-unexpected-error-passes%env-guard/envhook.py%s/^    except BaseException as error:$/&\n        return PASS/%AG-282.10%caught
 env-guard-cannot-check-passes%env-guard/envhook.py%s/^    except CannotCheck as error:$/&\n        return PASS/%AG-282.10%caught
@@ -1240,7 +1240,7 @@ env-guard-refused-line-printed%env-guard/envhook.py%s/self\.findings\.append((wh
 env-guard-own-hook-not-run%env-guard/dispatch.sh%s/^  exec "$own" "$@"$/  exit 0/%AG-282.12%caught
 env-guard-own-hook-loses-its-arguments%env-guard/dispatch.sh%s/^  exec "$own" "$@"$/  exec "$own"/%AG-282.12%caught
 env-guard-own-pre-push-loses-its-input%env-guard/dispatch.sh%s/printf .\{4\} "$input" | "$own" "$@"$/"$own" "$@" <\/dev\/null/%AG-282.12%caught
-env-guard-linked-work-tree-hooks-missed%env-guard/dispatch.sh%s/git rev-parse --git-common-dir/git rev-parse --git-dir/%AG-282.12%caught
+env-guard-linked-work-tree-hooks-missed%env-guard/dispatch.sh%s/^  if \[ ! -f "$folder\/commondir" \]; then$/  if true; then/%AG-282.12%caught
 env-guard-guard-hook-runs-itself%env-guard/dispatch.sh%s/ \&\& ! \[ "$own" -ef "$0" \]//%AG-282.12%caught
 env-guard-unexecutable-own-hook-run%env-guard/dispatch.sh%s/\[ -f "$own" \] \&\& \[ -x "$own" \]/[ -f "$own" ]/%AG-282.12%caught
 env-guard-push-to-checkout-leaves-the-tree%env-guard/dispatch.sh%s/git read-tree -u -m "$1" || die .*$/true ;;/%AG-282.12%caught
@@ -1261,6 +1261,21 @@ env-guard-tracked-files-not-searched%env-guard/install.py%s/found\["tracked"\] =
 env-guard-outside-files-not-reported%env-guard/install.py%s/"outside": \[f for f in outside .*\],$/"outside": [],/%AG-282.13%caught
 env-guard-left-out-files-not-reported%env-guard/install.py%s/"left_out": sorted(set(named) - set(files)),$/"left_out": [],/%AG-282.13%caught
 env-guard-folder-option-accepted-over-settings%env-guard/install.py%s/if arguments\.folder or arguments\.exclude:$/if False:/%AG-282.13%caught
+env-guard-pairs-not-read%env-guard/envcompare.py%s/^    if pairs:$/    if False:/%AG-282.2%caught
+env-guard-pairs-after-an-address-not-read%env-guard/envcompare.py%s/parts\.extend(pair_parts(rest\.partition.*$/pass/%AG-282.2%caught
+env-guard-server-client-prefix-kept%env-guard/envcompare.py%s/found = re\.sub(.*$/pass/%AG-282.2%caught
+env-guard-server-with-a-path-not-split%env-guard/envcompare.py%s/item = item\.partition("\/")\[0\]$/pass/%AG-282.2%caught
+env-guard-user-name-setting-read-as-server%env-guard/envcompare.py%s/if USER_SETTING\.search(name) and .*:$/if False:/%AG-282.2%caught
+env-guard-decoded-user-not-split%env-guard/envcompare.py%s/for reading in {user, urllib\.parse\.unquote(user)}:$/for reading in {user}:/%AG-282.2%caught
+env-guard-provider-service-label-compared%env-guard/envcompare.py%s/"openai", //%AG-282.2%caught
+env-guard-commented-value-takes-the-lines-below%env-guard/envcompare.py%s/^                settings\.append((match\.group(1), readings))$/&\n                at = consumed/%AG-282.5%caught
+env-guard-wide-characters-not-read%env-guard/envcompare.py%s/if any("\\0" in line for line in lines):$/if False:/%AG-282.6%caught
+env-guard-cleanup-argument-ignored%env-guard/envhook.py%s/cleanup = cleanup_argument() or /cleanup = /%AG-282.7%caught
+env-guard-chosen-comment-character-not-found%env-guard/envhook.py%s/chosen = \[line\[0\] for _, line in lines if .*\]$/chosen = []/%AG-282.7%caught
+env-guard-other-push-address-trusted%env-guard/envhook.py%s/if remote and not pushes_elsewhere(remote):$/if remote:/%AG-282.8%caught
+env-guard-linked-folders-not-followed%env-guard/envcompare.py%s/unreadable, follow_links=True))$/unreadable))/%AG-282.9%caught
+env-guard-linked-folder-searched-again%env-guard/envcompare.py%s/if (found\.st_dev, found\.st_ino) in searched:$/if False:/%AG-282.9%caught
+env-guard-linked-repository-not-surveyed%env-guard/install.py%s/survey(folder, skip={guard_dir}, follow_links=True)$/survey(folder, skip={guard_dir})/%AG-282.13%caught
 selftest-anchor-that-matches-nothing%lib/command-scan.sh%s/CS_NO_SUCH_VARIABLE_IS_DEFINED_HERE/x/%FR-4%did-not-apply
 selftest-registered-against-the-wrong-requirement%lib/command-scan.sh%/^CS_WRAP_OPTION_WORDS=/s/nohup|//%GH-100%survived
 MUTATIONS

@@ -50,8 +50,9 @@ there instead of restating them.
 A second guard is installed once per computer, not per repository, because it
 is a git hook: it covers commits and pushes made by a person or an agent, in
 every repository and work tree. It refuses one whose added lines, new paths or
-message hold any part of a value from any `.env` file on the computer. The
-refusal names the file, the line and the setting, never the value.
+message hold any part of a value from an `.env` file in the folders you name,
+or in the repository you are committing to. The refusal names the file, the line
+and the setting, never the value.
 
 It is for values only the `.env` file says are yours, such as a server name, a
 project id or a user name, which no secret scanner recognises.
@@ -97,9 +98,10 @@ it. The trial run shows what to put there. Setting names always pass.
 ### What is compared
 
 Every value of every `.env`, `.env.*` and `*.env` file, except `.env.example`,
-commented-out settings included. An address is also split into server name, its
-first label, project id, user and password, each compared on its own, as written
-and percent-decoded. A value or part of 8 or more characters is found anywhere;
+commented-out settings included. Links to folders are followed. An address, a
+URL or a string of `key=value` pairs, is also split into server name, its first
+label, project id, user and password, each compared on its own, as written and
+percent-decoded. A value or part of 8 or more characters is found anywhere;
 of 4 to 7, only as a whole word; under 4, not at all.
 
 It refuses when it cannot check: an `.env` file that cannot be read or parsed, a
@@ -124,9 +126,16 @@ check. Nothing yet stops an agent from doing any of these (AG-284).
 - A new `.env` file in another repository counts only after the next refresh of
   the stored list, which a check starts and does not wait for. Those of the
   repository you commit to always count.
-- A push to a URL rather than a remote's name has no record of what is already
-  there, so the whole history behind it is checked.
-- A connection string of `key=value` pairs is compared as a whole, not split.
+- A new branch or tag pushed to a URL rather than a remote's name, or to a
+  remote whose push address is not its fetch address, has no record of what is
+  already there, so the whole history behind it is checked.
+- After you change a remote's URL, what was fetched from the old one still counts
+  as there until you fetch from the new one with `--prune`.
+- A tool that installs a git hook asks git where hooks go and is told
+  `~/.agent-guards/hooks`. Do not let it write there: put its hook in the
+  repository's own `.git/hooks`. With git LFS, run `git lfs update --manual` and
+  add the hooks it prints there.
+- A value inside a compressed file is not seen.
 - It does not search the history a remote already has.
 
 It needs Python 3.8 or later and git. The repository being committed to is

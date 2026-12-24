@@ -31,6 +31,7 @@ DIFF_OPTIONS = ["-M", "--full-index", "--no-color", "--no-textconv", "--no-ext-d
                 "--text", "--ignore-submodules=none"]
 HEX = re.compile(rb"[0-9a-f]{40}([0-9a-f]{24})?\Z")
 HUNK = re.compile(rb"@@ -\S+ \+(\d+)(?:,\d+)? @@")
+SCISSORS = re.compile(r" -{24} >8 -{24}\Z")
 
 
 def git(*arguments, **options):
@@ -154,7 +155,7 @@ class Report:
     def check_changes(self, changed, prefix=""):
         for path in sorted(changed):
             new_path, lines = changed[path]
-            shown = self.values.shown(path, "<a path that holds a value>")
+            shown = self.values.shown(path, envcompare.HIDDEN_PATH)
             if new_path:
                 self.check_one(path, "%sthe path of a new file, %s" % (prefix, shown))
             self.check_lines(sorted(lines.items()), lambda n: "%s%s:%d" % (prefix, shown, n))
@@ -182,14 +183,17 @@ def commit_parents(hook):
     return [head] + [git("rev-parse", "--verify", m + "^{commit}").strip() for m in map(os.fsdecode, merged)]
 
 
+def compared(command, *trees):
+    """The changes of one comparison git makes, as changes() gives them."""
+    command = command + DIFF_OPTIONS
+    sections = raw_sections(git(*command, "--raw", "-z", *trees))
+    added = added_by_blobs(git(*command, "-p", "-U0", *trees))
+    return changes(sections[0][1] if sections else [], added)
+
+
 def check_staged(report, hook):
-    per_parent = []
-    for parent in commit_parents(hook):
-        command = ["diff-index", "--cached"] + DIFF_OPTIONS
-        tree = os.fsdecode(parent)
-        sections = raw_sections(git(*command, "--raw", "-z", tree, "--"))
-        added = added_by_blobs(git(*command, "-p", "-U0", tree, "--"))
-        per_parent.append(changes(sections[0][1] if sections else [], added))
+    per_parent = [compared(["diff-index", "--cached"], os.fsdecode(parent), "--")
+                  for parent in commit_parents(hook)]
     report.check_changes(in_no_parent(per_parent))
 
 
@@ -200,19 +204,47 @@ def config(key):
     return envcompare.decoded(value.rstrip(b"\n"))
 
 
+def cleanup_argument():
+    """--cleanup as the git command that runs this hook was given it, or "".
+    git tells a hook nothing about it, so the command's arguments are read."""
+    process = os.getppid()
+    for _ in range(4):
+        try:
+            with open("/proc/%d/cmdline" % process, "rb") as handle:
+                arguments = handle.read().split(b"\0")[:-1]
+            with open("/proc/%d/stat" % process, "rb") as handle:
+                process = int(handle.read().rpartition(b")")[2].split()[1])
+        except (OSError, ValueError, IndexError):
+            break
+        if arguments and os.path.basename(arguments[0]) in (b"git", b"git-commit", b"git-merge"):
+            given = b""
+            for at, argument in enumerate(arguments):
+                if argument == b"--":
+                    break
+                # git takes a long option by any beginning that names one alone.
+                name, equals, value = argument.partition(b"=")
+                if name.startswith(b"--cle") and b"--cleanup".startswith(name):
+                    given = value if equals else b"".join(arguments[at + 1:at + 2])
+            return envcompare.decoded(given)
+    return ""
+
+
 def stored_message(path):
     """The lines of the message as git will store them, numbered as in the file.
-
-    Kept unless git is sure to drop them: the command's --cleanup cannot be
-    seen from here, and the push checks the message that was stored."""
+    Kept unless git is sure to drop them; the push checks the message that was
+    stored."""
     with open(path, "rb") as handle:
         text = envcompare.decoded(handle.read())
     lines = list(enumerate((line.rstrip("\r") for line in text.split("\n")), 1))
     editor = os.environ.get("GIT_EDITOR") != ":"
-    cleanup = config("commit.cleanup") or "default"
+    cleanup = cleanup_argument() or config("commit.cleanup") or "default"
     comment = config("core.commentString") or config("core.commentChar") or "#"
     if comment == "auto":
-        return lines
+        # git chose a character the message did not use: its scissors line shows it.
+        chosen = [line[0] for _, line in lines if SCISSORS.match(line[1:])]
+        if not chosen:
+            return lines
+        comment = chosen[-1]
     if editor:
         lines = above_the_scissors(lines, comment)
     if cleanup == "strip" or (editor and cleanup == "default"):
@@ -223,7 +255,7 @@ def stored_message(path):
 def above_the_scissors(lines, comment):
     """Without what `git commit -v` put below its scissors line: the diff, with
     its removed lines. A scissors line with plain text below it is the writer's."""
-    scissors = comment + " ------------------------ >8 ------------------------"
+    scissors = comment + " " + "-" * 24 + " >8 " + "-" * 24
     for at, (_, line) in enumerate(lines):
         if line != scissors:
             continue
@@ -280,7 +312,7 @@ def check_object_text(report, content, what):
     report.check_lines(list(enumerate(body, 1)), lambda n: "%s message, line %d" % (what, n))
 
 
-def short(name):
+def abbreviated(name):
     return envcompare.decoded(name[:9])
 
 
@@ -296,16 +328,28 @@ def peel(report, name, tips, trees, blobs, seen):
         elif kind == b"blob":
             blobs.append((name, content))
         else:
-            check_object_text(report, content, "tag %s" % short(name))
+            check_object_text(report, content, "tag %s" % abbreviated(name))
             name = content.split(b"\n", 1)[0].split()[1]
             continue
         return
 
 
+def pushes_elsewhere(remote):
+    """Whether the remote is pushed to another address than it is fetched from,
+    so that what was fetched says nothing about what is there."""
+    addresses = {b"fetch": set(), b"push": set()}
+    for line in git("remote", "-v").split(b"\n"):
+        name, _, rest = line.partition(b"\t")
+        match = re.match(rb"(.*) \((fetch|push)\)", rest)
+        if match and name == os.fsencode(remote):
+            addresses[match.group(2)].add(match.group(1))
+    return addresses[b"fetch"] != addresses[b"push"]
+
+
 def already_there(remote, updates):
     """Commits the remote is known to have."""
     names = [old for _, old in updates if not zero(old)]
-    if remote:
+    if remote and not pushes_elsewhere(remote):
         prefix = b"refs/remotes/" + os.fsencode(remote) + b"/"
         for line in git("for-each-ref", "--format=%(objectname) %(refname)", "refs/remotes/").split(b"\n"):
             if line:
@@ -325,7 +369,7 @@ def check_commits(report, commits):
         content = objects[name][1]
         head = content.partition(b"\n\n")[0]
         parents[name] = sum(1 for line in head.split(b"\n") if line.startswith(b"parent "))
-        check_object_text(report, content, "commit %s" % short(name))
+        check_object_text(report, content, "commit %s" % abbreviated(name))
     if not commits:
         return
     command = ["diff-tree", "--stdin", "-r", "--root", "-m"] + DIFF_OPTIONS
@@ -340,21 +384,18 @@ def check_commits(report, commits):
         if len(against) < max(parents[name], 1):
             continue
         per_parent = [changes(entries, added) for entries in against]
-        report.check_changes(in_no_parent(per_parent), "commit %s: " % short(name))
+        report.check_changes(in_no_parent(per_parent), "commit %s: " % abbreviated(name))
 
 
 def check_trees_and_blobs(report, trees, blobs):
     for name, content in blobs:
         lines = [line.rstrip("\r") for line in envcompare.decoded(content).split("\n")]
-        report.check_lines(list(enumerate(lines, 1)), lambda n, name=name: "pushed file %s:%d" % (short(name), n))
+        report.check_lines(list(enumerate(lines, 1)), lambda n, name=name: "pushed file %s:%d" % (abbreviated(name), n))
     if trees:
         empty = git("hash-object", "-t", "tree", os.devnull).strip()
-        command = ["diff-tree", "-r"] + DIFF_OPTIONS
         for tree in trees:
-            pair = [os.fsdecode(empty), os.fsdecode(tree)]
-            sections = raw_sections(git(*command, "--raw", "-z", *pair))
-            added = added_by_blobs(git(*command, "-p", "-U0", *pair))
-            report.check_changes(changes(sections[0][1] if sections else [], added), "pushed tree: ")
+            changed = compared(["diff-tree", "-r"], os.fsdecode(empty), os.fsdecode(tree))
+            report.check_changes(changed, "pushed tree: ")
 
 
 def check_push(report, remote, updates):
@@ -369,8 +410,8 @@ def check_push(report, remote, updates):
             report.check_one(ref, "the name of a pushed ref")
         peel(report, local, tips, trees, blobs, seen)
     if tips:
-        excluded = already_there(remote, [(u[1], u[3]) for u in updates])
-        revisions = b"".join(t + b"\n" for t in tips) + b"".join(b"^" + e + b"\n" for e in excluded)
+        known = already_there(remote, [(u[1], u[3]) for u in updates])
+        revisions = b"".join(t + b"\n" for t in tips) + b"".join(b"^" + k + b"\n" for k in known)
         check_commits(report, git("rev-list", "--reverse", "--stdin", input=revisions).split())
     check_trees_and_blobs(report, trees, blobs)
 

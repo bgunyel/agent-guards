@@ -131,19 +131,24 @@ def install(guard_dir, written, files):
 
 # --- what a run finds -------------------------------------------------------
 
-def survey(top, skip=()):
+def survey(top, skip=(), follow_links=False):
     """(files with the name of an .env file or an example of one, repositories,
     folders that could not be listed) below `top`, excluding nothing."""
     files, repos, unreadable = [], [], []
-    pending = [top]
+    pending, searched = [top], set()
     while pending:
         folder = pending.pop()
         try:
+            if follow_links:
+                found = os.stat(folder)
+                if (found.st_dev, found.st_ino) in searched:
+                    continue
+                searched.add((found.st_dev, found.st_ino))
             with os.scandir(folder) as entries:
                 for entry in entries:
                     if entry.name == ".git":
                         repos.append(folder)
-                    elif entry.is_dir(follow_symlinks=False):
+                    elif entry.is_dir(follow_symlinks=follow_links):
                         if entry.path not in skip:
                             pending.append(entry.path)
                     elif ((envcompare.is_env_name(entry.name) or entry.name == ".env.example")
@@ -152,19 +157,6 @@ def survey(top, skip=()):
         except OSError:
             unreadable.append(folder)
     return sorted(files), sorted(repos), sorted(unreadable)
-
-
-def read_values(files, settings):
-    """(the values of the files, the reasons some could not be read)"""
-    values, problems = envcompare.Values(), []
-    for path in files:
-        try:
-            values.add_file(path, envcompare.parse_env(envcompare.read_env_file(path), path), settings)
-        except envcompare.Missing:
-            continue
-        except CannotCheck as error:
-            problems.extend(error.reasons)
-    return values, problems
 
 
 def own_hooks_paths(repos, hooks):
@@ -216,7 +208,7 @@ def report(found, guard_dir, settings):
     values = found["values"]
 
     def shown(text):
-        return values.shown(text, "<a path that holds a value>")
+        return values.shown(text, envcompare.HIDDEN_PATH)
 
     print("Trial run: nothing is changed. Run again with --apply to install.")
     print("Settings folder: %s" % guard_dir)
@@ -251,12 +243,12 @@ def look_around(settings, home, guard_dir):
     """What both a trial run and an install need to know."""
     hooks = os.path.join(guard_dir, "hooks")
     files, problems = envcompare.search_folders(settings)
-    values, unread = read_values(files, settings)
+    values, _, unread = envcompare.read_files(files, settings)
     problems = problems + unread
 
     named, repos = [], []
     for folder in settings["folders"]:
-        inside, below, _ = survey(folder, skip={guard_dir})
+        inside, below, _ = survey(folder, skip={guard_dir}, follow_links=True)
         named.extend(inside)
         repos.extend(below)
     skip = set(settings["folders"]) | {guard_dir}
@@ -303,8 +295,7 @@ def run(argv):
         print("Every repository found is covered: none sets a core.hooksPath of its own.")
     for repo, value in found["own_hooks"]:
         print("NOT covered: %s sets its own core.hooksPath (%s)."
-              % (values.shown(repo, "<a path that holds a value>"),
-                 values.shown(value, "<a path that holds a value>")))
+              % (values.shown(repo, envcompare.HIDDEN_PATH), values.shown(value, envcompare.HIDDEN_PATH)))
     return 0
 
 

@@ -1,7 +1,7 @@
 #!/bin/bash
 # THE ISSUE FILE OF AG-282: a commit or a push that holds any part of a value
-# from an .env file on the computer is refused, by a git hook installed once
-# per computer.
+# from an .env file of the folders the owner names, or of the repository it is
+# made in, is refused, by a git hook installed once per computer.
 #
 # WHAT IS DRIVEN is the installer, hooks/env-guard/install.py, in a made-up
 # computer under the fixtures -- a home folder of its own, holding a folder of
@@ -161,8 +161,10 @@ ag282_clean() {  # ag282_clean <label> <text> -- nothing of any value is in it
 requirement AG-282.2 <<'REQ'
 - text: An address is split into server, user, password and the project id
   inside a user name or server name, each compared on its own, as written and
-  percent-decoded; a setting that holds only a server name is split the same
-  way. The first label of a server name is always a part, whatever it contains;
+  percent-decoded; so is one written as `key=value` pairs, and a setting that
+  holds only a server name, with or without a path. A setting whose name says it
+  is a user name is split as one. The first label of a server name is always a
+  part, whatever it contains;
   a later label is one only when it is a project id, so `pooler`, a bare region
   and the provider's domain pass; the labels of an IP address are not compared.
   Server names are compared without regard to case, everything else exactly. A
@@ -191,6 +193,16 @@ QUERY_URL=jdbc:postgresql://jh.example.invalid/x?user=jdbc-user-mu&password=jdbc
 MONGO=mongodb://u:p@m1-host-madeup.example.invalid:27017,m2-host-madeup.example.invalid:27017/db
 BROKER=broker-mu-host:9092
 CONFIG_FILE=appconfig-made-up.yaml
+PG_DSN=host=quokka-db7-mu.example.invalid port=5432 user=dsn-user-mu password=dsn-pw-made-up
+ADO=Server=tcp:ado-host-madeup.example.invalid,1433;User Id=ado-user-mu;Pwd=ado pw made-up;
+JDBC_MS=jdbc:sqlserver://ms-host-madeup.example.invalid;password=ms-pw-made-up
+DB_PATHED=pathed-host-madeup.example.invalid:5432/app
+REGISTRY=zebra-registry-mu.example.invalid/team/image
+DB_USER=postgres.qzkv9made0up7x
+ENCODED_LOGIN=postgresql://admin%40zebrawarehouse-mu:x-made-up-pw@h.example.invalid/x
+AOAI=https://myres-made-up.openai.azure.com/
+SHARE=https://acct9made.file.core.windows.net/share
+SEARCH=https://find9made.search.windows.net
 ENVFILE
 AG282_OUT=$(ag282_install --folder "$AG282_HOME/src" --apply); AG282_ST=$?
 req AG-282.2
@@ -224,6 +236,18 @@ ag282_found 'the password in an address query' QUERY_URL 'jdbc-pw-made-up'
 ag282_found 'the second server of an address' MONGO 'm2-host-madeup'
 ag282_found 'a server of one label with a port' BROKER 'broker-mu-host'
 ag282_clean 'a file name is no server name' 'appconfig-made-up'
+ag282_found 'key=value: the server' PG_DSN 'quokka-db7-mu'
+ag282_found 'key=value: the user' PG_DSN 'dsn-user-mu'
+ag282_found 'key=value: the password' PG_DSN 'dsn-pw-made-up'
+ag282_found 'key=value with semicolons: the server, its prefix and port apart' ADO 'ado-host-madeup'
+ag282_found 'key=value with semicolons: a password holding spaces' ADO 'ado pw made-up'
+ag282_found 'pairs after a scheme address: the server' JDBC_MS 'ms-host-madeup'
+ag282_found 'pairs after a scheme address: the password' JDBC_MS 'ms-pw-made-up'
+ag282_found 'a server with a port and a path, no scheme' DB_PATHED 'pathed-host-madeup'
+ag282_found 'a server with a path alone' REGISTRY 'zebra-registry-mu'
+ag282_found 'the project id in a setting that is a user name' DB_USER 'ref qzkv9made0up7x' qzkv9made0up7x
+ag282_found 'a user name read as encoded, split after decoding' ENCODED_LOGIN 'zebrawarehouse-mu'
+ag282_clean 'a provider'"'"'s own service labels' 'openai, file and search are words'
 ag282_found 'an IP address whole' IP_URL '192.168.100.200'
 ag282_clean 'the labels of an IP address' '192.168 and 100.200'
 ag282_clean 'a bare region' 'xx-north-1'
@@ -339,6 +363,9 @@ ag282_repo app
 #export OLDER="older-value-made-up"
 # OLD_KEY="old-block-line-one
 # old-block-line-two"
+# NOTE_BLOCK="old settings below
+# SWALLOWED=swallowed-made-up-value
+# end of "
 export EXPORTED=exported-made-up
 SINGLE='single quoted made-up'
 DOUBLE="double-quoted-made-up" # a note
@@ -364,6 +391,7 @@ ag282_found 'a commented-out setting, its server' OLD_URL 'old-host-madeup'
 ag282_found 'a commented-out setting, its password' OLD_URL 'old-pw-made-up'
 ag282_found 'a commented-out, exported, quoted setting' OLDER 'older-value-made-up'
 ag282_found 'a commented-out block, its second line' OLD_KEY 'old-block-line-two'
+ag282_found 'a commented-out setting under an open quote' SWALLOWED 'swallowed-made-up-value'
 ag282_found 'export' EXPORTED 'exported-made-up'
 ag282_found 'single quotes' SINGLE 'single quoted made-up'
 ag282_found 'double quotes, with a comment after them' DOUBLE '"double-quoted-made-up"' double-quoted-made-up
@@ -532,6 +560,12 @@ ag282_refused 'a file a text conversion and an external diff would empty' 'b.hid
     && ag282_env git config --unset diff.hide.command )
 ag282_fresh
 
+printf 'x = %s\n' "$AG282_TOKEN" | iconv -f UTF-8 -t UTF-16 > "$AG282_HOME/src/app/wide.txt"
+ag282_in app git add wide.txt
+ag282_in app git commit -q -m wide
+ag282_refused 'a UTF-16 file' 'wide.txt:' "$AG282_TOKEN"
+ag282_fresh
+
 requirement AG-282.7 <<'REQ'
 - text: The message is compared as git will store it. A line git keeps counts,
   a `#` line given with `-m` among them; a comment line git strips and what
@@ -569,6 +603,19 @@ ag282_in app env "GIT_EDITOR=sed -i '1a # $AG282_TOKEN'" git commit -q -e -m cle
 ag282_refused 'a # line where the comment character is another' 'commit message, line 2: API_TOKEN' \
   "$AG282_TOKEN"
 ( cd "$AG282_HOME/src/app" && ag282_env git config --unset core.commentChar )
+ag282_write app n.txt whitespace
+ag282_in app env "GIT_EDITOR=sed -i '1a # $AG282_TOKEN'" git commit -q --cleanup=whitespace -e -m clean
+ag282_refused 'a comment line that --cleanup=whitespace keeps' 'commit message, line 2: API_TOKEN' \
+  "$AG282_TOKEN"
+ag282_fresh
+( cd "$AG282_HOME/src/app" && ag282_env git config core.commentChar auto )
+ag282_write app gone.txt "$AG282_TOKEN" kept
+ag282_do app commit -q -m leaked
+ag282_write app gone.txt kept
+ag282_in app env GIT_EDITOR=true git commit -q -v -e -m 'take it out'
+ag282_passes 'commit -v where git chooses the comment character'
+( cd "$AG282_HOME/src/app" && ag282_env git config --unset core.commentChar )
+ag282_fresh
 ag282_write app n.txt third
 ag282_in app env "GIT_EDITOR=sed -i '1a # ------------------------ >8 ------------------------\\n$AG282_TOKEN'" \
   git commit -q -e -m clean
@@ -582,7 +629,8 @@ requirement AG-282.8 <<'REQ'
   have holds a value, in its added lines, paths or message, however the commit
   was made, or when an annotated tag's message or the name of a pushed branch or
   tag does. A push that only deletes passes, and so does one of a commit that
-  removes a value the remote already has.
+  removes a value the remote already has. What was fetched is not taken as what
+  the remote has when it is pushed to another address.
 - from: AG-282
 - kind: defect-permitting
 - status: active
@@ -722,6 +770,13 @@ tok 'the merge that keeps one side is a merge commit' '2' \
 ag282_in app git push -q origin ours
 ag282_passes 'a merge that differs from one parent in nothing'
 
+# What was fetched from one address says nothing about what another one holds.
+ag282_env git init -q --bare "$AG282_HOME/second.git"
+( cd "$AG282_HOME/src/app" && ag282_env git config remote.origin.pushurl "$AG282_HOME/second.git" )
+ag282_in app git push -q origin leaky:refs/heads/moved
+ag282_refused 'a push address that is not the fetch address' 'kept.txt:1: API_TOKEN' "$AG282_TOKEN"
+( cd "$AG282_HOME/src/app" && ag282_env git config --unset remote.origin.pushurl )
+
 # git reads a replaced commit as its replacement; the push sends the original.
 ag282_branch swapped
 ag282_commit s.txt "$AG282_TOKEN"
@@ -754,7 +809,8 @@ ag282_refused 'a push to a URL is checked' 'u.txt:1: API_TOKEN' "$AG282_TOKEN"
 
 requirement AG-282.9 <<'REQ'
 - text: The values of every `.env`, `.env.*` and `*.env` file of the configured
-  folders are compared, whichever repository is committed to, but not those of
+  folders, those reached through a link among them, are compared, whichever
+  repository is committed to, but not those of
   `.env.example` or of what the owner excludes, and a folder of such a name is
   no file. The files of the repository being committed to, in all its work
   trees, are looked up at every check. The rest come from a stored list of
@@ -775,6 +831,10 @@ printf 'ADMIN_TOKEN=admin-made-up-token\n' > "$AG282_HOME/src/other/.env.admin"
 printf 'PROD_TOKEN=prod-made-up-token\n' > "$AG282_HOME/src/other/prod.env"
 printf 'EXAMPLE_TOKEN=example-made-up-token\n' > "$AG282_HOME/src/other/.env.example"
 printf 'LEFT_TOKEN=left-made-up-token\n' > "$AG282_HOME/src/left/.env"
+mkdir -p "$AG282_HOME/faraway"
+printf 'FAR_TOKEN=far-made-up-token\n' > "$AG282_HOME/faraway/.env"
+ln -s "$AG282_HOME/faraway" "$AG282_HOME/src/linked"
+ln -s "$AG282_HOME/faraway" "$AG282_HOME/faraway/again"
 mkdir -p "$AG282_HOME/src/other/vendored/pkg"
 printf 'VENDOR_TOKEN=vendor-made-up-token\n' > "$AG282_HOME/src/other/vendored/pkg/.env"
 mkdir -p "$AG282_HOME/src/other/venv/.env/bin"
@@ -784,19 +844,21 @@ AG282_OUT=$(ag282_install --folder "$AG282_HOME/src" --exclude "$AG282_HOME/src/
 req AG-282.9
 tok 'the installer installs over several repositories' 'exit 0' "exit $AG282_ST"
 tok 'the stored list holds the paths of the files and nothing else' \
-  '{"files":["<src>/other/.env","<src>/other/.env.admin","<src>/other/prod.env"]}' \
+  '{"files":["<src>/linked/.env","<src>/other/.env","<src>/other/.env.admin","<src>/other/prod.env"]}' \
   "$(tr -d ' \n' < "$AG282_HOME/.agent-guards/files.json" | sed "s|$AG282_HOME/src|<src>|g")"
 ag282_write app a.txt 'x = other-made-up-token'
 ag282_in app git commit -q -m a
 ag282_refused 'case 3: a value only in another repository'"'"'s .env' 'a.txt:1: OTHER_TOKEN' other-made-up-token
 ag282_fresh
+ag282_found 'a folder reached through a link' FAR_TOKEN 'far-made-up-token'
 ag282_found '.env.admin counts' ADMIN_TOKEN 'admin-made-up-token'
 ag282_found '*.env counts' PROD_TOKEN 'prod-made-up-token'
 ag282_clean '.env.example does not' 'example-made-up-token'
 ag282_clean 'a folder the owner excludes' 'left-made-up-token'
 ag282_clean 'what a pattern of the owner excludes' 'vendor-made-up-token'
 ag282_clean 'what is inside a folder named .env is no .env file' 'venv-made-up-token'
-ln -s /tmp "$AG282_HOME/src/app/linked.env"
+mkdir -p "$AG282_HOME/a-folder"
+ln -s "$AG282_HOME/a-folder" "$AG282_HOME/src/app/linked.env"
 ag282_write app a.txt clean
 ag282_in app git commit -q -m linked
 ag282_passes 'a link to a folder with such a name'
@@ -1021,7 +1083,8 @@ cp "$AG282_HOME/settings.kept" "$AG282_GUARD/settings.json"
 requirement AG-282.11 <<'REQ'
 - text: Neither a value nor a part of one is printed, written to a file or given
   to a process as an argument: not in a refusal or a notice, not with shell or
-  git tracing on, and not by a path or a setting that holds one.
+  git tracing on, and not by a path or a setting that holds one. The one thing
+  kept as it is: the stored list holds the paths of the `.env` files.
 - from: AG-282
 - kind: defect-permitting
 - status: active
@@ -1083,7 +1146,6 @@ ag282_env touch -d '2000-01-01' "$AG282_GUARD/files.json"
 ag282_tries
 ag282_await grep -q other-made-up-token "$AG282_GUARD/files.json"
 ag282_tries
-AG282_OUT=$AG282_OUT
 holds 'a reason whose path holds a value is named without it' "$AG282_OUT" 'a reason whose path holds a value'
 lacks 'and the value is not in it' "$AG282_OUT" other-made-up-token
 rm -rf "$AG282_HOME/src/other-made-up-token" "$AG282_HOME/src/app/x.env"
@@ -1189,6 +1251,13 @@ ag282_in app git commit -q -m clean
 ag282_passes 'an own hook that is not executable'
 rm -f "$AG282_HOME/src/app/.git/hooks/pre-commit"
 
+# A bare repository runs its own hooks too, on a push into it.
+ag282_env git init -q --bare "$AG282_HOME/bare.git"
+printf '#!/bin/sh\necho "own pre-receive" >&2\nexit 1\n' > "$AG282_HOME/bare.git/hooks/pre-receive"
+chmod +x "$AG282_HOME/bare.git/hooks/pre-receive"
+ag282_in app git push -q "$AG282_HOME/bare.git" main
+holds 'a bare repository'"'"'s own hook refuses a push into it' "$AG282_OUT" 'own pre-receive'
+
 # push-to-checkout changes what git does by being there.
 ag282_env git init -q "$AG282_HOME/target"
 ag282_env git -C "$AG282_HOME/target" config receive.denyCurrentBranch updateInstead
@@ -1250,6 +1319,9 @@ printf 'HOMELY=home-made-up-token\n' > "$AG282_HOME/outside.env"
 ( cd "$AG282_HOME/src/other" && printf 'token = %s\nhost = tracked-host-mu\n' "$AG282_TOKEN" > seen.py \
     && ag282_env git add seen.py && ag282_env git commit -q -m seen )
 ag282_env git -C "$AG282_HOME/src/other" config core.hooksPath .githooks
+ag282_env git init -q "$AG282/installing/away"
+ag282_env git -C "$AG282/installing/away" config core.hooksPath .elsewhere
+ln -s "$AG282/installing/away" "$AG282_HOME/src/linked-repo"
 ag282_tree() {  # every file and folder of the made-up computer, with its content's checksum
   ( cd "$AG282_HOME" && find . -printf '%y %m %p\n' && find . -type f -exec cksum {} + ) | LC_ALL=C sort
 }
@@ -1278,7 +1350,9 @@ tok 'the settings whose values are in tracked files, one of them by a part alone
   '  API_TOKEN (value): <home>/src/other/seen.py
   DB_URL (first label of the server name): <home>/src/other/seen.py' \
   "$(ag282_section 'Already in tracked files')"
-tok 'and a repository that sets its own core.hooksPath' '  <home>/src/other: .githooks' \
+tok 'and the repositories that set their own core.hooksPath, one reached through a link' \
+  '  <home>/src/linked-repo: .elsewhere
+  <home>/src/other: .githooks' \
   "$(ag282_section 'Repositories with a core.hooksPath of their own')"
 ag282_leak 'the trial run' "$AG282_TOKEN" q7z made-up-password tracked-host-mu left-made-up-token \
   home-made-up-token
@@ -1301,6 +1375,7 @@ AG282_OUT=$(ag282_install --apply)
 tok 'a run over an older program replaces it' \
   "$(cksum < "$HOOKS/env-guard/envhook.py")" "$(cksum < "$AG282_HOME/.agent-guards/envhook.py")"
 ag282_env git -C "$AG282_HOME/src/other" config --unset core.hooksPath
+rm "$AG282_HOME/src/linked-repo"
 AG282_OUT=$(ag282_install --apply)
 holds 'with no repository of its own hooks it says they are covered' "$AG282_OUT" \
   'Every repository found is covered'

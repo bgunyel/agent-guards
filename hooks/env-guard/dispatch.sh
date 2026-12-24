@@ -49,9 +49,28 @@ case $hook in
     { printf '%s\n' "$remote"; printf '%s' "$input"; } | check "$hook" || exit 1 ;;
 esac
 
-# THE REPOSITORY'S OWN HOOK. --git-common-dir and not --git-path hooks, which
-# answers with this folder.
-if ! common=$(git rev-parse --git-common-dir 2>/dev/null); then
+# THE REPOSITORY'S OWN HOOK. git runs reference-transaction for every ref it
+# updates, so the folder is found without starting git wherever that can be
+# done: git runs a hook at the top of the work tree, or in the git folder.
+folder=${GIT_DIR:-.git}
+if [ -f "$folder" ] && IFS= read -r line < "$folder"; then
+  # A linked work tree's .git is a file that names its git folder.
+  folder=${line#gitdir: }
+fi
+common=${GIT_COMMON_DIR:-}
+if [ -z "$common" ] && [ -f "$folder/HEAD" ]; then
+  # A commondir that cannot be read leaves the question to git, below.
+  if [ ! -f "$folder/commondir" ]; then
+    common=$folder
+  elif IFS= read -r line < "$folder/commondir"; then
+    case $line in
+      /*) common=$line ;;
+      *) common=$folder/$line ;;
+    esac
+  fi
+fi
+# --git-common-dir and not --git-path hooks, which answers with this folder.
+if [ -z "$common" ] && ! common=$(git rev-parse --git-common-dir 2>/dev/null); then
   # git send-email runs this one outside a repository too.
   [ "$hook" = sendemail-validate ] && exit 0
   echo "env guard: the repository's own hooks could not be found" >&2

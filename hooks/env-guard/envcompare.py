@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The comparison program of the env guard (AG-282).
 
-Does a text hold any part of a value from an .env file on this computer?
+Does a text hold any part of a value from an .env file of the configured
+folders, or of the repository it is run in?
 
     envcompare.py scan < text      what a text holds
     envcompare.py refresh          rebuild the stored list of .env files
@@ -10,9 +11,10 @@ Does a text hold any part of a value from an .env file on this computer?
 line `line N: SETTING_NAME` each on stdout; exit 2, could not check. Anything
 else is to be read as could not check.
 
-NOTHING HERE PRINTS A VALUE, OR A PART OF ONE. Messages are built from setting
-names, line numbers and paths, a path that holds a value is not shown, and an
-exception nobody expected is named by its type alone.
+NOTHING HERE PRINTS A VALUE, OR A PART OF ONE, from an .env file. Messages are
+built from setting names, line numbers, paths and the keys of the settings; once
+the values have been read, a path that holds one is not shown; and an exception
+nobody expected is named by its type alone.
 
 It reads its settings and keeps its files in the folder it is installed in,
 which the installer chooses, so no environment variable moves them.
@@ -38,6 +40,8 @@ STORED_LIST = "files.json"
 LOCK = "refresh.lock"
 RUNNING = "refresh.running"
 FAILED = "refresh.failed"
+# What is shown in place of a path that would show a value.
+HIDDEN_PATH = "<a path that holds a value>"
 # A list older than this is refreshed behind the check that used it.
 REFRESH_AFTER_SECONDS = 60
 
@@ -45,7 +49,8 @@ SETTING_KEYS = ("folders", "exclude", "except_names", "except_values")
 
 
 class CannotCheck(Exception):
-    """A reason the text could not be checked: paths and line numbers only."""
+    """A reason the text could not be checked. It is printed: paths, line numbers,
+    setting keys and exception types, never a line of an .env file."""
 
     def __init__(self, *reasons):
         Exception.__init__(self, *reasons)
@@ -120,16 +125,23 @@ def excluded(path, patterns):
     return False
 
 
-def walk_env_files(top, exclude, unreadable):
+def walk_env_files(top, exclude, unreadable, follow_links=False):
     """Every file under `top` with the name of an .env file. A folder with such
-    a name is no file. A folder that cannot be listed is added to `unreadable`."""
-    pending = [top]
+    a name is no file. A folder that cannot be listed is added to `unreadable`.
+    With `follow_links`, a folder reached through a link is searched as well,
+    each folder once."""
+    pending, searched = [top], set()
     while pending:
         folder = pending.pop()
         try:
+            if follow_links:
+                found = os.stat(folder)
+                if (found.st_dev, found.st_ino) in searched:
+                    continue
+                searched.add((found.st_dev, found.st_ino))
             with os.scandir(folder) as entries:
                 for entry in entries:
-                    if entry.is_dir(follow_symlinks=False):
+                    if entry.is_dir(follow_symlinks=follow_links):
                         if not (excluded(entry.path, exclude) or excluded(entry.path + "/", exclude)):
                             pending.append(entry.path)
                     elif is_env_name(entry.name) and not excluded(entry.path, exclude):
@@ -149,7 +161,7 @@ def search_folders(settings):
         if not os.path.isdir(folder):
             problems.append("a configured folder is missing: %s" % folder)
             continue
-        files.update(walk_env_files(folder, settings["exclude"], unreadable))
+        files.update(walk_env_files(folder, settings["exclude"], unreadable, follow_links=True))
     problems.extend("a folder cannot be searched: %s" % folder for folder in unreadable)
     return sorted(files), problems
 
@@ -423,8 +435,7 @@ def parse_env(text, path):
                 if readings is None:
                     rest = match.group(2).strip()
                     readings = [rest, rest.strip(QUOTES)]
-                else:
-                    at = consumed
+                # The lines a quote reached into are each read again on their own.
                 settings.append((match.group(1), readings))
             continue
         if EXPORT_ONLY.match(line):
@@ -444,10 +455,14 @@ SHORTEST = 4          # under this, a text is not compared
 ANYWHERE_FROM = 8     # from this length, found inside other words too
 
 # Labels of a server name that identify nobody, after its first one.
+# The services of a provider are among them: they are part of its domain.
 GENERIC_LABELS = frozenset((
-    "api", "aws", "azure", "blob", "cache", "cloud", "cluster", "compute", "core", "database",
-    "db", "documents", "gcp", "internal", "local", "mongodb", "mysql", "pooler", "postgres",
-    "postgresql", "private", "rds", "redis", "server", "service", "svc", "vault", "www",
+    "ai", "api", "aws", "azure", "blob", "cache", "cloud", "cluster", "cognitiveservices",
+    "compute", "core", "database", "db", "dfs", "documents", "elasticache", "execute-api",
+    "file", "gcp", "inference", "internal", "lambda-url", "local", "models", "mongodb", "mysql",
+    "openai", "pooler", "postgres", "postgresql", "private", "queue", "rds", "redis", "search",
+    "server", "service", "servicebus", "services", "sql", "svc", "table", "vault", "web",
+    "windows", "www",
 ))
 # xx-north-1, europe-west1, eastus2: regions as the three large providers write them.
 REGION = re.compile(
@@ -469,6 +484,15 @@ USER_AT = re.compile(r"[^\s/@:]+(:\S*)?@(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9_.-]+)(:\S
 SERVER = re.compile(r"([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+)\.?(:\d{1,5})?\Z")
 SERVER_AND_PORT = re.compile(r"([A-Za-z][A-Za-z0-9_-]*):\d{1,5}\Z")
 QUERY_PART = re.compile(r"[?&](user|password)=([^&#]*)")
+# The keys of a connection string written as key=value pairs.
+HOST_KEYS = frozenset(("host", "hostaddr", "server", "data source", "datasource", "address",
+                       "addr", "network address"))
+USER_KEYS = frozenset(("user", "user id", "uid", "username"))
+PASSWORD_KEYS = frozenset(("password", "pwd", "accountkey", "sharedaccesskey"))
+# libpq writes them with spaces between, the others with semicolons.
+SPACED_PAIR = re.compile(r"([A-Za-z_]+)[ \t]*=[ \t]*('(?:[^'\\]|\\.)*'|[^\s;]*)")
+# A setting of this name holds a user name, which can look like a server's.
+USER_SETTING = re.compile(r"(user|user_?name|uid|login)\Z", re.IGNORECASE)
 # ${NAME} or $NAME, and nothing else: it names a value and holds none.
 REFERENCE = re.compile(r"\$(\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Z_][A-Z0-9_]*)\Z")
 
@@ -498,11 +522,37 @@ def server_parts(host):
     return parts
 
 
+def pair_parts(value):
+    """The parts of `key=value` pairs: server, user and password."""
+    if ";" in value:
+        pairs = [piece.partition("=")[::2] for piece in value.split(";") if "=" in piece]
+    else:
+        pairs = SPACED_PAIR.findall(value)
+    parts = []
+    for key, found in pairs:
+        key, found = " ".join(key.lower().split()), found.strip()
+        if len(found) > 1 and (found[0] + found[-1]) in ("''", '""', "{}"):
+            found = found[1:-1]
+        if key in PASSWORD_KEYS:
+            parts.append((found, "password", False))
+        elif key in USER_KEYS:
+            parts.extend(user_parts(found))
+        elif key in HOST_KEYS:
+            # tcp:host,1433 and host\instance, as SQL Server writes them.
+            found = re.sub(r"\A(tcp|np):|,\d+\Z", "", found).partition("\\")[0]
+            for host in found.split(","):
+                if host and not host.startswith(("/", ".", "(")):
+                    parts.extend(server_parts(host))
+    return parts
+
+
 def user_parts(user):
     """A user name, and what stands after a dot or an @ in it: the project id
     of `role.project` and the server of `name@server`."""
     parts = [(user, "user", False)]
-    parts.extend((piece, "project id", False) for piece in re.split(r"[.@]", user)[1:])
+    # Split as written, and again as decoded: the @ may be written %40.
+    for reading in {user, urllib.parse.unquote(user)}:
+        parts.extend((piece, "project id", False) for piece in re.split(r"[.@]", reading)[1:])
     return parts
 
 
@@ -529,6 +579,8 @@ def server_names(value):
     names = []
     for item in value.split(","):
         item = item.strip()
+        if not item.startswith("/"):
+            item = item.partition("/")[0]
         match = SERVER.match(item)
         if match:
             last = match.group(1).rsplit(".", 1)[1]
@@ -543,12 +595,13 @@ def server_names(value):
     return names
 
 
-def address_parts(value):
-    """The parts of a value that is an address or a server name; else none."""
+def address_parts(value, name):
+    """The parts of a value that is an address or a server name, or of a user
+    name, which the setting's name says it is; else none."""
     url = URL.match(value)
     if url:
         rest = url.group(1)
-        authority = re.split(r"[/?#]", rest, maxsplit=1)[0]
+        authority = re.split(r"[/?#;]", rest, maxsplit=1)[0]
         parts = authority_parts(authority)
         if "@" not in authority and "@" in rest:
             # A password with an unencoded / ? or #: tools disagree, so this
@@ -557,10 +610,17 @@ def address_parts(value):
             parts.extend(authority_parts(userinfo + "@" + re.split(r"[/?#]", after, maxsplit=1)[0]))
         for key, found in QUERY_PART.findall(rest):
             parts.append((found, key, False))
+        if ";" in rest:
+            parts.extend(pair_parts(rest.partition(";")[2] + ";"))
         return parts
+    pairs = pair_parts(value)
+    if pairs:
+        return pairs
     if USER_AT.match(value):
         userinfo, _, after = value.rpartition("@")
         return authority_parts(userinfo + "@" + after.partition("/")[0])
+    if USER_SETTING.search(name) and not re.search(r"[\s:/]", value):
+        return user_parts(value)
     parts = []
     for name in server_names(value):
         parts.extend(server_parts(name))
@@ -593,7 +653,7 @@ def candidates_of(name, readings):
         kind = "value" if len(lines) == 1 else "line of the value"
         for line in lines:
             out.append((line, kind, False))
-            for text, part, fold in address_parts(line):
+            for text, part, fold in address_parts(line, name):
                 out.append((text, part, fold))
                 if "%" in text:
                     out.append((urllib.parse.unquote(text), part, fold))
@@ -654,9 +714,16 @@ class Values:
 
     def find(self, lines):
         """lines: texts of one line each. Returns sorted
-        [(index, setting name, kind of part)]."""
+        [(index, setting name, kind of part)]. A line that holds NUL bytes is
+        also read without them, as UTF-16 text is."""
+        found = self.matches(lines)
+        if any("\0" in line for line in lines):
+            found |= self.matches([line.replace("\0", "") for line in lines])
+        return sorted(found)
+
+    def matches(self, lines):
         if not lines or not self.candidates:
-            return []
+            return set()
         blob = "\n".join(lines)
         folded = lowered(blob)
         starts, position = [], 0
@@ -678,7 +745,7 @@ class Values:
                 if index + 1 == len(starts):
                     break
                 at = haystack.find(needle, starts[index + 1])
-        return sorted(found)
+        return found
 
     def inside_a_name(self, text, at, length):
         """Setting names are public: what lies within one of them passes."""
@@ -695,6 +762,20 @@ class Values:
     def shown(self, text, otherwise):
         """`text`, or `otherwise` when showing it would show a value."""
         return otherwise if self.find(text.split("\n")) else text
+
+
+def read_files(paths, settings):
+    """(the values of the files, the files that are gone, the reasons others
+    could not be read)"""
+    values, gone, reasons = Values(), [], []
+    for path in paths:
+        try:
+            values.add_file(path, parse_env(read_env_file(path), path), settings)
+        except Missing:
+            gone.append(path)
+        except CannotCheck as error:
+            reasons.extend(error.reasons)
+    return values, gone, reasons
 
 
 def load_values(guard_dir, cwd):
@@ -718,14 +799,9 @@ def load_values(guard_dir, cwd):
         files.update(walk_env_files(tree, settings["exclude"], unreadable))
     reasons.extend("a folder cannot be searched: %s" % folder for folder in unreadable)
 
-    values, notices = Values(), []
-    for path in sorted(files):
-        try:
-            values.add_file(path, parse_env(read_env_file(path), path), settings)
-        except Missing:
-            notices.append("a listed .env file is no longer there: %s" % path)
-        except CannotCheck as error:
-            reasons.extend(error.reasons)
+    values, gone, unread = read_files(sorted(files), settings)
+    reasons.extend(unread)
+    notices = ["a listed .env file is no longer there: %s" % path for path in gone]
     notices = [values.shown(n, "a listed .env file is no longer there (its path holds a value)")
                for n in notices]
     if reasons:
