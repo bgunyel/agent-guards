@@ -61,3 +61,43 @@ Trying each row locally against this issue's checks alone, before CI:
   throwaway repositories too, so the assistant drove its experiments from script
   files, as the check suite drives its fixtures.
 - AG-284 is next, and reads `~/.agent-guards/`.
+
+# 2026-12-25 — dev-agent-282: review round 1 of #285
+
+Commits `78a9051`, `a58d4ef` and `44bf481` on `worktree-issue-282`.
+
+## One class under most of what got through
+
+The reviewer (rev-agent-282) measured values passing where a value held
+several things and was read as one: addresses in a list or in JSON, an
+address's query. Also text before an `=` taken for a setting's public name, so
+a comment could switch a value off or print a key, and "found nothing" read as
+"nothing to check" in a submodule, a shallow clone, a refresh that could not
+write and a single-quoted `$word`. All were fixed, with the siblings the
+assistant's own sweep found, the armour lines of a PEM key among them: one key
+in one `.env` had refused every PEM file.
+
+## Checks that looked like evidence and were not
+
+- Two "pushed merges" were not merges. A fixture step that ran without the hook
+  discarded its failure. Such steps now record it, and the file asserts none.
+- The first CI run of the guard's rows left six surviving. Five were caught
+  under a neighbouring requirement; the sixth had a fixture that could not tell.
+  A local run of one issue file should be read by requirement tag, not by
+  whether anything failed.
+- After the fix, the 100 rows naming the touched requirements were all as
+  declared at `44bf481`.
+
+## Measured
+
+- Full suite at `a58d4ef`: 10,417 checks, none failing.
+- Ordinary commit, 40 `.env` files of 25 settings: 350 ms with the guard on a
+  5,000-file work tree (19 ms without), 870 ms on 100,000 (150 ms without). The
+  second is over the brief's half-second aim, and was before this round too.
+- A machine at load 13 made the first timings and a claimed regression
+  worthless; the walk was then timed on its own, where a real one showed.
+
+## Left open
+
+- A secret in an address's path; an all-capitals word before `=` in a comment;
+  the main work tree of a `--separate-git-dir` repository. All in the README.
