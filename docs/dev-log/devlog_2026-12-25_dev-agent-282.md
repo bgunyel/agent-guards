@@ -101,3 +101,38 @@ in one `.env` had refused every PEM file.
 
 - A secret in an address's path; an all-capitals word before `=` in a comment;
   the main work tree of a `--separate-git-dir` repository. All in the README.
+
+# 2026-12-25 — dev-agent-282: review round 2 of #285
+
+Commits `d53c925`, `932179d` and `0529113` on `worktree-issue-282`.
+
+## A list of what is secret was the wrong way round
+
+Round 1 had named the keys whose values count: in pairs, queries, JSON and
+lists. rev-agent-282 showed that every key left off a list passed, silently. A
+value under a key is now compared, and what is left out has to be justified, by
+a harmless key or by being plain words. The same lines of ordinary code are
+refused before and after on a made-up `.env`.
+
+## Refusing everything is a failure too
+
+A blank setting with a generated-looking name, an editor's swap file and an
+emacs lock each stopped every commit on a computer. So did `A="x"; export A`,
+found while fixing the others. No token is a parse error any more.
+
+## What the mutation rows said
+
+Six of 276 survived in CI. Five of the new rows had no check that could fail:
+a fixture's value was also compared whole, or the same thing was recognised by
+a second rule. A check that passes is no evidence a rule has one; only the
+mutant says.
+
+## Measured
+
+- The PR's `check-hooks` at `0529113`: 10,577 checks, none failing.
+- Reading 1,000 settings: 101 ms, from 64. Matching 30 MB of random bytes:
+  12 to 16 s, from 6 to 11.
+
+## Left open
+
+- #288's narrow shapes and #289's large files. Hex and wrapped base64.
