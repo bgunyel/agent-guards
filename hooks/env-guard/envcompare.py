@@ -122,26 +122,55 @@ def checked_settings(data, path, home):
 # file, not one, and binary or a link to nowhere. An editor's backup is read.
 EDITOR_FILE = re.compile(r"\.sw[a-px]\Z|\.un~\Z|\.kate-swp\Z|\A\.#")
 ENCRYPTED_FILE = re.compile(r"\.(gpg|asc|age|enc)\Z")
+# A copy an editor keeps beside a file: name~ and emacs's #name#.
+COPY = re.compile(r"\A#(.+)#\Z|\A(.+?)~+\Z")
+# Under a name the brief did not ask for, these are programs and documents, as
+# .env-cmdrc.js and process.env.d.ts are.
+PROGRAM_FILE = re.compile(
+    r"\.([cm]?[jt]sx?|cfg|go|html|ini|java|jsonc|lua|md|php|ps1|py|pyc|rb|rs|sh|tfvars|toml|txt"
+    r"|xml|ya?ml)\Z")
+# .env with something before or after it.
+ENV_NAME = re.compile(r"\.env(?=[._-]|\Z)")
+# What begins like one and is none is listed by the trial run.
+NAMED_ALIKE = re.compile(r"\A\.env")
+
+
+def copied_from(name):
+    """The name of the file `name` is a copy of, or `name` itself."""
+    match = COPY.match(name)
+    return (match.group(1) or match.group(2)) if match else name
 
 
 def is_env_like(name):
     """Named as an .env file is, whether or not it is read."""
-    return name == ".env" or name.startswith((".env.", ".#.env")) or name.endswith(".env")
+    return bool(ENV_NAME.search(copied_from(name)))
 
 
 def why_not_read(name):
     """Why a file named as an .env file is not one that is read, or None."""
-    if name == ".env.example":
+    original = copied_from(name)
+    if original.endswith((".env.example", ".env_example", ".env-example")):
         return "an example file"
     if EDITOR_FILE.search(name):
         return "an editor's file"
-    if ENCRYPTED_FILE.search(name):
+    if ENCRYPTED_FILE.search(original):
         return "an encrypted file"
+    # .env, .env.NAME and NAME.env are read whatever they end with.
+    asked_for = original.startswith(".env.") or original.endswith(".env")
+    if not asked_for and PROGRAM_FILE.search(original):
+        return "not in the .env form"
     return None
 
 
 def is_env_name(name):
     return is_env_like(name) and why_not_read(name) is None
+
+
+def why_left_out(name):
+    """What the trial run says of a file it lists and does not read."""
+    if not is_env_like(name):
+        return "a name that is not read"
+    return why_not_read(name) or "excluded"
 
 
 def excluded(path, patterns, tops=()):
@@ -188,14 +217,19 @@ def listing(folder, follow_links, unreadable):
     return folders, others
 
 
-def walk_env_files(top, exclude, unreadable, follow_links=False, tops=()):
+def walk_env_files(top, exclude, unreadable, follow_links=False, tops=(), visited=None):
     """Every file under `top` with the name of an .env file. A folder with such
     a name is no file. A folder that cannot be listed is added to `unreadable`.
     With `follow_links`, a folder reached through a link is searched as well,
-    each folder once."""
+    each folder once. A folder in `visited` is not gone into again, and every
+    one gone into is added to it."""
     pending, searched = [top], set()
     while pending:
         folder = pending.pop()
+        if visited is not None:
+            if folder in visited:
+                continue
+            visited.add(folder)
         try:
             if follow_links:
                 found = os.stat(folder)
@@ -363,9 +397,14 @@ def refresh(guard_dir):
     try:
         write_atomically(running, b"")
         try:
-            files, problems = search_folders(load_settings(guard_dir))
+            settings = load_settings(guard_dir)
+            files, problems = search_folders(settings)
             if not problems:
                 save_stored_list(guard_dir, files)
+            else:
+                # The record is a file the hook writes: it names no value.
+                values = read_files(files, settings)[0]
+                problems = [values.shown(p, "a reason whose path holds a value") for p in problems]
         except CannotCheck as error:
             problems = error.reasons
         except Exception as error:
@@ -378,6 +417,14 @@ def refresh(guard_dir):
         remove_if_there(os.path.join(guard_dir, DUE))
     finally:
         os.close(handle)
+
+
+def refresh_running(guard_dir):
+    handle = lock_refresh(guard_dir)
+    if handle is None:
+        return True
+    os.close(handle)
+    return False
 
 
 def refresh_problems(guard_dir):
@@ -393,7 +440,7 @@ def refresh_problems(guard_dir):
     except FileNotFoundError:
         pass
     else:
-        if time.time() - asked > OVERDUE_AFTER_SECONDS:
+        if time.time() - asked > OVERDUE_AFTER_SECONDS and not refresh_running(guard_dir):
             return ["the stored list was not refreshed when a check asked for it"]
     running = os.path.join(guard_dir, RUNNING)
     if os.path.exists(running):
@@ -501,6 +548,22 @@ def closing_quote(text, quote):
     return -1
 
 
+def as_read(readings):
+    """The readings, and what a tool makes of each: the escapes of a string, the
+    backslashes a shell takes away, percent-encoding and compose's $$. Which of
+    them applies depends on the tool, so all are compared."""
+    out = list(readings)
+    for reading in readings:
+        if "\\" in reading:
+            out.append(re.sub(r"\\(.)", lambda m: ESCAPES.get(m.group(1), m.group(1)), reading))
+            out.append(re.sub(r"\\(.)", r"\1", reading))
+        if "%" in reading:
+            out.append(urllib.parse.unquote(reading))
+        if "$$" in reading:
+            out.append(reading.replace("$$", "$"))
+    return list(dict.fromkeys(out))
+
+
 def read_value(rest, following):
     """(every reading of what stands after the `=`, whether it is literal, what
     follows a closing quote), or None when there is no reading. `following` gives
@@ -517,14 +580,12 @@ def read_value(rest, following):
         after, body = body[end + 1:].strip(), body[:end]
         if after and not after.startswith("#") and not SHELL_FOLLOWS.match(after):
             return None
-        readings = [body]
-        if quote == '"' and "\\" in body:
-            readings.append(re.sub(r"\\(.)", lambda m: ESCAPES.get(m.group(1), m.group(1)), body))
         # Nothing is expanded between these.
-        return readings, quote != '"', after
-    # A # and a space where the value would start: nothing but a comment.
+        return as_read([body]), quote != '"', after
+    # A # and a space where the value would start: nothing but a comment. Its
+    # words are no value; an address or a pair in it still can be an old one.
     if value != rest and COMMENT_ALONE.match(value):
-        return [""], False, ""
+        return [""] + asides(value), False, ""
     # Outside quotes a # after a space starts a comment for some tools and is
     # part of the value for others: both are compared. So with what a shell
     # would take for the next command or assignment.
@@ -532,7 +593,21 @@ def read_value(rest, following):
     for end in (re.search(r"[ \t]#", rest), SHELL_END.search(rest)):
         if end:
             readings.append(rest[:end.start()].strip())
-    return readings, False, ""
+    return as_read(readings), False, ""
+
+
+def asides(comment):
+    """The values a comment holds: its addresses, and what stands under the keys
+    of its pairs. A link to documentation is what such a comment usually holds:
+    of a web address with no user in it only the query is read."""
+    found = []
+    for address in addresses_in(comment):
+        authority = re.split(r"[/?#]", URL.match(address).group(1), maxsplit=1)[0]
+        if not address.lower().startswith(("http:", "https:")) or "@" in authority:
+            found.append(address)
+    for key, readings, _ in pairs(comment):
+        found.extend(reading for reading in readings if left_out(key, reading, False) is None)
+    return found
 
 
 def looks_generated(text):
@@ -599,8 +674,37 @@ def shell_settings(text, number):
     return settings
 
 
+def json_settings(text):
+    """[Setting] of a .env file written as a JSON object, or None when it is
+    none. Each member is a setting of its key, however deep; a key that is not
+    written as a field's name is a value too."""
+    if not text.lstrip().startswith("{"):
+        return None
+    try:
+        data = json.loads(text)
+    except (ValueError, RecursionError):
+        return None
+    settings, pending = [], [("", data)]
+    while pending:
+        key, item = pending.pop()
+        if isinstance(item, dict):
+            for inner, value in item.items():
+                if not IDENTIFIER.match(inner):
+                    settings.append(Setting("key", [inner], True, 1, False))
+                pending.append((inner, value))
+        elif isinstance(item, list):
+            pending.extend((key, inner) for inner in item)
+        elif isinstance(item, (str, int)) and not isinstance(item, bool):
+            public = bool(IDENTIFIER.match(key)) and not looks_generated(key)
+            settings.append(Setting(key, [str(item)], True, 1, public))
+    return settings
+
+
 def parse_env(text, path):
     """[Setting] of one .env file."""
+    as_json = json_settings(text)
+    if as_json is not None:
+        return as_json
     settings = []
     lines = [line[:-1] if line.endswith("\r") else line for line in text.split("\n")]
     at = 0
@@ -772,6 +876,9 @@ ADDRESS_KEY = re.compile(r"(?:\A|[;,&|])[ \t]*([^;,&|=\s]*[.@][^;,&|=\s]*)[ \t]*
 DOMAIN_ENDING = re.compile(
     r"\.(ai|app|cloud|co|com|corp|de|dev|eu|example|fr|info|internal|invalid|io|lan|local|net|nl|org"
     r"|test|tr|uk|us|xyz)\Z", re.IGNORECASE)
+# user:password@tcp(server)/db, user:password@/db and user/password@server:port.
+DATA_SOURCE = re.compile(
+    r"([^\s/@:]+)([:/])(\S*)@(?:[a-z0-9]+\(([^()\s]*)\)|([^\s/@()]*))(?:/\S*)?\Z")
 # A name and a secret written as one item of a list.
 NAME_AND_SECRET = re.compile(r"([^\s/@:]+):([^\s:]+)\Z")
 # What a byte that is no UTF-8 is read as.
@@ -1042,10 +1149,24 @@ def url_parts(url):
     return parts
 
 
+def data_source_parts(value, name):
+    """The parts of a data source name written with no scheme."""
+    match = None if "://" in value else DATA_SOURCE.match(value)
+    if not match:
+        return []
+    user, mark, password, wrapped, host = match.groups()
+    server = wrapped if wrapped is not None else host
+    # actions/checkout@v4 is no password: behind a slash a server must show.
+    if mark == "/" and not (":" in server or server_name(server, name)):
+        return []
+    parts = user_parts(user) + [(password, "password", False)]
+    return parts + (authority_parts(server) if server else [])
+
+
 def address_parts(value, name):
     """The parts of a value: of each address in it, of its server names, and of a
     user name or user:password, which the setting's name says it is."""
-    parts = []
+    parts = data_source_parts(value, name)
     for address in addresses_in(value):
         parts.extend(url_parts(address))
     if not URL.match(value):
@@ -1500,8 +1621,12 @@ def load_values(guard_dir, cwd):
              if is_env_name(os.path.basename(f)) and not excluded(f, settings["exclude"], tops)
              and not os.path.isdir(f)}
     unreadable = []
+    # A tree inside another is searched once: each folder is gone into once,
+    # and what one search does not go into another still does.
+    visited = set()
     for tree in repo_worktrees(cwd):
-        files.update(walk_env_files(tree, settings["exclude"], unreadable, tops=tops))
+        files.update(walk_env_files(tree, settings["exclude"], unreadable, follow_links=True,
+                                    tops=tops, visited=visited))
     reasons.extend("a folder cannot be searched: %s" % folder for folder in unreadable)
 
     values, gone, unread = read_files(sorted(files), settings)

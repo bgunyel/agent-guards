@@ -39,8 +39,10 @@ def git(*arguments, **options):
     """git's output. Nothing it wrote to stderr is passed on: it can quote a
     path or a line. Arguments are options, object names and ref names of the
     repository's own, never text that was checked."""
+    # GIT_DIFF_OPTS changes what a patch holds, over the options given here.
+    environment = {k: v for k, v in os.environ.items() if k != "GIT_DIFF_OPTS"}
     result = subprocess.run(["git", "--no-replace-objects"] + list(arguments),
-                            input=options.get("input"),
+                            input=options.get("input"), env=environment,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if result.returncode not in options.get("statuses", (0,)):
         raise CannotCheck("git %s failed, exit %d" % (arguments[0], result.returncode))
@@ -261,7 +263,8 @@ def above_the_scissors(lines, comment):
         if line != scissors:
             continue
         for _, below in lines[at + 1:]:
-            if below.startswith("diff --"):
+            # With diff.submodule=log the diff can open with a submodule's log.
+            if below.startswith(("diff --", "Submodule ")):
                 break
             if below and not below.startswith(comment):
                 return lines
@@ -297,11 +300,18 @@ def message_of(content):
     """(lines of the headers that carry text, lines of the message) of a commit
     or a tag object. The author, committer and tagger are not checked."""
     head, _, body = content.partition(b"\n\n")
-    headers, keep = [], False
+    headers, keep, in_tag = [], False, False
     for line in head.split(b"\n"):
         if not line.startswith(b" "):
             keep = line.split(b" ", 1)[0] not in (b"tree", b"parent", b"author", b"committer",
                                                   b"object", b"type", b"tagger")
+            # A merged signed tag is carried whole in this header.
+            in_tag = line.startswith(b"mergetag ")
+        elif in_tag:
+            if line == b" ":
+                in_tag = False
+            elif line.startswith(b" tagger "):
+                continue
         if keep:
             headers.append(envcompare.decoded(line))
     return headers, envcompare.decoded(body).split("\n")

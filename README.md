@@ -64,12 +64,18 @@ project id or a user name, which no secret scanner recognises.
 From a clone of agent-guards, naming the folders that hold your repositories:
 
 ```bash
-python3 hooks/env-guard/install.py --folder ~/source           # a trial run: changes nothing
-python3 hooks/env-guard/install.py --folder ~/source --apply   # install
+# a trial run: changes nothing
+python3 hooks/env-guard/install.py --folder ~/source --exclude '*/node_modules' --exclude '*/.venv'
+# install
+python3 hooks/env-guard/install.py --folder ~/source --exclude '*/node_modules' --exclude '*/.venv' --apply
 ```
 
-`--folder` and `--exclude` (a path or a pattern such as `*/node_modules`) may be
-repeated. Nothing is excluded unless you name it. Run the trial first: it lists
+The two exclusions are there for time: the repository you commit to is searched
+at every check, and installed packages are most of the files in many of them.
+Nothing is excluded unless you name it.
+
+`--folder` and `--exclude` (a path or a pattern) may be repeated. Run the trial
+first: it lists
 the `.env` files it found, those left out, those in your home folder outside the
 folders, the settings too short to compare, the settings whose values are already
 in tracked files, and the repositories it will not cover.
@@ -103,9 +109,25 @@ name, `accounts` of `accounts.google.com` among them.
 
 ### What is compared
 
-Every value of every `.env`, `.env.*` and `*.env` file, commented-out settings
-included. Links to folders are followed. Not read: `.env.example`, an editor's
-swap, undo and lock files, and encrypted ones (`.gpg`, `.asc`, `.age`, `.enc`).
+Every value of every file named as an `.env` file is: `.env` itself, and `.env`
+with something before it, after it or both (`prod.env`, `.env.local`,
+`.env_admin`, `prod.env.bak`), commented-out settings included, and the copies an
+editor keeps (`name~`, `#name#`). A file written as a JSON object is read as one.
+Links to folders are followed, in your folders and in the repository committed
+to. Not read: an example file (`.env.example`, `prod.env_example` and the like),
+an editor's swap, undo and lock files, encrypted ones (`.gpg`, `.asc`, `.age`,
+`.enc`), and a program or a document under a name other than `.env`, `.env.NAME`
+or `NAME.env` (`.env-cmdrc.js`, `process.env.d.ts`). The trial run lists what it
+leaves out, and names such as `.envrc` that begin like these and are none.
+
+A value is compared as written and as a tool would read it: with `\n` and other
+escapes read, without the backslashes a shell takes away, percent-decoded, and
+with `$$` as `$`. So a private key written on one line is found on its real
+lines.
+
+Where a comment stands in place of a value (`KEY= # …`), its words are no value;
+an address or a `name=value` pair in it is read. Of a web address with no user in
+it, a link to documentation as a rule, only the query is.
 
 Each value is compared whole, and so is each part it holds: in an address, a
 URL, a list, `key=value` pairs or JSON, the server name, its first label, project

@@ -153,7 +153,8 @@ def survey(top, skip=(), follow_links=False):
                 if entry.name != ".git" and entry.path not in skip:
                     pending.append(entry.path)
             for entry in others:
-                if entry.name != ".git" and envcompare.is_env_like(entry.name) and not os.path.isdir(entry.path):
+                named = envcompare.is_env_like(entry.name) or envcompare.NAMED_ALIKE.search(entry.name)
+                if entry.name != ".git" and named and not os.path.isdir(entry.path):
                     files.append(entry.path)
         except OSError:
             unreadable.append(folder)
@@ -217,7 +218,7 @@ def report(found, guard_dir, settings):
     print("Settings folder: %s" % guard_dir)
     section("Folders", [shown(f) for f in settings["folders"]])
     section(".env files that would be compared", [shown(f) for f in found["files"]])
-    section("Left out", ["%s (%s)" % (shown(f), envcompare.why_not_read(os.path.basename(f)) or "excluded")
+    section("Left out", ["%s (%s)" % (shown(f), envcompare.why_left_out(os.path.basename(f)))
                          for f in found["left_out"]])
     section("In the home folder, outside the folders", [shown(f) for f in found["outside"]])
 

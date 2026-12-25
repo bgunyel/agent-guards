@@ -187,6 +187,8 @@ requirement AG-282.2 <<'REQ'
   value holds that is a value again is read as one however deep: JSON, base64,
   the default of a reference. So are the token behind `Bearer` and its like, and
   the halves of `name:secret` under a name that says users, keys or passwords.
+  So is a data source name with no scheme: `user:password@tcp(server)`,
+  `user:password@` with no server, and `user/password@server`.
 - from: AG-282
 - kind: defect-permitting
 - status: active
@@ -372,6 +374,11 @@ requirement AG-282.5 <<'REQ'
   the assignments after the first on an `export` line or behind a quoted value.
   A token that only ends in `=`, base64 by its letters and length, is compared
   itself and is no error.
+  In a comment that stands where a value would, no word is a value; an address
+  or a pair in it is read, and of a web address with no user only the query.
+  A value is compared also as a tool would read it: with the escapes of a
+  string, without the backslashes a shell takes away, percent-decoded, and with
+  `$$` as `$`.
 - from: AG-282
 - kind: defect-permitting
 - status: active
@@ -552,6 +559,7 @@ requirement AG-282.6 <<'REQ'
 - text: What is compared is the staged content, whatever the work tree holds,
   and a repository's attributes or diff settings hide no file, binary files
   included.
+  Nor does `GIT_DIFF_OPTS` in the environment.
 - from: AG-282
 - kind: defect-permitting
 - status: active
@@ -597,6 +605,7 @@ requirement AG-282.7 <<'REQ'
 - text: The message is compared as git will store it. A line git keeps counts,
   a `#` line given with `-m` among them; a comment line git strips and what
   `git commit -v` puts below its scissors line do not.
+  So does a submodule's log that opens the diff under `diff.submodule=log`.
 - from: AG-282
 - kind: defect-permitting
 - status: active
@@ -661,6 +670,7 @@ requirement AG-282.8 <<'REQ'
   it is pushed to another address.
   A remote-tracking ref counts as the remote's only when its fetches write it
   and no other remote's do, whatever the remotes are called.
+  The tagger of a tag a merge carries in its header is left out, as a tag's is.
 - from: AG-282
 - kind: defect-permitting
 - status: active
@@ -868,6 +878,14 @@ requirement AG-282.9 <<'REQ'
   them, are looked up at every check. The rest come from a stored list of paths,
   refreshed without making a check wait, so a new file in another repository
   counts after the next refresh.
+  So are `.env_NAME` and `.env-NAME`, an editor's copy `name~` or `#name#` of
+  any of these, and a file written as a JSON object; not `.env_example` or
+  `.env-example`, nor a program or document under `.env_` or `.env-`. A work
+  tree inside another is searched once.
+  A file is named as an `.env` file when `.env` stands in its name with
+  something before it, after it or both; under a name other than `.env`,
+  `.env.NAME` and `NAME.env` a program or a document is not read. Links in the
+  repository committed to are followed too.
 - from: AG-282
 - kind: defect-permitting
 - status: active
@@ -975,6 +993,7 @@ requirement AG-282.10 <<'REQ'
   cannot be written; a push whose input cannot be read; any unexpected error. A
   listed file that is gone, in a folder that is there, is named in a notice and
   refuses nothing.
+  A refresh asked for long ago refuses nothing while one is running.
 - from: AG-282
 - kind: defect-permitting
 - status: active
@@ -1152,6 +1171,7 @@ requirement AG-282.11 <<'REQ'
   to a process as an argument: not in a refusal or a notice, not with shell or
   git tracing on, and not by a path or a setting that holds one. The one thing
   kept as it is: the stored list holds the paths of the `.env` files.
+  The record of a failed refresh names no path that holds a value.
 - from: AG-282
 - kind: defect-permitting
 - status: active
@@ -2082,6 +2102,250 @@ ag282_in app git push -q origin leak-three
 ag282_refused 'what another remote is fetched into origin'"'"'s names is not origin'"'"'s' \
   'three.txt:1: API_TOKEN' "$AG282_TOKEN"
 
+# --- review of PR #285, round 4 ----------------------------------------------------
+# Which names are read: a copy an editor keeps, and .env_NAME and .env-NAME.
+
+ag282_machine naming
+ag282_repo app
+AG282_APP="$AG282_HOME/src/app"
+printf 'BACKUP_TOKEN=backup-tilde-made-up\n' > "$AG282_APP/.env~"
+printf 'PROD_BACKUP=prod-tilde-made-up\n' > "$AG282_APP/prod.env~"
+printf 'AUTOSAVE_TOKEN=autosave-made-up\n' > "$AG282_APP/#.env#"
+printf 'UNDER_TOKEN=under-made-up-token\n' > "$AG282_APP/.env_admin"
+printf 'DASH_TOKEN=dash-made-up-token\n' > "$AG282_APP/.env-admin"
+printf 'EXAMPLE_ONE=under-example-made-up\n' > "$AG282_APP/.env_example"
+printf 'EXAMPLE_TWO=dash-example-made-up\n' > "$AG282_APP/.env-example"
+printf '{\n  "development": {"CMD_TOKEN": "cmdrc-made-up-token", "DEBUG": true},\n  "db-rc.example.invalid": {"PORT_NUMBER": 5432}\n}\n' \
+  > "$AG282_APP/.env-cmdrc"
+printf '{"JSON_TOKEN": "json-made-up-token"}\n' > "$AG282_APP/.env.json"
+printf 'module.exports = {\n  dev: { T: "script-made-up-token" }\n}\n' > "$AG282_APP/.env-cmdrc.js"
+printf 'export T=direnv-made-up-token\n' > "$AG282_APP/.envrc"
+printf 'T=bak-made-up-token\n' > "$AG282_APP/prod.env.bak"
+printf 'export const environment = {}\n' > "$AG282_APP/app.environment.ts"
+printf 'T=local-made-up-token\n' > "$AG282_APP/prod.env.local"
+printf 'TXT=text-name-made-up\n' > "$AG282_APP/.env.txt"
+printf 'declare namespace N {\n  interface Env { T: string }\n}\n' > "$AG282_APP/process.env.d.ts"
+printf 'T=prod-example-made-up\n' > "$AG282_APP/prod.env.example"
+AG282_OUT=$(ag282_install --folder "$AG282_HOME/src" --apply); AG282_ST=$?
+req AG-282.9
+tok 'the installer installs beside them' 'exit 0' "exit $AG282_ST"
+ag282_found 'a backup of .env itself' BACKUP_TOKEN 'backup-tilde-made-up'
+ag282_found 'a backup of a file that ends in .env' PROD_BACKUP 'prod-tilde-made-up'
+ag282_found 'the copy emacs saves on its own' AUTOSAVE_TOKEN 'autosave-made-up'
+ag282_found '.env_NAME' UNDER_TOKEN 'under-made-up-token'
+ag282_found '.env-NAME' DASH_TOKEN 'dash-made-up-token'
+ag282_clean 'an example file, whichever way it is joined' 'under-example-made-up dash-example-made-up prod-example-made-up'
+ag282_found 'a backup with its own ending' T 'bak-made-up-token'
+ag282_found 'something before and after the name' T 'local-made-up-token'
+ag282_found 'a name the brief asked for, whatever it ends with' TXT 'text-name-made-up'
+ag282_found 'a setting of a .env file written as JSON' CMD_TOKEN 'cmdrc-made-up-token'
+ag282_found 'and of one by the brief'"'"'s own name' JSON_TOKEN 'json-made-up-token'
+ag282_scan 'db-rc.example.invalid'
+tok 'a key of such a file that is an address is compared too' 'exit 10' "exit $AG282_ST"
+ag282_write app a.txt 'nothing here'
+ag282_in app git commit -q -m clean
+ag282_passes 'and no such file stops a commit'
+req AG-282.13
+AG282_OUT=$(ag282_install); AG282_ST=$?
+tok 'a trial run over them succeeds' 'exit 0' "exit $AG282_ST"
+AG282_SAID=$(printf '%s\n' "$AG282_OUT" | awk 'index($0, "Left out") == 1 { f = 1; next } /^[^ ]/ { f = 0 } f' \
+  | sed "s|$AG282_HOME/src/app/||g")
+tok 'every file named like one that is not read is listed, with why' \
+  '  .env-cmdrc.js (not in the .env form)
+  .env-example (an example file)
+  .env_example (an example file)
+  .envrc (a name that is not read)
+  process.env.d.ts (not in the .env form)
+  prod.env.example (an example file)' "$AG282_SAID"
+
+# --- a work tree inside another is searched once ------------------------------------
+
+ag282_machine nested-trees
+ag282_repo app
+ag282_in app git worktree add -q "$AG282_HOME/src/app/trees/inner" -b inner
+ag282_in app git worktree add -q "$AG282_HOME/beside/app-2" -b beside
+ag282_in app git worktree add -q "$AG282_HOME/src/app/.git/logs/unreached" -b unreached
+ag282_in app git worktree add -q "$AG282_HOME/src/app-2" -b twin
+AG282_OUT=$(ag282_install --folder "$AG282_HOME/src" --apply); AG282_ST=$?
+req AG-282.9
+tok 'the installer installs over the work trees' 'exit 0' "exit $AG282_ST"
+printf 'INNER_TOKEN=inner-tree-made-up\n' > "$AG282_HOME/src/app/trees/inner/fresh.env"
+printf 'BESIDE_TOKEN=beside-tree-made-up\n' > "$AG282_HOME/beside/app-2/fresh.env"
+printf 'UNREACHED_TOKEN=unreached-made-up\n' > "$AG282_HOME/src/app/.git/logs/unreached/fresh.env"
+printf 'TWIN_TOKEN=twin-tree-made-up\n' > "$AG282_HOME/src/app-2/fresh.env"
+ag282_write app a.txt 'inner-tree-made-up' 'beside-tree-made-up' 'unreached-made-up' 'twin-tree-made-up'
+ag282_in app git commit -q -m a
+ag282_refused 'a new file in a work tree inside this one' 'a.txt:1: INNER_TOKEN' inner-tree-made-up
+ag282_refused 'in one beside it whose name begins the same' 'a.txt:4: TWIN_TOKEN' twin-tree-made-up
+ag282_refused 'in one outside the folders' 'a.txt:2: BESIDE_TOKEN' beside-tree-made-up
+ag282_refused 'in one the outer search does not go into' 'a.txt:3: UNREACHED_TOKEN' unreached-made-up
+ag282_reset app
+if [ "$(id -u)" != 0 ]; then
+  mkdir -p "$AG282_HOME/src/app/trees/inner/closed"
+  chmod 000 "$AG282_HOME/src/app/trees/inner/closed"
+  ag282_write app a.txt clean
+  ag282_in app git commit -q -m clean
+  tok 'a folder of the inner tree is searched once' '1' \
+    "$(printf '%s\n' "$AG282_OUT" | grep -c 'could not check: a folder cannot be searched: .*inner/closed')"
+  chmod 700 "$AG282_HOME/src/app/trees/inner/closed"
+  ag282_reset app
+fi
+
+# --- a comment where a value would be -------------------------------------------------
+
+ag282_machine asides
+ag282_repo app
+cat > "$AG282_HOME/src/app/.env" <<'ENVFILE'
+DB_URL= # postgresql://ann-mu:pw-aside-made-up@db-7-aside.example.invalid/x
+PAIR= # old: password=pair-aside-made-up
+TOKEN_URL=  # get one at https://platform.docs-mu.invalid/api-keys
+LOGIN_URL= # https://aside-user-mu:aside-pw-made-up@web-aside-mu.example.invalid/
+QUERY_URL= # https://query-docs-mu.invalid/x?token=query-aside-made-up
+CACHE= # redis://cache-aside-mu.example.invalid:6379
+HINT= # example: DEBUG=true
+ENVFILE
+AG282_OUT=$(ag282_install --folder "$AG282_HOME/src" --apply); AG282_ST=$?
+req AG-282.5
+tok 'the installer reads these comments' 'exit 0' "exit $AG282_ST"
+ag282_found 'the password of an address in such a comment' DB_URL 'pw-aside-made-up'
+ag282_found 'its server' DB_URL 'db-7-aside'
+ag282_found 'a pair in such a comment' PAIR 'pair-aside-made-up'
+ag282_clean 'a link to documentation is no address of ours' 'platform.docs-mu.invalid and the platform'
+ag282_found 'a web address with a user and password' LOGIN_URL 'aside-pw-made-up'
+ag282_found 'a secret in the query of a web address' QUERY_URL 'query-aside-made-up'
+ag282_clean 'though not its server' 'query-docs-mu.invalid'
+ag282_found 'the server of an address of another kind' CACHE 'cache-aside-mu'
+ag282_clean 'a plain word of a pair in such a comment' 'it is true'
+
+# --- review of PR #285, round 4, its addition ----------------------------------------
+# A value is compared as a tool would read it, too.
+
+ag282_machine readings
+ag282_repo app
+cat > "$AG282_HOME/src/app/.env" <<'ENVFILE'
+KEY_PLAIN=-----BEGIN PRIVATE KEY-----\nMIIEvQmadeupKEYlineONE\nqQ7madeupKEYlineTWO==\n-----END PRIVATE KEY-----
+KEY_SINGLE='-----BEGIN PRIVATE KEY-----\nMIIEvQsingleKEYline33\n-----END PRIVATE KEY-----'
+# KEY_OLD=-----BEGIN PRIVATE KEY-----\nMIIEvQcommentKEYline44\n-----END PRIVATE KEY-----
+SHELLED=zq8\$made7Kd
+QUOTED_SHELLED="zq9\`made\`9Kd"
+PERCENTED=pw%40percent-made-up
+COMPOSED=pa$$word-made-up-9
+GO_DSN=ann9mu:zq8madeup7Kx@tcp(h9mu.example.invalid:3306)/db
+EMPTY_HOST=ann8mu:zq8empty-host-pw@/db
+SLASH_DSN=ann7mu/zq7slash-made-up@orahost-mu.example.invalid:1521/x
+ACTION=actions/checkout@v4
+SHELL_LETTER=zq9\nmade\tKd9x
+ENVFILE
+AG282_OUT=$(ag282_install --folder "$AG282_HOME/src" --apply); AG282_ST=$?
+req AG-282.5
+tok 'the installer installs over values a tool reads otherwise' 'exit 0' "exit $AG282_ST"
+ag282_found 'a line of a key written unquoted with \n' KEY_PLAIN 'MIIEvQmadeupKEYlineONE'
+ag282_found 'its second line' KEY_PLAIN 'qQ7madeupKEYlineTWO=='
+ag282_found 'the same in single quotes' KEY_SINGLE 'MIIEvQsingleKEYline33'
+ag282_found 'and commented out' KEY_OLD 'MIIEvQcommentKEYline44'
+ag282_found 'a $ a shell needs escaped' SHELLED 'zq8$made7Kd'
+ag282_found 'backquotes escaped between double quotes' QUOTED_SHELLED 'zq9`made`9Kd'
+ag282_found 'letters a shell only takes the backslash off' SHELL_LETTER 'zq9nmadetKd9x'
+ag282_found 'a percent-encoded value, written plainly' PERCENTED 'pw@percent-made-up'
+ag282_found 'a $$ a compose file doubles, written plainly' COMPOSED 'pa$word-made-up-9'
+req AG-282.2
+ag282_found 'the password of a Go data source' GO_DSN 'zq8madeup7Kx'
+ag282_found 'its server' GO_DSN 'h9mu.example.invalid'
+ag282_found 'the password before an empty server' EMPTY_HOST 'zq8empty-host-pw'
+ag282_found 'the password of user/password@server' SLASH_DSN 'zq7slash-made-up'
+ag282_clean 'a version of an action is no password at a server' 'run checkout first'
+key_file() { printf -- '-----BEGIN PRIVATE KEY-----\nMIIEvQmadeupKEYlineONE\n-----END PRIVATE KEY-----\n'; }
+key_file > "$AG282_HOME/src/app/key.pem"
+ag282_in app git add key.pem
+ag282_in app git commit -q -m key
+req AG-282.5
+ag282_refused 'case E1: a key file of such a value' 'key.pem:2: KEY_PLAIN' MIIEvQmadeupKEYlineONE
+unset -f key_file
+
+# --- a linked folder in the repository itself ----------------------------------------
+
+ag282_machine linked-here
+ag282_repo app
+ag282_env git init -q "$AG282_HOME/away"
+mkdir -p "$AG282_HOME/elsewhere-conf"
+AG282_OUT=$(ag282_install --folder "$AG282_HOME/src" --apply); AG282_ST=$?
+req AG-282.9
+tok 'the installer installs beside a repository elsewhere' 'exit 0' "exit $AG282_ST"
+printf 'LINKED_TOKEN=linked-here-made-up\n' > "$AG282_HOME/elsewhere-conf/.env"
+ln -s "$AG282_HOME/elsewhere-conf" "$AG282_HOME/away/conf"
+( cd "$AG282_HOME/away" && echo linked-here-made-up > a.txt && ag282_env git add a.txt )
+AG282_OUT=$(cd "$AG282_HOME/away" && ag282_env git commit -q -m a 2>&1); AG282_ST=$?
+ag282_refused 'a .env behind a link in the repository committed to' 'a.txt:1: LINKED_TOKEN' linked-here-made-up
+
+# --- what the addition's F asked ------------------------------------------------------
+
+ag282_machine addition
+ag282_repo app
+printf 'API_TOKEN=%s\n' "$AG282_TOKEN" > "$AG282_HOME/src/app/.env"
+AG282_OUT=$(ag282_install --folder "$AG282_HOME/src" --apply); AG282_ST=$?
+req AG-282.6
+tok 'the installer installs for these' 'exit 0' "exit $AG282_ST"
+ag282_write app x.txt one '' two
+ag282_do app commit -q -m base
+ag282_write app x.txt one '' "$AG282_TOKEN" two
+ag282_do app config diff.suppressBlankEmpty true
+ag282_in app env GIT_DIFF_OPTS=--unified=5 git commit -q -m more
+ag282_refused 'a diff setting of the environment hides no line' 'x.txt:3: API_TOKEN' "$AG282_TOKEN"
+ag282_do app config --unset diff.suppressBlankEmpty
+ag282_fresh
+req AG-282.7
+ag282_env git init -q "$AG282_HOME/src/libsrc"
+ag282_env git -C "$AG282_HOME/src/libsrc" -c core.hooksPath=/dev/null commit -q --allow-empty -m one
+ag282_do app -c protocol.file.allow=always submodule add -q "$AG282_HOME/src/libsrc" a-lib
+ag282_write app z.txt "$AG282_TOKEN" kept
+ag282_do app commit -q -m leaked
+ag282_env git -C "$AG282_HOME/src/app/a-lib" -c core.hooksPath=/dev/null commit -q --allow-empty -m two
+ag282_do app add a-lib
+ag282_write app z.txt kept
+ag282_do app config diff.submodule log
+ag282_in app env GIT_EDITOR=true git commit -q -v -e -m 'take it out'
+ag282_passes 'commit -v where a submodule'"'"'s log comes first below the scissors line'
+ag282_do app config --unset diff.submodule
+ag282_env git init -q --bare "$AG282_HOME/remote.git"
+ag282_in app git remote add origin "$AG282_HOME/remote.git"
+ag282_around origin main
+ag282_from_start tagged-merge
+ag282_commit m.txt clean
+req AG-282.8
+ag282_merged() {  # ag282_merged <tagger address> <tag message> -- a commit that carries a merged signed tag
+  ( cd "$AG282_HOME/src/app" && printf 'tree %s\nparent %s\nauthor f <f@example.invalid> 0 +0000\ncommitter f <f@example.invalid> 0 +0000\nmergetag object %s\n type commit\n tag v9\n tagger T <%s> 0 +0000\n \n %s\n\nwork\n' \
+      "$(ag282_env git rev-parse 'HEAD^{tree}')" "$(ag282_env git rev-parse HEAD)" "$(ag282_env git rev-parse HEAD)" "$1" "$2" \
+    | ag282_env git hash-object -t commit -w --stdin )
+}
+ag282_in app git push -q origin "$(ag282_merged "$AG282_TOKEN" release):refs/heads/tag-one"
+ag282_passes 'the address of a merged tag'"'"'s tagger is left out, as a tagger is'
+ag282_in app git push -q origin "$(ag282_merged someone@example.invalid "about $AG282_TOKEN"):refs/heads/tag-two"
+ag282_refused 'the message of a merged tag is compared' 'header: API_TOKEN' "$AG282_TOKEN"
+req AG-282.11
+mkdir -p "$AG282_HOME/src/$AG282_TOKEN"
+if [ "$(id -u)" != 0 ]; then
+  chmod 000 "$AG282_HOME/src/$AG282_TOKEN"
+  touch -d '2000-01-01' "$AG282_HOME/.agent-guards/files.json"
+  ag282_scan 'clean'
+  ag282_await test -e "$AG282_HOME/.agent-guards/refresh.failed"
+  lacks 'the record of a failed refresh names no folder that holds a value' \
+    "$(cat "$AG282_HOME/.agent-guards/refresh.failed" 2>/dev/null)" "$AG282_TOKEN"
+  chmod 700 "$AG282_HOME/src/$AG282_TOKEN"
+fi
+rmdir "$AG282_HOME/src/$AG282_TOKEN"
+req AG-282.10
+ag282_write app ok.txt clean
+ag282_tries
+ag282_await test ! -e "$AG282_HOME/.agent-guards/refresh.failed"
+ag282_await test ! -e "$AG282_HOME/.agent-guards/refresh.due"
+touch -d '2000-01-01' "$AG282_HOME/.agent-guards/refresh.due"
+flock "$AG282_HOME/.agent-guards/refresh.lock" sleep 8 &
+AG282_HOLDER=$!
+sleep 1
+ag282_tries
+ag282_passes 'a refresh that runs long is not one that never came'
+wait "$AG282_HOLDER"
+
 # --- the repository's own hooks ---------------------------------------------------
 
 requirement AG-282.12 <<'REQ'
@@ -2247,6 +2511,7 @@ requirement AG-282.13 <<'REQ'
   something else or a file cannot be read or parsed; it claims no full coverage
   while a repository sets its own; run again it changes nothing when nothing is
   new, and it updates what is installed.
+  A file named like an `.env` file and not read is listed among those left out.
 - from: AG-282
 - kind: defect-permitting
 - status: active
