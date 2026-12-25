@@ -1364,6 +1364,7 @@ AKIAMADEUP7EXAMPLE9Y=used-before-made-up
 my.dotted.key=dotted-value-made-up
 my.dotted.empty=
 Auth0ClientSecretOfTheApp=
+Auth0ClientKeyOfTheApp=auth0-value-made-up
 # MULTI="-----BEGIN PRIVATE KEY-----
 # QWJjZEVmMTIzNEFiY2RFZjEyMzRBYmNkRWYxMjM0==
 # A1B2C=
@@ -1379,6 +1380,7 @@ ag282_found 'a value that a comment writes before a = passes no longer: a server
 ag282_found 'the same: an identifier' U 'acmesvc7user'
 ag282_found 'the same: with dashes' SVC 'svc-acct-mu77'
 ag282_clean 'a real name with dots passes' 'set my.dotted.key and my.dotted.empty'
+ag282_found 'a name whose digits stand together is a name, and is shown' Auth0ClientKeyOfTheApp 'auth0-value-made-up'
 # ag282_unnamed <label> <line of the .env> <text> [secret]... -- found, and reported
 # by where it stands, not by the text before its `=`
 ag282_unnamed() {
