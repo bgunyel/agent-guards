@@ -691,6 +691,12 @@ ag282_commit() {  # ag282_commit <path> <line> [message] -- in app, around the h
   ag282_write app "$1" "$2"
   ag282_do app commit -q --no-verify -m "${3:-work}"
 }
+# A push the fixtures make to have something on a remote. One that fails leaves
+# the check after it passing over nothing, so it is recorded like any other.
+ag282_around() {  # ag282_around <remote> <refspec>... -- push from app, past the hook
+  ag282_in app git push -q --no-verify "$@"
+  [ "$AG282_ST" = 0 ] || AG282_BROKEN="$AG282_BROKEN|push $*"
+}
 ag282_head() {  # ag282_head -- app's commit, as short as a refusal names it
   ( cd "$AG282_HOME/src/app" && ag282_env git rev-parse HEAD | cut -c1-9 )
 }
@@ -738,7 +744,7 @@ ag282_refused 'case 6: a commit made by rebase' 'r.txt:1: API_TOKEN' "$AG282_TOK
 # The remote already has the value: taken out it passes, put back by revert not.
 ag282_branch history
 ag282_commit h.txt "$AG282_TOKEN"
-ag282_in app git push -q --no-verify origin history:main
+ag282_around origin history:main
 ag282_write app h.txt gone
 ag282_in app git commit -q -m 'take it out'
 ag282_in app git push -q origin history:main
@@ -783,7 +789,7 @@ ag282_refused 'a tag of a tree' 'pushed tree: loose.txt:1: API_TOKEN' "$AG282_TO
 # A merge in the push: what only a parent the remote has holds, passes.
 ag282_branch holds
 ag282_commit held.txt "$AG282_TOKEN"
-ag282_in app git push -q --no-verify origin holds
+ag282_around origin holds
 ag282_from_start merging
 ag282_commit side.txt side
 ag282_in app git merge -q --no-ff -m merged origin/holds
@@ -803,7 +809,7 @@ ag282_refused 'a pushed merge that adds what no parent has' 'sneaked.txt:1: API_
 # Taking one side whole differs from it in nothing, so nothing is new.
 ag282_branch leaky
 ag282_commit kept.txt "$AG282_TOKEN"
-ag282_in app git push -q --no-verify origin leaky
+ag282_around origin leaky
 ( cd "$AG282_HOME/src/app" \
     && ag282_env git -c core.hooksPath=/dev/null checkout -qf -b aside "$(ag282_env git rev-list --max-parents=0 HEAD)" ) >/dev/null 2>&1
 ag282_commit aside.txt clean
@@ -833,7 +839,7 @@ ag282_refused 'a replace ref hides nothing' 's.txt:1: API_TOKEN' "$AG282_TOKEN"
 ag282_do app replace -d "$AG282_REAL"
 
 # Deleting passes, whatever the name; pushing to a URL is checked the same way.
-ag282_in app git push -q --no-verify origin "main:refs/heads/$AG282_TOKEN"
+ag282_around origin "main:refs/heads/$AG282_TOKEN"
 ag282_in app git push -q origin ":$AG282_TOKEN"
 ag282_passes 'a push that only deletes'
 ag282_branch urlold
@@ -1639,7 +1645,7 @@ ag282_in app git push -q origin "$AG282_SHA:refs/heads/header"
 ag282_refused 'a value in a header of a commit' 'header: API_TOKEN' "$AG282_TOKEN"
 ag282_from_start byold
 ag282_commit o.txt "$AG282_TOKEN"
-ag282_in app git push -q --no-verify "$AG282_HOME/remote.git" byold
+ag282_around "$AG282_HOME/remote.git" byold
 ag282_commit p.txt clean
 ag282_in app git push -q "$AG282_HOME/remote.git" byold
 ag282_passes 'what the ref pushed to already holds is not checked again'
@@ -1998,7 +2004,7 @@ req AG-282.14
 ag282_found 'five characters in base64 with its padding' PIN 'pin: azd3cTk=' k7wq9
 ag282_found 'four characters in base64' PIN4 "pin: $(printf q8zj | base64)" q8zj
 
-# --- shapes that are common in .env files (#288) ----------------------------------------
+# --- shapes that are common in .env files (AG-288) ----------------------------------------
 
 ag282_machine shapes
 ag282_repo app
@@ -2053,23 +2059,25 @@ for name in remote backup mirror; do ag282_env git init -q --bare "$AG282_HOME/$
 ag282_in app git remote add origin "$AG282_HOME/remote.git"
 ag282_in app git push -q origin main
 ag282_passes 'a clean first push to origin'
-ag282_do app remote add origin/backup "$AG282_HOME/backup.git"
+# Written into the configuration: a newer git's `remote add` refuses the name.
+ag282_do app config remote.origin/backup.url "$AG282_HOME/backup.git"
+ag282_do app config remote.origin/backup.fetch '+refs/heads/*:refs/remotes/origin/backup/*'
 ag282_from_start leak-one
 ag282_commit one.txt "$AG282_TOKEN"
-ag282_in app git push -q --no-verify origin/backup leak-one
+ag282_around origin/backup leak-one
 ag282_in app git push -q origin leak-one
 ag282_refused 'another remote'"'"'s branches are not this one'"'"'s because the names start alike' \
   'one.txt:1: API_TOKEN' "$AG282_TOKEN"
 ag282_from_start backup/leak-two
 ag282_commit two.txt "$AG282_TOKEN"
-ag282_in app git push -q --no-verify origin backup/leak-two
+ag282_around origin backup/leak-two
 ag282_in app git push -q origin/backup backup/leak-two
 ag282_refused 'nor are this one'"'"'s the other'"'"'s' 'two.txt:1: API_TOKEN' "$AG282_TOKEN"
 ag282_do app remote add mirror "$AG282_HOME/mirror.git"
 ag282_do app config remote.mirror.fetch '+refs/heads/*:refs/remotes/origin/*'
 ag282_from_start leak-three
 ag282_commit three.txt "$AG282_TOKEN"
-ag282_in app git push -q --no-verify mirror leak-three
+ag282_around mirror leak-three
 ag282_in app git push -q origin leak-three
 ag282_refused 'what another remote is fetched into origin'"'"'s names is not origin'"'"'s' \
   'three.txt:1: API_TOKEN' "$AG282_TOKEN"
