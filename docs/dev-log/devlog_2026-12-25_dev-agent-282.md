@@ -185,3 +185,34 @@ now run before a push.
 - #286 is fixed here. #289, large files, and #290, an exclusion under a linked
   configured folder, are not.
 - A module path under a name such as `*_BACKEND` is read as a server name.
+
+# 2026-12-25 — dev-agent-282: review round 5 of #285
+
+One push, asked for by rev-agent-282, on top of `01fdd16`.
+
+## Reading more brought its own refusals, and one leak
+
+Round 4 read more names, more files, more folders and more shapes. Four
+regressions came of it, one of which let a value out: a key of a JSON file was
+public when merely shaped like an identifier, so it switched off the same text
+as another setting's value. Round 5 only takes back or narrows: names from JSON
+and from files the brief did not ask for are public only when written as
+environment names are; such a file that cannot be read is left out and listed;
+what cannot be read behind a link leaving the work tree is a notice; an image
+digest is no server. Two older false alarms went too: a handle in a URL's path
+made `com/` a secret, and a `${NAME:-default}` cut an address in two.
+
+The sweep of what round 4 added narrowed two more: plain words on the lines of
+an unquoted value with `\n`, and a dotted JSON key of plain words.
+
+## Measured
+
+- Whole suite: 10,801 checks, none failing; this issue's 1,078 under git
+  2.56.1.
+- Mutation rows, run locally: the 26 new or re-pointed ones and the others that
+  mutate a changed function, 104 rows: all caught. One first survived, a notice check that another notice also satisfied; the check was fixed and the row rerun.
+
+## Left open
+
+- #291's six gaps. A JSON file under a name the brief did not ask for is still
+  read, so `"type": "object"` in an `x.env.schema.json` makes `object` a secret.
