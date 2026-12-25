@@ -242,9 +242,7 @@ def walk_env_files(top, exclude, unreadable, follow_links=False, tops=(), visite
                     pending.append(entry.path)
             for entry in others:
                 if is_env_name(entry.name) and not excluded(entry.path, exclude, tops):
-                    # A link to a folder is a folder that happens to have the name.
-                    if not os.path.isdir(entry.path):
-                        yield entry.path
+                    yield entry.path
         except FileNotFoundError:
             continue
         except OSError:

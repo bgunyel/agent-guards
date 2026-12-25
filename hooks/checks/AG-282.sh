@@ -1991,6 +1991,8 @@ ag282_machine identities
 ag282_repo app
 AG282_J8=$(printf '{"password":"yy-made-up-8"}' | base64 -w0)
 AG282_J9=$(printf '{"password":"xx-made-up-9"}' | base64 -w0)
+AG282_J3=$(printf '%%7B%%22password%%22%%3A%%22pq-made-up-3%%22%%7D' | base64 -w0)
+AG282_U3=$(printf 'postgres://u:pct%%40held-made-up@h-p.example.invalid/x' | base64 -w0)
 cat > "$AG282_HOME/src/app/.env" <<ENVFILE
 DSN=postgres://h-mu.example.invalid/x?project=acmecorpmu&Tenant=bigtenantmu
 IDS_JSON={"passphrase":"sunshine","projectRef":"rainfall","login":"janedoe","organization":"oaktree"}
@@ -1999,6 +2001,8 @@ TENANT=firstten,secondten
 NESTED={"cfg":"{\\"password\\":\\"zz-made-up-7\\"}"}
 BLOB={"blob":"$AG282_J8"}
 HELD=$AG282_J9
+HELD_ENCODED=$AG282_J3
+HELD_URL=$AG282_U3
 PIN_HELD=bTRrdjk=
 PAIR_JSON=opts={"password":"ww-made-up-1"};x=1
 QUERY_JSON=https://h.example.invalid/?cfg=%7B%22password%22%3A%22vv-made-up-2%22%7D
@@ -2019,6 +2023,8 @@ ag282_found 'an item of a list under a singular identity name' TENANT 'secondten
 ag282_found 'JSON inside JSON' NESTED 'zz-made-up-7'
 ag282_found 'JSON held in base64 inside JSON' BLOB 'yy-made-up-8'
 ag282_found 'JSON a value holds in base64' HELD 'xx-made-up-9'
+ag282_found 'percent-encoded JSON a value holds in base64' HELD_ENCODED 'pq-made-up-3'
+ag282_found 'the decoded password of an address a value holds in base64' HELD_URL 'pct@held-made-up'
 ag282_found 'five characters a value holds in eight of base64' PIN_HELD 'm4kv9'
 ag282_found 'JSON as the value of a pair' PAIR_JSON 'ww-made-up-1'
 ag282_found 'JSON percent-encoded in a query' QUERY_JSON 'vv-made-up-2'

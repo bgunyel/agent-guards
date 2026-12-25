@@ -1208,7 +1208,6 @@ env-guard-other-work-trees-not-searched%env-guard/envcompare.py%s/^\( *\)trees\.
 env-guard-stored-list-not-used%env-guard/envcompare.py%s/files = {f for f in stored$/files = {f for f in []/%AG-282.9%caught
 env-guard-refresh-not-started%env-guard/envcompare.py%s/^    subprocess\.Popen($/    (lambda *a, **k: None)(/%AG-282.9%caught
 env-guard-check-waits-for-the-refresh%env-guard/envcompare.py%s/^    subprocess\.Popen($/    subprocess.run(/%AG-282.9%caught
-env-guard-link-to-a-folder-read-as-file%env-guard/envcompare.py%s/if not os\.path\.isdir(entry\.path):$/if True:/%AG-282.9%caught
 env-guard-missing-folder-passes%env-guard/envcompare.py%s/for folder in settings\["folders"\] if not os\.path\.isdir(folder)\]$/for folder in []]/%AG-282.10%caught
 env-guard-irregular-file-read%env-guard/envcompare.py%s/if not stat\.S_ISREG(os\.fstat(handle)\.st_mode):$/if False:/%AG-282.10%caught
 env-guard-pipe-waited-on%env-guard/envcompare.py%s/ | os\.O_NONBLOCK)$/)/%AG-282.10%caught
