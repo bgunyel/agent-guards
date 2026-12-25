@@ -121,6 +121,13 @@ The rule under a key is that the value is compared. Left out are only:
   `user`, `id`, `host` and the like), or the setting's name says it holds several
   secrets (ending in `KEYS`, `TOKENS`, `SECRETS`, `PASSWORDS` or `CREDENTIALS`).
 
+A project, a tenant, an organization and a passphrase count as identities and
+secrets. A key that is not written as a field's name, such as a server name or
+an e-mail address, is compared like a value. Also compared on their own: the
+token behind `Bearer`, `Basic` and the like, the halves of `name:secret` under a
+name that says users, keys or passwords, and the default in
+`${NAME:-default}`.
+
 The trial run lists what is left out. Also not compared: the other labels of a
 server name that name a region or a service, a module path under a name ending
 in `MODULE` or `_APPLICATION`, the tag of an image under a name ending in
@@ -168,6 +175,11 @@ check. Nothing yet stops an agent from doing any of these (AG-284).
   way not named above, or split across lines of base64.
 - A repository's own `pre-commit` runs after the check, so a value it stages is
   committed; the push check catches it.
+- A server name is compared only as part of the whole value when it stands
+  beside a word that is none (`db.example.invalid prod`), or when it ends as a
+  file does (`status.example.sh`).
+- A key on its own that ends in `=` and is 32 characters or fewer, with its
+  digits together, is read as a setting of that name, and is not compared.
 - A secret that is a segment of an address's path, as in a webhook URL, is
   compared only as part of the whole address.
 - An all-capitals word written before an `=` in a comment is taken for a

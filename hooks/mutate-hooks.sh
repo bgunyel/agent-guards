@@ -1152,7 +1152,7 @@ env-guard-comment-char-ignored%env-guard/envhook.py%s/comment = config("core\.co
 env-guard-push-not-checked%env-guard/dispatch.sh%s/| check "$hook" || exit 1 ;;$/| cat >\/dev\/null ;;/%AG-282.8%caught
 env-guard-push-checks-tips-alone%env-guard/envhook.py%s/check_commits(report, list(parents), parents)$/check_commits(report, tips, parents)/%AG-282.8%caught
 env-guard-push-excludes-nothing%env-guard/envhook.py%s/known = already_there(remote, .*$/known = []/%AG-282.8%caught
-env-guard-push-ignores-tracking-refs%env-guard/envhook.py%s/^                if ref\.startswith(prefix):$/                if False:/%AG-282.8%caught
+env-guard-push-ignores-tracking-refs%env-guard/envhook.py%s/if written_by(mine, ref) and not written_by(others, ref):$/if False:/%AG-282.8%caught
 env-guard-pushed-message-not-checked%env-guard/envhook.py%s/^        check_object_text(report, objects\[name\]\[1\].*$/        pass/%AG-282.8%caught
 env-guard-tag-message-not-checked%env-guard/envhook.py%s/^            check_object_text(report, content, "tag .*$/            pass/%AG-282.8%caught
 env-guard-pushed-ref-name-not-checked%env-guard/envhook.py%s/report\.check_one(ref\[len(prefix):\], .*$/pass/%AG-282.8%caught
@@ -1285,13 +1285,13 @@ env-guard-lone-localhost-spoils-its-item%env-guard/envcompare.py%s/ and word != 
 env-guard-sentence-words-read-as-servers%env-guard/envcompare.py%s/^        if None not in hosts:$/        hosts = [host for host in hosts if host]\n        if True:/%AG-282.2%caught
 env-guard-version-after-at-read-as-server%env-guard/envcompare.py%s/if word == value\.strip() or ":" in userinfo or server_name(after, name):$/if True:/%AG-282.2%caught
 env-guard-wildcard-domain-not-read%env-guard/envcompare.py%s/word = word\.lstrip("\*\.")$/pass/%AG-282.2%caught
-env-guard-json-members-not-read%env-guard/envcompare.py%s/members = json_members(reading\.strip())$/members = None/%AG-282.2%caught
+env-guard-json-members-not-read%env-guard/envcompare.py%s/^def json_members(text):$/&\n    return None/%AG-282.2%caught
 env-guard-json-numbers-not-read%env-guard/envcompare.py%s/members\.append((key, str(item), above))$/pass/%AG-282.2%caught
 env-guard-braces-that-are-not-json-not-read%env-guard/envcompare.py%s/except (ValueError, RecursionError):$/except RecursionError:/%AG-282.2%caught
 env-guard-every-list-read-as-secrets%env-guard/envcompare.py%s/^    several = bool(SEVERAL_SECRETS\.search(name))$/    several = True/%AG-282.2%caught
 env-guard-user-password-pair-not-split%env-guard/envcompare.py%s/if PAIR_SETTING\.search(name) and .*:$/if False:/%AG-282.2%caught
-env-guard-module-path-read-as-server%env-guard/envcompare.py%s/return None if MODULE_SETTING\.search(name) else host$/return host/%AG-282.2%caught
-env-guard-image-tag-read-as-port%env-guard/envcompare.py%s/if not match or IMAGE_SETTING\.search(name):$/if not match:/%AG-282.2%caught
+env-guard-module-path-read-as-server%env-guard/envcompare.py%s/return None if MODULE_SETTING\.search(name) and "-" not in host else host$/return host/%AG-282.2%caught
+env-guard-image-tag-read-as-port%env-guard/envcompare.py%s/if not match or IMAGE_SETTING\.search(name) and not path:$/if not match:/%AG-282.2%caught
 env-guard-email-user-split-on-its-dots%env-guard/envcompare.py%s/_, at, server = decoded\.partition("@")$/_, at, server = decoded.partition("\\0")/%AG-282.2%caught
 env-guard-country-first-region-compared%env-guard/envcompare.py%s/|germany|/|/%AG-282.2%caught
 env-guard-azure-service-label-compared%env-guard/envcompare.py%s/"cloudapp", //%AG-282.2%caught
@@ -1357,7 +1357,7 @@ env-guard-long-word-is-plain%env-guard/envcompare.py%s/(?:(?:\[a-z\]{1,15}|/(?:(
 env-guard-mixed-letters-are-plain%env-guard/envcompare.py%s/|(?:\[A-Z\]\[a-z\]{2,}){1,4}|/|(?:[A-Z][a-z]*){1,9}|/%AG-282.2%caught
 env-guard-long-number-is-plain%env-guard/envcompare.py%s/|\[0-9\]{1,7}\[a-z\]{0,3})/|[0-9]{1,20}[a-z]{0,3})/%AG-282.2%caught
 env-guard-closing-mark-makes-a-word-no-word%env-guard/envcompare.py%s/text\.rstrip("!?"))/text)/%AG-282.2%caught
-env-guard-generated-object-key-not-compared%env-guard/envcompare.py%s/if looks_generated(inner):$/if False:/%AG-282.2%caught
+env-guard-generated-object-key-not-compared%env-guard/envcompare.py%s/^    if looks_generated(key):$/    if False:/%AG-282.2%caught
 env-guard-secret-key-above-ignored%env-guard/envcompare.py%s/above or (key is not None and names_a_secret(key))))$/above))/%AG-282.2%caught
 env-guard-pair-key-parts-not-read%env-guard/envcompare.py%s/out\.extend(key_parts(key, text) if key is not None else \[\])$/pass/%AG-282.2%caught
 env-guard-member-key-parts-not-read%env-guard/envcompare.py%s/^                    out\.extend(key_parts(key, line))$/                    pass/%AG-282.2%caught
@@ -1376,7 +1376,7 @@ env-guard-value-not-cut-where-a-shell-ends-it%env-guard/envcompare.py%s/for end 
 env-guard-assignments-after-a-quote-not-read%env-guard/envcompare.py%s/^        settings\.extend(shell_settings(read\[2\], number))$/        pass/%AG-282.5%caught
 env-guard-export-assignments-not-read%env-guard/envcompare.py%s/^                settings\.extend(shell_settings(unquoted\[following\.start():\], number))$/                pass/%AG-282.5%caught
 env-guard-nothing-may-follow-a-quote%env-guard/envcompare.py%s/^SHELL_FOLLOWS = .*$/SHELL_FOLLOWS = re.compile(r"(?!)")/%AG-282.5%caught
-env-guard-loose-braces-not-read%env-guard/envcompare.py%s/^            members = loose_members(reading\.strip())$/            members = []/%AG-282.5%caught
+env-guard-loose-braces-not-read%env-guard/envcompare.py%s/structure or loose_members(reading\.strip())$/structure or ([], [])/%AG-282.5%caught
 env-guard-bracketed-address-not-read%env-guard/envcompare.py%s/if bracketed and is_ip_address(bracketed\.group(1)):$/if False:/%AG-282.5%caught
 env-guard-bare-ipv6-not-read%env-guard/envcompare.py%s/if ":" in word and is_ip_address(word):$/if False:/%AG-282.5%caught
 env-guard-token-of-any-length%env-guard/envcompare.py%s/^    if length . 4:$/    if False:/%AG-282.9%caught
@@ -1394,10 +1394,9 @@ env-guard-base64-url-alphabet-not-read%env-guard/envcompare.py%s/\.replace("-", 
 env-guard-base64-unpadded-not-read%env-guard/envcompare.py%s/body + "=" \* (-len(body) \& 3)/body/%AG-282.14%caught
 env-guard-decoded-base64-not-decoded-again%env-guard/envcompare.py%s/out\.extend(decodings(text))$/pass/%AG-282.14%caught
 env-guard-wide-text-not-decoded%env-guard/envcompare.py%s/^    line = line\.replace("\\0", "")$/    pass/%AG-282.14%caught
-env-guard-value-held-in-base64-not-read%env-guard/envcompare.py%s/if len(line) >= 16 and BASE64\.fullmatch(line):$/if False:/%AG-282.14%caught
+env-guard-value-held-in-base64-not-read%env-guard/envcompare.py%s/if len(text) >= 8 and BASE64\.fullmatch(text):$/if False:/%AG-282.14%caught
 env-guard-left-out-pairs-unnamed%env-guard/envcompare.py%s/^            elif number == 0 and len(text) >= SHORTEST:$/            elif False:/%AG-282.13%caught
 env-guard-left-out-members-unnamed%env-guard/envcompare.py%s/^                    left\.add((key, reason))$/                    pass/%AG-282.13%caught
-env-guard-left-out-generated-key-named%env-guard/envcompare.py%s/elif looks_generated(key):$/elif False:/%AG-282.13%caught
 env-guard-left-out-key-that-is-a-value-named%env-guard/envcompare.py%s/"a key" if key in shown else key, reason)$/key, reason)/%AG-282.13%caught
 env-guard-editor-files-read%env-guard/envcompare.py%s/^EDITOR_FILE = .*$/EDITOR_FILE = re.compile(r"(?!)")/%AG-282.9%caught
 env-guard-emacs-lock-read%env-guard/envcompare.py%s/|\\A\\\.#")$/")/%AG-282.9%caught
@@ -1407,6 +1406,39 @@ env-guard-left-out-editor-files-unlisted%env-guard/install.py%s/envcompare\.is_e
 env-guard-outside-list-holds-what-is-not-read%env-guard/install.py%s/ if envcompare\.is_env_name(os\.path\.basename(f))\]/]/%AG-282.13%caught
 env-guard-a-key-behind-a-password-named%env-guard/envcompare.py%s/not doubtful or compacted(key) in HARMLESS_KEYS))$/True))/%AG-282.13%caught
 env-guard-later-name-of-a-line-shown%env-guard/envcompare.py%s/^            public = bool(ENV_STYLE\.match(name)) and not looks_generated(name)$/            public = not looks_generated(name)/%AG-282.4%caught
+env-guard-key-not-read-as-a-value%env-guard/envcompare.py%s/^    return \[(key, "key", False)\] + address_parts(key, name)$/    return []/%AG-282.2%caught
+env-guard-key-read-whole-only%env-guard/envcompare.py%s/ + address_parts(key, name)$//%AG-282.2%caught
+env-guard-plain-domain-key-not-read%env-guard/envcompare.py%s/ and not DOMAIN_ENDING\.search(key):$/:/%AG-282.2%caught
+env-guard-address-left-of-an-equals-not-read%env-guard/envcompare.py%s/for key in ADDRESS_KEY\.findall(line):$/for key in []:/%AG-282.2%caught
+env-guard-json-keys-not-read%env-guard/envcompare.py%s/^        for key in keys:$/        for key in []:/%AG-282.2%caught
+env-guard-loose-keys-not-read%env-guard/envcompare.py%s/return members, \[key for key, _, _ in members\]$/return members, []/%AG-282.2%caught
+env-guard-pair-keys-not-read%env-guard/envcompare.py%s/^        if key is not None:$/        if False:/%AG-282.2%caught
+env-guard-key-that-is-no-identifier-printed%env-guard/envcompare.py%s/elif not IDENTIFIER\.match(key):$/elif False:/%AG-282.13%caught
+env-guard-project-and-tenant-not-named%env-guard/envcompare.py%s/^    if PROJECT_WORDS\.intersection(words):$/    if False:/%AG-282.2%caught
+env-guard-organization-not-named%env-guard/envcompare.py%s/"id", "key", "org", "organisation", "organization", /"id", "key", /%AG-282.2%caught
+env-guard-passphrase-not-named%env-guard/envcompare.py%s/"passphrase",//g%AG-282.2%caught
+env-guard-identity-list-items-plain%env-guard/envcompare.py%s/ or IDENTITY_SETTING\.search(name))$/)/%AG-282.2%caught
+env-guard-braces-held-in-a-value-not-read%env-guard/envcompare.py%s/^        held\.append(braces)$/        pass/%AG-282.2%caught
+env-guard-percent-encoded-braces-not-read%env-guard/envcompare.py%s/braces = urllib\.parse\.unquote(text)\.strip()$/braces = text.strip()/%AG-282.2%caught
+env-guard-braced-pair-value-read-without-its-braces%env-guard/envcompare.py%s/ + (\[rest\[:end + 1\]\] if rest\[0\] == "{" else \[\])$//%AG-282.2%caught
+env-guard-member-held-value-not-read%env-guard/envcompare.py%s/^                pending\.extend((value, above or secret_above) for value in held_in(line))$/                pass/%AG-282.2%caught
+env-guard-short-held-base64-not-read%env-guard/envcompare.py%s/if len(text) >= 8 and BASE64\.fullmatch(text):$/if len(text) >= 16 and BASE64.fullmatch(text):/%AG-282.2%caught
+env-guard-short-base64-in-text-not-read%env-guard/envcompare.py%s/{6,8192}/{8,8192}/%AG-282.14%caught
+env-guard-surrogate-pair-not-joined%env-guard/envcompare.py%s/^SURROGATES = .*$/SURROGATES = re.compile(r"(?!)()()")/%AG-282.14%caught
+env-guard-python-escapes-not-read%env-guard/envcompare.py%s/|\\\\U(\[0-9a-fA-F\]{8})//%AG-282.14%caught
+env-guard-hex-escapes-not-read%env-guard/envcompare.py%s/|\\\\x(\[0-9a-fA-F\]{2})//%AG-282.14%caught
+env-guard-token-behind-a-scheme-not-read%env-guard/envcompare.py%s/out\.append((token, "token", False))$/pass/%AG-282.2%caught
+env-guard-basic-header-not-decoded%env-guard/envcompare.py%s/if scheme\.lower() == "basic" and colon:$/if False:/%AG-282.2%caught
+env-guard-plain-word-behind-a-scheme-compared%env-guard/envcompare.py%s/if not is_ordinary(token):$/if True:/%AG-282.2%caught
+env-guard-name-and-secret-not-split%env-guard/envcompare.py%s/out\.extend(name_and_secret(line, name, secret_above))$/pass/%AG-282.2%caught
+env-guard-plain-user-half-skipped%env-guard/envcompare.py%s/if users or not is_ordinary(half))$/if not is_ordinary(half))/%AG-282.2%caught
+env-guard-plain-key-name-half-compared%env-guard/envcompare.py%s/if users or not is_ordinary(half))$/if True)/%AG-282.2%caught
+env-guard-one-name-and-key-not-split%env-guard/envcompare.py%s/secrets = secret_above or names_a_secret(name)$/secrets = secret_above/%AG-282.2%caught
+env-guard-user-slash-password-not-split%env-guard/envcompare.py%s#|/\[^\\s/\.@\]+)#)#%AG-282.2%caught
+env-guard-reference-default-not-read%env-guard/envcompare.py%s/held = DEFAULT\.findall(text)$/held = []/%AG-282.2%caught
+env-guard-registry-behind-a-port-dropped%env-guard/envcompare.py%s/ and not path:$/:/%AG-282.2%caught
+env-guard-hyphened-module-name-dropped%env-guard/envcompare.py%s/ and "-" not in host else host$/ else host/%AG-282.2%caught
+env-guard-another-remotes-tracking-ref-trusted%env-guard/envhook.py%s/if written_by(mine, ref) and not written_by(others, ref):$/if written_by(mine, ref):/%AG-282.8%caught
 selftest-anchor-that-matches-nothing%lib/command-scan.sh%s/CS_NO_SUCH_VARIABLE_IS_DEFINED_HERE/x/%FR-4%did-not-apply
 selftest-registered-against-the-wrong-requirement%lib/command-scan.sh%/^CS_WRAP_OPTION_WORDS=/s/nohup|//%GH-100%survived
 MUTATIONS

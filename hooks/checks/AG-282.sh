@@ -181,6 +181,12 @@ requirement AG-282.2 <<'REQ'
   case, everything else exactly. A module path, an image's name and tag and the
   armour lines of a key are no parts. An unquoted or double-quoted part that is
   only a variable reference is not compared.
+  A key that is not written as a field's name is read as a value is. A project,
+  a tenant, an organization and a passphrase are identities and secrets, and the
+  items of a list under such a setting's name are compared, plain or not. What a
+  value holds that is a value again is read as one however deep: JSON, base64,
+  the default of a reference. So are the token behind `Bearer` and its like, and
+  the halves of `name:secret` under a name that says users, keys or passwords.
 - from: AG-282
 - kind: defect-permitting
 - status: active
@@ -653,6 +659,8 @@ requirement AG-282.8 <<'REQ'
   that only deletes passes, and so does one of a commit that removes a value the
   remote already has. What was fetched is not taken as what the remote has when
   it is pushed to another address.
+  A remote-tracking ref counts as the remote's only when its fetches write it
+  and no other remote's do, whatever the remotes are called.
 - from: AG-282
 - kind: defect-permitting
 - status: active
@@ -1911,6 +1919,160 @@ AG282_SAID=$(printf '%s\n' "$AG282_OUT" | awk 'index($0, "Left out") == 1 { f = 
 holds 'the trial run says why an editor'"'"'s file is left out' "$AG282_SAID" \
   "$AG282_HOME/src/app/.env.swp (an editor's file)"
 holds 'and an encrypted one' "$AG282_SAID" "$AG282_HOME/src/app/.env.gpg (an encrypted file)"
+
+# --- review of PR #285, round 3 ----------------------------------------------------
+# A key can be a server name or an address: it is read as a value is, and only
+# one written as an identifier is printed.
+
+ag282_machine rolekeys
+ag282_repo app
+cat > "$AG282_HOME/src/app/.env" <<'ENVFILE'
+ROLES={"db-7-mu.acmecorp.invalid":"primary","jane.roe@acmecorp.invalid":"admin"}
+NESTED_KEY={"db-8-mu.acmecorp.invalid":{"role":"primary"}}
+PAIR_KEYS=db-9-mu.acmecorp.invalid=primary;bob.roe@pairmail.invalid=admin
+ONE_PAIR=carl.roe@onemail.invalid=standby
+LOOSE_KEYS={'db-10-mu.acmecorp.invalid':'primary',}
+WORD_KEYS={"api.keyhost.invalid":"primary"}
+PROPS={"spring.datasource.url":"primary","Dfile.encoding":"replica"}
+QUERY_KEY=https://h.example.invalid/?db-11-mu.acmecorp.invalid=primary
+ENVFILE
+AG282_OUT=$(ag282_install --folder "$AG282_HOME/src" --apply); AG282_ST=$?
+req AG-282.2
+tok 'the installer installs over keys that are addresses' 'exit 0' "exit $AG282_ST"
+ag282_found 'a server name that is a key: its first label' ROLES 'db-7-mu'
+ag282_found 'an e-mail address that is a key' ROLES 'jane.roe@acmecorp.invalid'
+ag282_found 'the key of an object inside an object' NESTED_KEY 'db-8-mu'
+ag282_found 'a server name that is the key of a pair' PAIR_KEYS 'db-9-mu'
+ag282_found 'an address left of the = of a single pair' ONE_PAIR 'carl.roe@onemail.invalid'
+ag282_found 'the key of a loose brace' LOOSE_KEYS 'db-10-mu'
+ag282_found 'a server name that is the key of a query' QUERY_KEY 'db-11-mu'
+ag282_found 'a server name of plain words that is a key, ending as a domain does' WORD_KEYS 'api.keyhost.invalid'
+ag282_clean 'a property name is no server name' 'spring into the datasource; Dfile'
+req AG-282.13
+AG282_OUT=$(ag282_install); AG282_ST=$?
+tok 'a trial run over them succeeds' 'exit 0' "exit $AG282_ST"
+AG282_SAID=$(printf '%s\n' "$AG282_OUT" | awk 'index($0, "Not compared") == 1 { f = 1; next } /^[^ ]/ { f = 0 } f')
+lacks 'it prints no server name that was a key' "$AG282_OUT" 'acmecorp'
+lacks 'nor an e-mail address' "$AG282_OUT" 'roe@'
+lacks 'nor a key that is no identifier, compared or not' "$AG282_OUT" 'spring.datasource.url'
+holds 'what stood under one is named as under a key' "$AG282_SAID" '  ROLES: a key (plain words)'
+
+# --- identities, and JSON however deep -----------------------------------------------
+
+ag282_machine identities
+ag282_repo app
+AG282_J8=$(printf '{"password":"yy-made-up-8"}' | base64 -w0)
+AG282_J9=$(printf '{"password":"xx-made-up-9"}' | base64 -w0)
+cat > "$AG282_HOME/src/app/.env" <<ENVFILE
+DSN=postgres://h-mu.example.invalid/x?project=acmecorpmu&Tenant=bigtenantmu
+IDS_JSON={"passphrase":"sunshine","projectRef":"rainfall","login":"janedoe","organization":"oaktree"}
+ALLOWED_USERS=alicemu,bobbymu
+TENANT=firstten,secondten
+NESTED={"cfg":"{\\"password\\":\\"zz-made-up-7\\"}"}
+BLOB={"blob":"$AG282_J8"}
+HELD=$AG282_J9
+PIN_HELD=bTRrdjk=
+PAIR_JSON=opts={"password":"ww-made-up-1"};x=1
+QUERY_JSON=https://h.example.invalid/?cfg=%7B%22password%22%3A%22vv-made-up-2%22%7D
+PIN=k7wq9
+PIN4=q8zj
+ENVFILE
+AG282_OUT=$(ag282_install --folder "$AG282_HOME/src" --apply); AG282_ST=$?
+req AG-282.2
+tok 'the installer installs over identities and nested values' 'exit 0' "exit $AG282_ST"
+ag282_found 'a project under a query key' DSN 'acmecorpmu'
+ag282_found 'a tenant' DSN 'bigtenantmu'
+ag282_found 'a passphrase of one plain word' IDS_JSON 'sunshine'
+ag282_found 'a project reference written in camel case' IDS_JSON 'rainfall'
+ag282_found 'a login' IDS_JSON 'janedoe'
+ag282_found 'an organization' IDS_JSON 'oaktree'
+ag282_found 'an item of a list of users' ALLOWED_USERS 'bobbymu'
+ag282_found 'an item of a list under a singular identity name' TENANT 'secondten'
+ag282_found 'JSON inside JSON' NESTED 'zz-made-up-7'
+ag282_found 'JSON held in base64 inside JSON' BLOB 'yy-made-up-8'
+ag282_found 'JSON a value holds in base64' HELD 'xx-made-up-9'
+ag282_found 'five characters a value holds in eight of base64' PIN_HELD 'm4kv9'
+ag282_found 'JSON as the value of a pair' PAIR_JSON 'ww-made-up-1'
+ag282_found 'JSON percent-encoded in a query' QUERY_JSON 'vv-made-up-2'
+req AG-282.14
+ag282_found 'five characters in base64 with its padding' PIN 'pin: azd3cTk=' k7wq9
+ag282_found 'four characters in base64' PIN4 "pin: $(printf q8zj | base64)" q8zj
+
+# --- shapes that are common in .env files (#288) ----------------------------------------
+
+ag282_machine shapes
+ag282_repo app
+AG282_BASIC=$(printf 'basicuser-mu:pw-basic-made-up' | base64 -w0)
+cat > "$AG282_HOME/src/app/.env" <<ENVFILE
+AUTH_HEADER=Bearer tok-made-up-mu-1
+OTEL_HEADERS=Authorization=Bearer otl-made-up-5566
+BASIC_HEADER=Basic $AG282_BASIC
+NOTE=Basic setup
+API_KEYS=svc1:tok-made-up-11,svc2:tok-made-up-22
+BASIC_AUTH_USERS=annmu:pw-made-up-1x,bobmu:pw-made-up-2x
+NEO4J_AUTH=neo4j/neopw-made-up7
+API_KEY=svc9:tok-made-up-99
+DB=\${DB_PASSWORD:-fallback-made-up9}
+URL_DEF=postgres://u:\${PW:-urldefault-made-up}@h-d.example.invalid/x
+EMOJI=pw😀-made-up-x
+HEXED=pw~hex~made~up
+APP_IMAGE=registry-mu77:5000/team/app
+HSM_MODULE=hsm-mu77.corp.invalid
+ENVFILE
+AG282_OUT=$(ag282_install --folder "$AG282_HOME/src" --apply); AG282_ST=$?
+req AG-282.2
+tok 'the installer installs over these shapes' 'exit 0' "exit $AG282_ST"
+ag282_found 'a token without its scheme word' AUTH_HEADER 'tok-made-up-mu-1'
+ag282_found 'a token behind a header name and its scheme word' OTEL_HEADERS 'otl-made-up-5566'
+ag282_found 'the password inside a Basic header' BASIC_HEADER 'pw-basic-made-up'
+ag282_clean 'a plain word after such a word is no token' 'finish the setup'
+ag282_found 'a key without its name, in a list of keys' API_KEYS 'tok-made-up-22'
+ag282_clean 'the plain name of such a key is no value' 'svc1 is up'
+ag282_found 'a password without its name, in a list of users' BASIC_AUTH_USERS 'pw-made-up-2x'
+ag282_found 'the key of one name:key under a name that says a key' API_KEY 'tok-made-up-99'
+ag282_found 'the user name in that list' BASIC_AUTH_USERS 'bobmu'
+ag282_found 'the password of user/password' NEO4J_AUTH 'neopw-made-up7'
+ag282_found 'the default of a variable reference' DB 'fallback-made-up9'
+ag282_found 'such a default inside an address' URL_DEF 'urldefault-made-up'
+ag282_found 'the registry of an image behind a port' APP_IMAGE 'registry-mu77'
+ag282_found 'a hostname under a name that ends in MODULE' HSM_MODULE 'hsm-mu77'
+req AG-282.14
+ag282_found 'an emoji as JSON escapes it' EMOJI 'pw\ud83d\ude00-made-up-x' 'pw😀-made-up-x'
+ag282_found 'the same as Python escapes it' EMOJI 'pw\U0001F600-made-up-x' 'pw😀-made-up-x'
+ag282_found 'a character written in hex' HEXED 'pw\x7ehex\x7emade\x7eup' 'pw~hex~made~up'
+
+# --- whose tracking refs they are ---------------------------------------------------
+
+ag282_machine owners
+ag282_repo app
+printf 'API_TOKEN=%s\n' "$AG282_TOKEN" > "$AG282_HOME/src/app/.env"
+AG282_OUT=$(ag282_install --folder "$AG282_HOME/src" --apply); AG282_ST=$?
+req AG-282.8
+tok 'the installer installs for the remotes' 'exit 0' "exit $AG282_ST"
+for name in remote backup mirror; do ag282_env git init -q --bare "$AG282_HOME/$name.git"; done
+ag282_in app git remote add origin "$AG282_HOME/remote.git"
+ag282_in app git push -q origin main
+ag282_passes 'a clean first push to origin'
+ag282_do app remote add origin/backup "$AG282_HOME/backup.git"
+ag282_from_start leak-one
+ag282_commit one.txt "$AG282_TOKEN"
+ag282_in app git push -q --no-verify origin/backup leak-one
+ag282_in app git push -q origin leak-one
+ag282_refused 'another remote'"'"'s branches are not this one'"'"'s because the names start alike' \
+  'one.txt:1: API_TOKEN' "$AG282_TOKEN"
+ag282_from_start backup/leak-two
+ag282_commit two.txt "$AG282_TOKEN"
+ag282_in app git push -q --no-verify origin backup/leak-two
+ag282_in app git push -q origin/backup backup/leak-two
+ag282_refused 'nor are this one'"'"'s the other'"'"'s' 'two.txt:1: API_TOKEN' "$AG282_TOKEN"
+ag282_do app remote add mirror "$AG282_HOME/mirror.git"
+ag282_do app config remote.mirror.fetch '+refs/heads/*:refs/remotes/origin/*'
+ag282_from_start leak-three
+ag282_commit three.txt "$AG282_TOKEN"
+ag282_in app git push -q --no-verify mirror leak-three
+ag282_in app git push -q origin leak-three
+ag282_refused 'what another remote is fetched into origin'"'"'s names is not origin'"'"'s' \
+  'three.txt:1: API_TOKEN' "$AG282_TOKEN"
 
 # --- the repository's own hooks ---------------------------------------------------
 

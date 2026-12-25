@@ -728,12 +728,15 @@ HARMLESS_KEYS = frozenset((
 # A key whose last word is one of these names a secret or an identity...
 NAMING_WORDS = frozenset((
     "account", "addr", "address", "credential", "email", "endpoint", "host", "hostaddr", "hostname",
-    "id", "key", "pass", "passwd", "password", "pwd", "secret", "server", "sig", "signature",
-    "source", "token", "uid", "user",
+    "id", "key", "org", "organisation", "organization", "pass", "passcode", "passwd", "passphrase",
+    "password", "pin", "pwd", "secret", "server", "sig", "signature", "source", "token", "uid",
+    "user", "workspace",
 ))
-# ...and so does one that ends with one of these, written as one word.
-NAMING_ENDINGS = ("accountname", "credential", "key", "passwd", "password", "pwd", "secret",
-                  "token", "username")
+# ...so does one with one of these words anywhere in it...
+PROJECT_WORDS = frozenset(("project", "projects", "tenant", "tenants"))
+# ...and one that ends with one of these, written as one word.
+NAMING_ENDINGS = ("accountname", "credential", "key", "passcode", "passwd", "passphrase",
+                  "password", "pwd", "secret", "token", "username")
 HOST_KEYS = frozenset(("addr", "address", "datasource", "endpoint", "host", "hostaddr", "hostname",
                        "networkaddress", "server"))
 USER_KEYS = frozenset(("accountname", "uid", "user", "userid", "username"))
@@ -753,11 +756,28 @@ LOOSE_MEMBER = re.compile(
     r"""(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|([^,{}\[\]\s"']+))""")
 # [2001:db8::1] and [2001:db8::1]:5432.
 BRACKETED = re.compile(r"\[([0-9A-Fa-f:.]+)\](?::\d{1,5})?(?:/.*)?\Z")
-# A run of text that may be base64, of either alphabet.
-BASE64 = re.compile(r"[A-Za-z0-9+/_-]{8,8192}={0,2}")
+# A run of text that may be base64, of either alphabet: four bytes make six.
+BASE64 = re.compile(r"[A-Za-z0-9+/_-]{6,8192}={0,2}")
+# The default, or the other value, of a reference: ${NAME:-value}.
+DEFAULT = re.compile(r"\$\{[A-Za-z_][A-Za-z0-9_]*:?[-=+]([^{}]+)\}")
+# The word before a token in an authorisation header.
+AUTH_SCHEME = re.compile(
+    r"""(?:\A|[=:][ \t]*|["'])(bearer|basic|token|apikey|api-key|digest)[ \t]+([^\s,;"']+)(?=[,;"']|\Z)""",
+    re.IGNORECASE)
+# A key written like this is a field's name: it may be shown, and names nothing.
+IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_ -]{0,40}\Z")
+# What stands before an `=` and has a dot or an @ in it can be an address.
+ADDRESS_KEY = re.compile(r"(?:\A|[;,&|])[ \t]*([^;,&|=\s]*[.@][^;,&|=\s]*)[ \t]*=")
+# A key of plain words is still read as a server name when it ends like one.
+DOMAIN_ENDING = re.compile(
+    r"\.(ai|app|cloud|co|com|corp|de|dev|eu|example|fr|info|internal|invalid|io|lan|local|net|nl|org"
+    r"|test|tr|uk|us|xyz)\Z", re.IGNORECASE)
+# A name and a secret written as one item of a list.
+NAME_AND_SECRET = re.compile(r"([^\s/@:]+):([^\s:]+)\Z")
 # What a byte that is no UTF-8 is read as.
 NOT_UTF8 = re.compile("[\udc80-\udcff]")
 LINE_ENDS = str.maketrans("", "", "\r\n\t")
+SURROGATES = re.compile("([\ud800-\udbff])([\udc00-\udfff])")
 # A setting of this name holds a user name, which can look like a server's.
 USER_SETTING = re.compile(r"(user|user_?name|uid|login)\Z", re.IGNORECASE)
 # A setting of this name holds a module path, which can look like a server's.
@@ -766,6 +786,12 @@ MODULE_SETTING = re.compile(r"(module|_application)\Z", re.IGNORECASE)
 IMAGE_SETTING = re.compile(r"image\Z", re.IGNORECASE)
 # A setting of this name holds several secrets, each one written on its own too.
 SEVERAL_SECRETS = re.compile(r"(keys|tokens|secrets|passwords|credentials)\Z", re.IGNORECASE)
+# A setting of this name lists identities: its items are compared, plain or not.
+IDENTITY_SETTING = re.compile(
+    r"(emails?|ids|logins?|passcodes?|passphrases?|pins?|projects?|tenants?|usernames?|users?)\Z",
+    re.IGNORECASE)
+# A setting of this name lists users, so both halves of name:secret are theirs.
+USER_LIST = re.compile(r"(logins?|usernames?|users?)\Z", re.IGNORECASE)
 # A setting of this name holds user:password.
 PAIR_SETTING = re.compile(r"(auth|credentials?|userpass|user_pass|userpwd)\Z", re.IGNORECASE)
 # The first and last line of a PEM block identify nobody.
@@ -810,6 +836,8 @@ def names_a_secret(key):
         return False
     last = words[-1]
     whole = compacted(key)
+    if PROJECT_WORDS.intersection(words):
+        return True
     return (last in NAMING_WORDS or last.rstrip("s") in NAMING_WORDS
             or whole.endswith(NAMING_ENDINGS) or whole.rstrip("s").endswith(NAMING_ENDINGS))
 
@@ -842,7 +870,8 @@ def pair_readings(rest):
     if rest[:1] in ("'", '"', "{"):
         end = rest.find("}" if rest[0] == "{" else rest[0], 1)
         if end > 0:
-            return [rest[1:end]]
+            # Braces quote a value in ODBC and are JSON elsewhere.
+            return [rest[1:end]] + ([rest[:end + 1]] if rest[0] == "{" else [])
     ends = [rest.find(separator) for separator in ";,&|#"]
     following = NEXT_PAIR.search(rest)
     if following:
@@ -929,6 +958,7 @@ def server_name(word, name):
     word = word.strip("[]")
     if ":" in word and is_ip_address(word):
         return word
+    path = "/" in word
     if not word.startswith("/"):
         word = word.partition("/")[0]
     # A wildcard or a leading dot, as lists of allowed hosts write a domain.
@@ -941,9 +971,11 @@ def server_name(word, name):
         if not (is_ip_address(host)
                 or (len(last) >= 2 and last.isalpha() and last.lower() not in FILE_ENDINGS)):
             return None
-        return None if MODULE_SETTING.search(name) else host
+        # A module's name holds no hyphen.
+        return None if MODULE_SETTING.search(name) and "-" not in host else host
     match = SERVER_AND_PORT.match(word)
-    if not match or IMAGE_SETTING.search(name):
+    # name:tag is an image; server:port/path is a registry and an image in it.
+    if not match or IMAGE_SETTING.search(name) and not path:
         return None
     return match.group(1)
 
@@ -1019,8 +1051,8 @@ def address_parts(value, name):
     if not URL.match(value):
         if not PAIR.search(value) and USER_SETTING.search(name) and not re.search(r"[\s:/@]", value):
             return parts + user_parts(value)
-        if PAIR_SETTING.search(name) and re.match(r"[^\s/@:]+:[^\s@]+\Z", value):
-            user, _, password = value.partition(":")
+        if PAIR_SETTING.search(name) and re.match(r"[^\s/@:]+(?::[^\s@]+|/[^\s/.@]+)\Z", value):
+            user, password = re.split(r"[:/]", value, maxsplit=1)
             return parts + user_parts(user) + [(password, "password", False)]
     return parts + listed_parts(value, name)
 
@@ -1055,37 +1087,52 @@ def fragments_of(line, name):
 
 
 def json_members(text):
-    """[(key, string, whether a key above names a secret)] of a value that is a
-    JSON object or list, else None. A key that looks generated is a value too."""
+    """([(key, string, whether a key above names a secret)], [every key]) of a
+    value that is a JSON object or list, else None."""
     if text[:1] not in ("{", "["):
         return None
     try:
         data = json.loads(text)
     except (ValueError, RecursionError):
         return None
-    pending, members = [(None, data, False)], []
+    pending, members, keys = [(None, data, False)], [], []
     while pending:
         key, item, above = pending.pop()
         if isinstance(item, dict):
             for inner, value in item.items():
                 pending.append((inner, value, above or (key is not None and names_a_secret(key))))
-                if looks_generated(inner):
-                    members.append((None, inner, True))
+                keys.append(inner)
         elif isinstance(item, list):
             pending.extend((key, inner, above) for inner in item)
         elif isinstance(item, str):
             members.append((key, item, above))
         elif isinstance(item, int) and not isinstance(item, bool):
             members.append((key, str(item), above))
-    return members
+    return members, keys
 
 
 def loose_members(text):
-    """The members of braces that are not JSON: a comma too many, other quotes."""
+    """The same of braces that are not JSON: a comma too many, other quotes."""
     if text[:1] not in ("{", "["):
-        return []
-    return [(match.group(1), next(g for g in match.groups()[1:] if g is not None), False)
-            for match in LOOSE_MEMBER.finditer(text)]
+        return [], []
+    members = [(match.group(1), next(g for g in match.groups()[1:] if g is not None), False)
+               for match in LOOSE_MEMBER.finditer(text)]
+    return members, [key for key, _, _ in members]
+
+
+def held_in(text):
+    """What `text` holds that is a value again, to be read as one: what it says
+    in base64, braces with members, percent-encoded or not, and the default of a
+    reference."""
+    held = DEFAULT.findall(text)
+    if len(text) >= 8 and BASE64.fullmatch(text):
+        decoded = from_base64(text)
+        if decoded:
+            held.append(decoded)
+    braces = urllib.parse.unquote(text).strip()
+    if braces[:1] in ("{", "[") and (json_members(braces) or loose_members(braces))[0]:
+        held.append(braces)
+    return held
 
 
 def from_base64(token):
@@ -1100,10 +1147,18 @@ def from_base64(token):
     return text
 
 
+def character(match):
+    number = int(next(group for group in match.groups() if group), 16)
+    return chr(number) if number <= 0x10FFFF else match.group(0)
+
+
 def unescaped(line):
     """`line` with its backslash escapes read."""
-    line = re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m.group(1), 16)), line)
-    return re.sub(r"\\(.)", r"\1", line)
+    line = re.sub(r"\\u([0-9a-fA-F]{4})|\\U([0-9a-fA-F]{8})|\\x([0-9a-fA-F]{2})", character, line)
+    line = re.sub(r"\\(.)", r"\1", line)
+    # JSON writes a character beyond the first plane as two surrogates.
+    return SURROGATES.sub(lambda m: chr(0x10000 + (ord(m.group(1)) - 0xD800) * 0x400
+                                        + ord(m.group(2)) - 0xDC00), line)
 
 
 def decodings(line):
@@ -1153,14 +1208,62 @@ def lowered(text):
     return text.translate(ASCII_LOWER)
 
 
-def line_parts(line, name, secret_above, left):
+def key_candidates(key, name):
+    """A key can be a server name or an address. One that is not written as a
+    field's name is read as a value is."""
+    if looks_generated(key):
+        return [(key, "key", False)]
+    if IDENTIFIER.match(key) or is_ordinary(key) and not DOMAIN_ENDING.search(key):
+        return []
+    return [(key, "key", False)] + address_parts(key, name)
+
+
+def name_and_secret(line, name, secret_above):
+    """The halves of `name:secret`, an item of a list or a value of its own."""
+    users = bool(USER_LIST.search(name) or PAIR_SETTING.search(name))
+    secrets = secret_above or names_a_secret(name)
+    if not (users or secrets) or URL.match(line) or PAIR.search(line):
+        return []
+    out = []
+    for item in list_items(line, name) or [line]:
+        match = NAME_AND_SECRET.match(item)
+        if match:
+            # Of a user the halves are both compared; of a list of keys, where
+            # user:profile can be a name too, only what is no plain word.
+            out.extend((half, "half of name:secret", False) for half in match.groups()
+                       if users or not is_ordinary(half))
+    return out
+
+
+def authorisation(line):
+    """The token behind `Bearer` and its like, and of `Basic` what it holds."""
+    out = []
+    for scheme, token in AUTH_SCHEME.findall(line):
+        if not is_ordinary(token):
+            out.append((token, "token", False))
+        user, colon, password = (from_base64(token) or "").partition(":")
+        if scheme.lower() == "basic" and colon:
+            out.extend(user_parts(user))
+            out.append((password, "password", False))
+    return out
+
+
+def line_parts(line, name, secret_above, left, held):
     """The parts of one line of a value: of its addresses and server names, and
     what stands under its keys and in its lists. What is left out goes to `left`
-    as (key, reason)."""
+    as (key, reason), and what is a value again to `held`."""
     out = list(address_parts(line, name))
+    out.extend(authorisation(line))
+    out.extend(name_and_secret(line, name, secret_above))
+    if not URL.match(line):
+        for key in ADDRESS_KEY.findall(line):
+            out.extend(key_candidates(key, name))
     for key, readings, showable in fragments_of(line, name):
+        if key is not None:
+            out.extend(key_candidates(key, name))
         for number, text in enumerate(readings):
             out.extend(key_parts(key, text) if key is not None else [])
+            held.extend((value, secret_above) for value in held_in(text))
             reason = left_out(key, text, secret_above)
             if reason is None:
                 out.append((text, "value under a key" if key is not None else "item of the list", False))
@@ -1179,35 +1282,38 @@ def lines_of(text):
 def candidates_of(name, readings, literal=False, left=None):
     """Every (text, kind, fold) of one setting that could be compared: each line
     of the value, and each part of a line. A value that is JSON gives its members,
-    and one that is base64 what it holds."""
+    and what is a value again, however deep, is read as one."""
     out = []
     left = set() if left is None else left
-    several = bool(SEVERAL_SECRETS.search(name))
-    for reading in readings:
+    identities = bool(SEVERAL_SECRETS.search(name) or IDENTITY_SETTING.search(name))
+    pending, seen = [(reading, identities) for reading in readings], set()
+    while pending:
+        reading, secret_above = pending.pop()
+        if (reading, secret_above) in seen:
+            continue
+        seen.add((reading, secret_above))
         lines = lines_of(reading)
         kind = "value" if len(lines) == 1 else "line of the value"
-        members = json_members(reading.strip())
+        structure = json_members(reading.strip())
         for line in lines:
             if len(lines) > 1 and ARMOUR.match(line):
                 continue
             out.append((line, kind, False))
-            if members is None:
-                out.extend(line_parts(line, name, several, left))
-            if len(line) >= 16 and BASE64.fullmatch(line):
-                for held in lines_of(from_base64(line) or ""):
-                    if held:
-                        out.append((held, "value held in base64", False))
-                        out.extend(line_parts(held, name, several, left))
-        if members is None:
-            members = loose_members(reading.strip())
+            pending.extend((value, secret_above) for value in held_in(line))
+            if structure is None:
+                out.extend(line_parts(line, name, secret_above, left, pending))
+        members, keys = structure or loose_members(reading.strip())
+        for key in keys:
+            out.extend(key_candidates(key, name))
         for key, member, above in members:
             for line in lines_of(member):
                 if ARMOUR.match(line):
                     continue
-                out.extend(line_parts(line, key or name, above or several, left))
+                pending.extend((value, above or secret_above) for value in held_in(line))
+                out.extend(line_parts(line, key or name, above or secret_above, left, pending))
                 if key is not None:
                     out.extend(key_parts(key, line))
-                reason = left_out(key, line, above or several)
+                reason = left_out(key, line, above or secret_above)
                 if reason is None:
                     out.append((line, "member of the value", False))
                 elif len(line) >= SHORTEST:
@@ -1265,7 +1371,7 @@ class Values:
             for key, reason in left:
                 if key is None:
                     key = "an item of a list"
-                elif looks_generated(key):
+                elif not IDENTIFIER.match(key):
                     key = "a key"
                 self.left.add((name, key, reason))
             for text, kind, fold in found:

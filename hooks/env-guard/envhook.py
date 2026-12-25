@@ -11,6 +11,7 @@ name, runs it:
 It exits 0 to let git go on and 1 to refuse.
 """
 
+import fnmatch
 import os
 import re
 import subprocess
@@ -346,15 +347,36 @@ def pushes_elsewhere(remote):
     return addresses[b"fetch"] != addresses[b"push"]
 
 
+def fetched_into():
+    """{a remote's name: [the patterns of the refs its fetch refspecs write]}"""
+    patterns = {}
+    for line in git("config", "--get-regexp", r"^remote\..*\.fetch$", statuses=(0, 1)).split(b"\n"):
+        key, _, spec = line.partition(b" ")
+        _, colon, destination = spec.partition(b":")
+        if colon:
+            patterns.setdefault(key[len(b"remote."):-len(b".fetch")], []).append(destination)
+    return patterns
+
+
+def written_by(patterns, ref):
+    """Whether a fetch of one of these patterns writes `ref`. A ref name holds no
+    character fnmatch reads as a wildcard, and its `*` crosses `/` as git's does."""
+    return any(fnmatch.fnmatchcase(ref, pattern) for pattern in patterns)
+
+
 def already_there(remote, updates):
-    """Commits the remote is known to have."""
+    """Commits the remote is known to have: what it holds for the refs pushed to,
+    and the remote-tracking refs that its fetches write and no other remote's
+    do. A name says nothing: a remote may be called origin/backup."""
     names = [old for _, old in updates if not zero(old)]
     if remote and not pushes_elsewhere(remote):
-        prefix = b"refs/remotes/" + os.fsencode(remote) + b"/"
+        patterns = fetched_into()
+        mine = patterns.pop(os.fsencode(remote), [])
+        others = [pattern for theirs in patterns.values() for pattern in theirs]
         for line in git("for-each-ref", "--format=%(objectname) %(refname)", "refs/remotes/").split(b"\n"):
             if line:
                 name, ref = line.split(b" ", 1)
-                if ref.startswith(prefix):
+                if written_by(mine, ref) and not written_by(others, ref):
                     names.append(name)
     if not names:
         return []
