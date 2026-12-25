@@ -190,8 +190,8 @@ requirement AG-282.2 <<'REQ'
   So is a data source name with no scheme: `user:password@tcp(server)`,
   `user:password@` with no server, and `user/password@server`.
   A handle in an address's path holds no password, and a reference with a
-  default is a reference. Behind a slash, `user/password@server` needs a server
-  written there.
+  default is a reference. Behind a slash, `user/password@server` needs a real
+  server there.
 - from: AG-282
 - kind: defect-permitting
 - status: active
@@ -2440,7 +2440,8 @@ if [ "$(id -u)" != 0 ]; then chmod 000 "$AG282_HOME/elsewhere-data/closed"; fi
 AG282_OUT=$(cd "$AG282_HOME/away" && ag282_env git commit -q -m a 2>&1); AG282_ST=$?
 ag282_passes 'what cannot be read behind such a link refuses nothing'
 if [ "$(id -u)" != 0 ]; then
-  holds 'and a closed folder there is named' "$AG282_OUT" 'behind a link that leaves this work tree'
+  holds 'and a closed folder there is named' "$AG282_OUT" \
+    'behind a link that leaves this work tree, a folder cannot be searched: '
 fi
 holds 'so is a file that cannot be parsed there' "$AG282_OUT" 'broken/.env, line 1'
 ( cd "$AG282_HOME/away" && echo far-behind-made-up > b.txt && ag282_env git add b.txt )
