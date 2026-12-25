@@ -217,8 +217,9 @@ def report(found, guard_dir, settings):
     print("Trial run: nothing is changed. Run again with --apply to install.")
     print("Settings folder: %s" % guard_dir)
     section("Folders", [shown(f) for f in settings["folders"]])
-    section(".env files that would be compared", [shown(f) for f in found["files"]])
-    section("Left out", ["%s (%s)" % (shown(f), envcompare.why_left_out(os.path.basename(f)))
+    section(".env files that would be compared", [shown(f) for f in found["read"]])
+    section("Left out", ["%s (%s)" % (shown(f), "cannot be read as an .env file" if f in values.unread
+                                      else envcompare.why_left_out(os.path.basename(f)))
                          for f in found["left_out"]])
     section("In the home folder, outside the folders", [shown(f) for f in found["outside"]])
 
@@ -271,9 +272,10 @@ def look_around(settings, home, guard_dir):
 
     return {
         "files": files,
+        "read": sorted(set(files) - set(values.unread)),
         "values": values,
         "problems": problems,
-        "left_out": sorted(set(named) - set(files)),
+        "left_out": sorted(set(named) - set(files) | set(values.unread)),
         "outside": [f for f in outside if envcompare.is_env_name(os.path.basename(f))],
         "unsearched": unsearched,
         "repos": sorted(set(repos)),
@@ -297,7 +299,7 @@ def run(argv):
         raise CannotCheck(*[values.shown(p, "a reason whose path holds a value") for p in found["problems"]])
     changed = install(guard_dir, written, found["files"])
     if changed:
-        print("Installed in %s: %d .env files are compared." % (guard_dir, len(found["files"])))
+        print("Installed in %s: %d .env files are compared." % (guard_dir, len(found["read"])))
     else:
         print("Nothing changed: %s is up to date." % guard_dir)
     if not found["own_hooks"]:

@@ -166,6 +166,13 @@ def is_env_name(name):
     return is_env_like(name) and why_not_read(name) is None
 
 
+def asked_for(name):
+    """Whether the brief's own patterns name it: .env, .env.NAME, NAME.env. A
+    file under any other name is read as far as it can be: one that cannot be is
+    left out, and only a name written as environment names are passes."""
+    return name.startswith(".env.") or name.endswith(".env")
+
+
 def why_left_out(name):
     """What the trial run says of a file it lists and does not read."""
     if not is_env_like(name):
@@ -546,19 +553,26 @@ def closing_quote(text, quote):
     return -1
 
 
-def as_read(readings):
+class Decoded(str):
+    """A reading a tool makes of a value: its lines that are plain words are no
+    values of their own."""
+
+
+def as_read(readings, double_quoted=False):
     """The readings, and what a tool makes of each: the escapes of a string, the
     backslashes a shell takes away, percent-encoding and compose's $$. Which of
     them applies depends on the tool, so all are compared."""
     out = list(readings)
     for reading in readings:
         if "\\" in reading:
-            out.append(re.sub(r"\\(.)", lambda m: ESCAPES.get(m.group(1), m.group(1)), reading))
-            out.append(re.sub(r"\\(.)", r"\1", reading))
+            escaped = re.sub(r"\\(.)", lambda m: ESCAPES.get(m.group(1), m.group(1)), reading)
+            # Between double quotes the lines of an escaped value are its lines.
+            out.append(escaped if double_quoted else Decoded(escaped))
+            out.append(Decoded(re.sub(r"\\(.)", r"\1", reading)))
         if "%" in reading:
-            out.append(urllib.parse.unquote(reading))
+            out.append(Decoded(urllib.parse.unquote(reading)))
         if "$$" in reading:
-            out.append(reading.replace("$$", "$"))
+            out.append(Decoded(reading.replace("$$", "$")))
     return list(dict.fromkeys(out))
 
 
@@ -579,7 +593,7 @@ def read_value(rest, following):
         if after and not after.startswith("#") and not SHELL_FOLLOWS.match(after):
             return None
         # Nothing is expanded between these.
-        return as_read([body]), quote != '"', after
+        return as_read([body], quote == '"'), quote != '"', after
     # A # and a space where the value would start: nothing but a comment. Its
     # words are no value; an address or a pair in it still can be an old one.
     if value != rest and COMMENT_ALONE.match(value):
@@ -687,13 +701,15 @@ def json_settings(text):
         key, item = pending.pop()
         if isinstance(item, dict):
             for inner, value in item.items():
-                if not IDENTIFIER.match(inner):
+                if key_candidates(inner, ""):
                     settings.append(Setting("key", [inner], True, 1, False))
                 pending.append((inner, value))
         elif isinstance(item, list):
             pending.extend((key, inner) for inner in item)
         elif isinstance(item, (str, int)) and not isinstance(item, bool):
-            public = bool(IDENTIFIER.match(key)) and not looks_generated(key)
+            # A key of JSON can be any text: it is a name only when written as
+            # environment names are.
+            public = bool(ENV_STYLE.match(key)) and not looks_generated(key)
             settings.append(Setting(key, [str(item)], True, 1, public))
     return settings
 
@@ -877,6 +893,10 @@ DOMAIN_ENDING = re.compile(
 # user:password@tcp(server)/db, user:password@/db and user/password@server:port.
 DATA_SOURCE = re.compile(
     r"([^\s/@:]+)([:/])(\S*)@(?:[a-z0-9]+\(([^()\s]*)\)|([^\s/@()]*))(?:/\S*)?\Z")
+# A server with a port: dotted, or localhost.
+SERVER_PORT = re.compile(r"(localhost|[\w-]+(\.[\w-]+)+):\d+\Z")
+# A reference with a default or another value in it, one level of others deep.
+WITH_DEFAULT = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*):?[-=+?](?:[^{}]|\$\{[^{}]*\})*\}")
 # A name and a secret written as one item of a list.
 NAME_AND_SECRET = re.compile(r"([^\s/@:]+):([^\s:]+)\Z")
 # What a byte that is no UTF-8 is read as.
@@ -1140,7 +1160,9 @@ def url_parts(url):
     rest = URL.match(url).group(1)
     authority = re.split(r"[/?#;]", rest, maxsplit=1)[0]
     parts = authority_parts(authority)
-    if "@" not in authority and "@" in rest:
+    # Only a user:password can hold one: a handle in a path, as youtube's /@name,
+    # is none, and neither is a server with its port.
+    if "@" not in authority and "@" in rest and ":" in authority and not SERVER_PORT.match(authority):
         # A password with an unencoded / ? or #: tools disagree, so this
         # reading is compared as well.
         userinfo, _, after = rest.rpartition("@")
@@ -1155,8 +1177,9 @@ def data_source_parts(value, name):
         return []
     user, mark, password, wrapped, host = match.groups()
     server = wrapped if wrapped is not None else host
-    # actions/checkout@v4 is no password: behind a slash a server must show.
-    if mark == "/" and not (":" in server or server_name(server, name)):
+    # actions/checkout@v4 and name/image@sha256:... are no passwords: behind a
+    # slash a server must be written.
+    if mark == "/" and not server_name(server, name):
         return []
     parts = user_parts(user) + [(password, "password", False)]
     return parts + (authority_parts(server) if server else [])
@@ -1372,6 +1395,9 @@ def line_parts(line, name, secret_above, left, held):
     """The parts of one line of a value: of its addresses and server names, and
     what stands under its keys and in its lists. What is left out goes to `left`
     as (key, reason), and what is a value again to `held`."""
+    # Split with its references bare, or a default's own marks cut them in two.
+    # The defaults are read as values of their own.
+    line = WITH_DEFAULT.sub(r"${\1}", line)
     out = list(address_parts(line, name))
     out.extend(authorisation(line))
     out.extend(name_and_secret(line, name, secret_above))
@@ -1416,7 +1442,7 @@ def candidates_of(name, readings, literal=False, left=None):
         kind = "value" if len(lines) == 1 else "line of the value"
         structure = json_members(reading.strip())
         for line in lines:
-            if len(lines) > 1 and ARMOUR.match(line):
+            if len(lines) > 1 and (ARMOUR.match(line) or isinstance(reading, Decoded) and is_ordinary(line)):
                 continue
             out.append((line, kind, False))
             pending.extend((value, secret_above) for value in held_in(line))
@@ -1471,20 +1497,25 @@ class Values:
         # What a setting whose name is not shown is called instead: its place.
         self.places = {}
         self.seen = set()
+        # Files under names nobody asked for that could not be read, and why
+        # files behind a link that leaves the work tree could not.
+        self.unread, self.passed_over = [], []
         # (setting name, key, why) of what is not compared, for the trial run.
         self.left = set()
 
     def add_file(self, path, parsed, settings):
         self.files.append(path)
+        asked = asked_for(os.path.basename(path))
         for setting in parsed:
             name = setting.name
-            if setting.public:
+            public = setting.public and (asked or bool(ENV_STYLE.match(name)))
+            if public:
                 self.names.add(name)
             if name in settings["except_names"]:
                 continue
             left = set()
             found = candidates_of(name, setting.readings, setting.literal, left)
-            if not setting.public:
+            if not public:
                 place = "the setting on line %d of %s" % (setting.line, path)
                 self.places[place] = setting.line
                 name = place
@@ -1585,9 +1616,10 @@ class Values:
         return otherwise if self.find(text.split("\n")) else text
 
 
-def read_files(paths, settings):
+def read_files(paths, settings, lenient=()):
     """(the values of the files, the files that are gone, the reasons others
-    could not be read)"""
+    could not be read). A reason from a file in `lenient` refuses nothing: it is
+    kept in `values.passed_over`."""
     values, gone, reasons = Values(), [], []
     for path in paths:
         try:
@@ -1595,7 +1627,12 @@ def read_files(paths, settings):
         except Missing:
             gone.append(path)
         except CannotCheck as error:
-            reasons.extend(error.reasons)
+            if not asked_for(os.path.basename(path)):
+                values.unread.append(path)
+            elif path in lenient:
+                values.passed_over.extend(error.reasons)
+            else:
+                reasons.extend(error.reasons)
     values.hide_places()
     return values, gone, reasons
 
@@ -1619,19 +1656,32 @@ def load_values(guard_dir, cwd):
     files = {f for f in stored
              if is_env_name(os.path.basename(f)) and not excluded(f, settings["exclude"], tops)
              and not os.path.isdir(f)}
-    unreadable = []
+    unreadable, found = [], set()
     # A tree inside another is searched once: each folder is gone into once,
     # and what one search does not go into another still does.
     visited = set()
-    for tree in repo_worktrees(cwd):
-        files.update(walk_env_files(tree, settings["exclude"], unreadable, follow_links=True,
+    trees = repo_worktrees(cwd)
+    for tree in trees:
+        found.update(walk_env_files(tree, settings["exclude"], unreadable, follow_links=True,
                                     tops=tops, visited=visited))
-    reasons.extend("a folder cannot be searched: %s" % folder for folder in unreadable)
+    # Links are followed. What is reached only through one that leaves the work
+    # trees refuses nothing when it cannot be read: it is not this repository's.
+    inside = tuple(os.path.realpath(tree) + os.sep for tree in trees)
 
-    values, gone, unread = read_files(sorted(files), settings)
+    def outside(folder):
+        return not (os.path.realpath(folder) + os.sep).startswith(inside)
+
+    reasons.extend("a folder cannot be searched: %s" % folder
+                   for folder in unreadable if not outside(folder))
+    lenient = {path for path in found if outside(os.path.dirname(path))} - files
+
+    values, gone, unread = read_files(sorted(files | found), settings, lenient)
     reasons.extend(unread)
     notices = ["a listed .env file is no longer there: %s" % path for path in gone]
-    notices = [values.shown(n, "a listed .env file is no longer there (its path holds a value)")
+    notices += ["behind a link that leaves this work tree, a folder cannot be searched: %s" % folder
+                for folder in unreadable if outside(folder)]
+    notices += ["behind a link that leaves this work tree: %s" % reason for reason in values.passed_over]
+    notices = [values.shown(n, "something could not be read (its path holds a value)")
                for n in notices]
     if reasons:
         raise CannotCheck(*[values.shown(r, "a reason whose path holds a value") for r in reasons])

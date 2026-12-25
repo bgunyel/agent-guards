@@ -114,11 +114,17 @@ with something before it, after it or both (`prod.env`, `.env.local`,
 `.env_admin`, `prod.env.bak`), commented-out settings included, and the copies an
 editor keeps (`name~`, `#name#`). A file written as a JSON object is read as one.
 Links to folders are followed, in your folders and in the repository committed
-to. Not read: an example file (`.env.example`, `prod.env_example` and the like),
+to; what is reached only through a link that leaves the work tree, and cannot be
+read, is named in a notice and refuses nothing. Not read: an example file (`.env.example`, `prod.env_example` and the like),
 an editor's swap, undo and lock files, encrypted ones (`.gpg`, `.asc`, `.age`,
 `.enc`), and a program or a document under a name other than `.env`, `.env.NAME`
 or `NAME.env` (`.env-cmdrc.js`, `process.env.d.ts`). The trial run lists what it
 leaves out, and names such as `.envrc` that begin like these and are none.
+
+`.env`, `.env.NAME` and `NAME.env` are the names that must be readable. A file
+under any other of these names that cannot be read as an `.env` file is left out
+and listed, not refused, and a setting name from it, like a key of a JSON file,
+passes only when written as environment names are.
 
 A value is compared as written and as a tool would read it: with `\n` and other
 escapes read, without the backslashes a shell takes away, percent-decoded, and

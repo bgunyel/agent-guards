@@ -189,6 +189,9 @@ requirement AG-282.2 <<'REQ'
   the halves of `name:secret` under a name that says users, keys or passwords.
   So is a data source name with no scheme: `user:password@tcp(server)`,
   `user:password@` with no server, and `user/password@server`.
+  A handle in an address's path holds no password, and a reference with a
+  default is a reference. Behind a slash, `user/password@server` needs a server
+  written there.
 - from: AG-282
 - kind: defect-permitting
 - status: active
@@ -320,6 +323,9 @@ requirement AG-282.4 <<'REQ'
   and is shown. Text before an `=` is no name when it looks generated, or when
   it stands in a comment and is not written as environment names are: it
   passes nothing and is not shown, and the setting is named by its place.
+  A key of a `.env` file written as JSON is a name only when written as
+  environment names are, and so is a name from a file under a name the brief did
+  not ask for.
 - from: AG-282
 - kind: defect-refusing
 - status: active
@@ -379,6 +385,8 @@ requirement AG-282.5 <<'REQ'
   A value is compared also as a tool would read it: with the escapes of a
   string, without the backslashes a shell takes away, percent-decoded, and with
   `$$` as `$`.
+  Of the lines a tool reads out of an unquoted or single-quoted value, those
+  that are plain words are no values, and so is a dotted JSON key of plain words.
 - from: AG-282
 - kind: defect-permitting
 - status: active
@@ -886,6 +894,8 @@ requirement AG-282.9 <<'REQ'
   something before it, after it or both; under a name other than `.env`,
   `.env.NAME` and `NAME.env` a program or a document is not read. Links in the
   repository committed to are followed too.
+  A file under a name other than `.env`, `.env.NAME` and `NAME.env` that cannot
+  be read as an `.env` file is left out, and the trial run lists it.
 - from: AG-282
 - kind: defect-permitting
 - status: active
@@ -994,6 +1004,8 @@ requirement AG-282.10 <<'REQ'
   listed file that is gone, in a folder that is there, is named in a notice and
   refuses nothing.
   A refresh asked for long ago refuses nothing while one is running.
+  What is reached only through a link that leaves the work tree, and cannot be
+  read, is named in a notice and refuses nothing.
 - from: AG-282
 - kind: defect-permitting
 - status: active
@@ -2358,6 +2370,87 @@ sleep 1
 ag282_tries
 ag282_passes 'a refresh that runs long is not one that never came'
 wait "$AG282_HOLDER"
+
+# --- review of PR #285, round 5: what round 4 read too much of ----------------------
+
+ag282_machine narrowed
+ag282_repo app
+ag282_repo other
+cat > "$AG282_HOME/src/app/.env" <<'ENVFILE'
+PROJECT=acme-prod-4711
+SECOND_PROJECT=acme-two-4712
+APP_IMAGE=postgres-mu/server-mu@sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+YT=https://www.youtube-mu.example/@acme
+PORTED=https://api-mu.exampleword.io:443/@scope
+COMPOSE=postgres://${DB_USER:-app-mu}:${DB_PASSWORD:-pw-default-mu9}@${DB_HOST:-localhost}/db
+BANNER=welcome\neveryone
+ENVFILE
+printf '{"acme-prod-4711": "tok-abcdefgh12", "log.level.root": "verbose-mu-level"}\n' \
+  > "$AG282_HOME/src/other/.env.json"
+printf 'acme-two-4712=some-made-up-value\n' > "$AG282_HOME/src/other/prod.env.bak"
+printf ':root {\n  --accent: teal;\n}\n' > "$AG282_HOME/src/app/theme.env.css"
+printf 'exports[`renders`] = `\n<div>\n`;\n' > "$AG282_HOME/src/app/x.env.snap"
+ln -s /nowhere/made-up "$AG282_HOME/src/app/y.env.lock"
+printf 'A=1\n' > "$AG282_HOME/src/app/closed.env.bak"
+[ "$(id -u)" = 0 ] || chmod 000 "$AG282_HOME/src/app/closed.env.bak"
+AG282_OUT=$(ag282_install --folder "$AG282_HOME/src" --apply); AG282_ST=$?
+req AG-282.9
+tok 'the installer installs beside files it cannot read under names nobody asked for' 'exit 0' "exit $AG282_ST"
+ag282_write app a.txt clean
+ag282_in app git commit -q -m clean
+ag282_passes 'and no such file stops a commit'
+req AG-282.4
+ag282_found 'a JSON key that only looks like a name switches nothing off' PROJECT \
+  'see acme-prod-4711 now' acme-prod-4711
+ag282_found 'nor does a name from a file nobody asked for' SECOND_PROJECT 'see acme-two-4712 now' acme-two-4712
+req AG-282.2
+ag282_clean 'an image and its digest are no user and password' 'start postgres-mu and server-mu'
+ag282_clean 'the path behind a handle makes no domain a project id' 'https://docs.example.com/page'
+ag282_clean 'nor does a port before such a path' 'an exampleword.io thing'
+ag282_clean 'a reference with a default is still a reference' 'set ${DB_USER} and ${DB_HOST}'
+ag282_found 'its default is still a value' COMPOSE 'pw-default-mu9'
+req AG-282.5
+ag282_clean 'a plain word behind an unquoted \n is no value of its own' 'everyone is here'
+ag282_clean 'a dotted key of plain words is no value' 'log.level.root'
+req AG-282.13
+AG282_OUT=$(ag282_install); AG282_ST=$?
+AG282_SAID=$(printf '%s\n' "$AG282_OUT" | awk 'index($0, "Left out") == 1 { f = 1; next } /^[^ ]/ { f = 0 } f' \
+  | sed "s|$AG282_HOME/src/app/||g")
+holds 'the trial run lists what it could not read' "$AG282_SAID" '  theme.env.css (cannot be read as an .env file)'
+holds 'each of them' "$AG282_SAID" '  x.env.snap (cannot be read as an .env file)'
+lacks 'and does not say it would compare them' \
+  "$(printf '%s\n' "$AG282_OUT" | awk 'index($0, ".env files that would") == 1 { f = 1; next } /^[^ ]/ { f = 0 } f')" \
+  'theme.env.css'
+[ "$(id -u)" = 0 ] || chmod 600 "$AG282_HOME/src/app/closed.env.bak"
+
+# --- behind a link that leaves the work tree ------------------------------------------
+
+ag282_machine outward
+ag282_repo app
+ag282_env git init -q "$AG282_HOME/away"
+mkdir -p "$AG282_HOME/elsewhere-data/closed" "$AG282_HOME/elsewhere-data/broken"
+printf 'not a setting line\n' > "$AG282_HOME/elsewhere-data/broken/.env"
+printf 'FAR_AWAY=far-behind-made-up\n' > "$AG282_HOME/elsewhere-data/.env"
+ln -s "$AG282_HOME/elsewhere-data" "$AG282_HOME/away/data"
+AG282_OUT=$(ag282_install --folder "$AG282_HOME/src" --apply); AG282_ST=$?
+req AG-282.10
+tok 'the installer installs for the link that leaves' 'exit 0' "exit $AG282_ST"
+( cd "$AG282_HOME/away" && echo clean > a.txt && ag282_env git add a.txt )
+if [ "$(id -u)" != 0 ]; then chmod 000 "$AG282_HOME/elsewhere-data/closed"; fi
+AG282_OUT=$(cd "$AG282_HOME/away" && ag282_env git commit -q -m a 2>&1); AG282_ST=$?
+ag282_passes 'what cannot be read behind such a link refuses nothing'
+if [ "$(id -u)" != 0 ]; then
+  holds 'and a closed folder there is named' "$AG282_OUT" 'behind a link that leaves this work tree'
+fi
+holds 'so is a file that cannot be parsed there' "$AG282_OUT" 'broken/.env, line 1'
+( cd "$AG282_HOME/away" && echo far-behind-made-up > b.txt && ag282_env git add b.txt )
+AG282_OUT=$(cd "$AG282_HOME/away" && ag282_env git commit -q -m b 2>&1); AG282_ST=$?
+ag282_refused 'what can be read there is still compared' 'b.txt:1: FAR_AWAY' far-behind-made-up
+[ "$(id -u)" = 0 ] || chmod 700 "$AG282_HOME/elsewhere-data/closed"
+# The repository's own file behind a link of its own is not passed over.
+ln -s "$AG282_HOME/elsewhere-data/broken/.env" "$AG282_HOME/away/own.env"
+AG282_OUT=$(cd "$AG282_HOME/away" && ag282_env git commit -q -m c 2>&1); AG282_ST=$?
+ag282_refused 'a link of the work tree to a broken file still refuses' 'own.env, line 1'
 
 # --- the repository's own hooks ---------------------------------------------------
 
