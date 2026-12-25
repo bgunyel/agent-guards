@@ -145,14 +145,16 @@ def survey(top, skip=(), follow_links=False):
                 if (found.st_dev, found.st_ino) in searched:
                     continue
                 searched.add((found.st_dev, found.st_ino))
-            for entry, is_folder in envcompare.listing(folder, follow_links, unreadable):
-                if entry.name == ".git":
-                    repos.append(folder)
-                elif is_folder:
-                    if entry.path not in skip:
-                        pending.append(entry.path)
-                elif ((envcompare.is_env_name(entry.name) or entry.name == ".env.example")
-                      and not os.path.isdir(entry.path)):
+            folders, others = envcompare.listing(folder, follow_links, unreadable)
+            # .git is a folder, or in a linked work tree a file.
+            if any(entry.name == ".git" for entry in folders + others):
+                repos.append(folder)
+            for entry in folders:
+                if entry.name != ".git" and entry.path not in skip:
+                    pending.append(entry.path)
+            for entry in others:
+                if (entry.name != ".git" and (envcompare.is_env_name(entry.name) or entry.name == ".env.example")
+                        and not os.path.isdir(entry.path)):
                     files.append(entry.path)
         except OSError:
             unreadable.append(folder)

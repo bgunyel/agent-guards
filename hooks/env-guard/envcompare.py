@@ -124,7 +124,7 @@ def is_env_name(name):
 
 def excluded(path, patterns, tops=()):
     """Whether `path`, or a folder above it and below `tops`, is excluded."""
-    while True:
+    while patterns:
         for pattern in patterns:
             bare = pattern.rstrip("/")
             if path == bare or fnmatch.fnmatchcase(path, pattern):
@@ -132,6 +132,7 @@ def excluded(path, patterns, tops=()):
         path = os.path.dirname(path)
         if path in tops or path == os.path.dirname(path):
             return False
+    return False
 
 
 def stops(settings, guard_dir):
@@ -140,25 +141,29 @@ def stops(settings, guard_dir):
     return set(settings["folders"]) | {os.path.dirname(guard_dir)}
 
 
+def is_git_folder(entries):
+    return {"HEAD", "objects", "refs"} <= {entry.name for entry in entries}
+
+
 def listing(folder, follow_links, unreadable):
-    """(entry, whether it is a folder to search) of one folder. One entry that
-    cannot be asked about does not hide the others. git's own refs and logs are
-    left out: a branch can have the name of an .env file."""
-    with os.scandir(folder) as scanned:
-        entries = list(scanned)
-    git_folder = {"HEAD", "objects", "refs"} <= {entry.name for entry in entries}
-    for entry in entries:
-        try:
-            is_folder = entry.is_dir(follow_symlinks=follow_links)
-        except OSError as error:
-            # A link that leads to itself leads to no folder.
-            if error.errno != errno.ELOOP:
-                unreadable.append(entry.path)
-                continue
-            is_folder = False
-        if is_folder and git_folder and entry.name in ("refs", "logs"):
-            continue
-        yield entry, is_folder
+    """(the folders to search, everything else) of one folder, as entries. One
+    entry that cannot be asked about does not hide the others. git's own refs
+    and logs are left out: a branch can have the name of an .env file."""
+    folders, others = [], []
+    with os.scandir(folder) as entries:
+        for entry in entries:
+            try:
+                is_folder = entry.is_dir(follow_symlinks=follow_links)
+            except OSError as error:
+                # A link that leads to itself leads to no folder.
+                if error.errno != errno.ELOOP:
+                    unreadable.append(entry.path)
+                    continue
+                is_folder = False
+            (folders if is_folder else others).append(entry)
+    if any(entry.name in ("refs", "logs") for entry in folders) and is_git_folder(folders + others):
+        folders = [entry for entry in folders if entry.name not in ("refs", "logs")]
+    return folders, others
 
 
 def walk_env_files(top, exclude, unreadable, follow_links=False, tops=()):
@@ -175,11 +180,12 @@ def walk_env_files(top, exclude, unreadable, follow_links=False, tops=()):
                 if (found.st_dev, found.st_ino) in searched:
                     continue
                 searched.add((found.st_dev, found.st_ino))
-            for entry, is_folder in listing(folder, follow_links, unreadable):
-                if is_folder:
-                    if not (excluded(entry.path, exclude, tops) or excluded(entry.path + "/", exclude, tops)):
-                        pending.append(entry.path)
-                elif is_env_name(entry.name) and not excluded(entry.path, exclude, tops):
+            folders, others = listing(folder, follow_links, unreadable)
+            for entry in folders:
+                if not (excluded(entry.path, exclude, tops) or excluded(entry.path + "/", exclude, tops)):
+                    pending.append(entry.path)
+            for entry in others:
+                if is_env_name(entry.name) and not excluded(entry.path, exclude, tops):
                     # A link to a folder is a folder that happens to have the name.
                     if not os.path.isdir(entry.path):
                         yield entry.path

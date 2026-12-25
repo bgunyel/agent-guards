@@ -1327,8 +1327,8 @@ env-guard-work-tree-of-the-check-not-searched%env-guard/envcompare.py%s/^       
 env-guard-recorded-work-tree-not-followed%env-guard/envcompare.py%s/trees\.append(work_tree_of_git_folder(path) or path)$/trees.append(path)/%AG-282.9%caught
 env-guard-old-git-has-no-work-trees%env-guard/envcompare.py%s/status, output = git_output(cwd, "worktree", "list", "--porcelain")$/pass/%AG-282.9%caught
 env-guard-loop-link-stops-the-search%env-guard/envcompare.py%s/if error\.errno != errno\.ELOOP:$/if True:/%AG-282.9%caught
-env-guard-unaskable-entry-passed-over%env-guard/envcompare.py%s/^                unreadable\.append(entry\.path)$/                pass/%AG-282.10%caught
-env-guard-git-refs-searched%env-guard/envcompare.py%s/if is_folder and git_folder and entry\.name in ("refs", "logs"):$/if False:/%AG-282.9%caught
+env-guard-unaskable-entry-passed-over%env-guard/envcompare.py%s/^                    unreadable\.append(entry\.path)$/                    pass/%AG-282.10%caught
+env-guard-git-refs-searched%env-guard/envcompare.py%s/ and is_git_folder(folders + others):$/ and False:/%AG-282.9%caught
 env-guard-excluded-folder-above-ignored%env-guard/envcompare.py%s/^        path = os\.path\.dirname(path)$/        return False/%AG-282.9%caught
 env-guard-excluded-above-the-configured-folder%env-guard/envcompare.py%s/if path in tops or path == os\.path\.dirname(path):$/if path == os.path.dirname(path):/%AG-282.9%caught
 env-guard-excluded-above-the-home-folder%env-guard/envcompare.py%s/return set(settings\["folders"\]) | {os\.path\.dirname(guard_dir)}$/return set(settings["folders"])/%AG-282.9%caught
