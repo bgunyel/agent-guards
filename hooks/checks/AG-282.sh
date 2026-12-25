@@ -1400,7 +1400,9 @@ ag282_unnamed 'the same key without them' 7 "$AG282_B64"
 ag282_unnamed 'a commented-out key with one =' 8 "$AG282_B64_ONE"
 ag282_unnamed 'a key in a comment that describes it' 9 'sk-live-4eC39HqLyjMADEUP9'
 ag282_unnamed 'a key id in such a comment' 10 'AKIAMADEUP7EXAMPLE9X'
+req AG-282.4
 ag282_found 'a key id that is also written before a =' KEY_ID 'AKIAMADEUP7EXAMPLE9Y'
+req AG-282.5
 ag282_unnamed 'a long token with padding and no digit' 13 'qwertzuiopasdfghjklyxcv=='
 ag282_unnamed 'a very long word with one =' 14 'qazwsxedcrfvtgbyhnujmikolpqazwsxedcrfv='
 ag282_unnamed 'a shorter one of both cases, digits in two places' 15 'aB3dE6gHj='
@@ -1528,6 +1530,7 @@ ag282_refused 'a link to itself with the name of an .env file' "cannot be read: 
 rm -f "$AG282_HOME/src/app/self.env"
 ag282_env git init -q "$AG282_HOME/src/gone"
 printf 'GONE=1\n' > "$AG282_HOME/src/gone/x.env"
+req AG-282.9
 ag282_env git init -q --bare "$AG282_HOME/onward.git"
 AG282_OUT=$(cd "$AG282_HOME/src/mirror.git" && ag282_env git push -q "$AG282_HOME/onward.git" fix.env 2>&1)
 AG282_ST=$?
@@ -1567,18 +1570,22 @@ if [ "$(id -u)" != 0 ]; then
   chmod 700 "$AG282_GUARD"
 fi
 ag282_await test ! -e "$AG282_GUARD/refresh.running"
+touch "$AG282_GUARD/files.json"
 touch -d '2000-01-01' "$AG282_GUARD/refresh.due"
 ag282_tries
 ag282_refused 'a refresh that was asked for and never came' 'the stored list was not refreshed'
 ag282_await test ! -e "$AG282_GUARD/refresh.due"
 ag282_tries
 ag282_passes 'and it passes once a refresh has come'
+req AG-282.9
+ag282_settled
 printf 'LATE=late-made-up-token\n' > "$AG282_HOME/src/late.env"
 touch -d '10 minutes ago' "$AG282_GUARD/files.json"
 ag282_tries
 ag282_await grep -q 'late.env' "$AG282_GUARD/files.json"
 tok 'a list some minutes old is refreshed' 'listed' \
   "$(grep -q 'late.env' "$AG282_GUARD/files.json" && echo listed || echo 'not listed')"
+req AG-282.10
 if [ "$(id -u)" != 0 ]; then
   mkdir -p "$AG282_HOME/src/closed"
   chmod 000 "$AG282_HOME/src/closed"

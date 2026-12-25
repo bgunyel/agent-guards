@@ -1319,7 +1319,7 @@ env-guard-generated-commented-name-not-compared%env-guard/envcompare.py%s/readin
 env-guard-commented-token-not-compared%env-guard/envcompare.py%s/return Setting(name, \[name + "=" + rest\.strip(), name\], True, number, False)$/return Setting(name, [], True, number, False)/%AG-282.5%caught
 env-guard-key-on-its-own-line-read-as-a-setting%env-guard/envcompare.py%s/if match and is_bare(match\.group(1), match\.group(2)):$/if False:/%AG-282.10%caught
 env-guard-padded-token-needs-digits%env-guard/envcompare.py%s/return looks_generated(name) or (rest\.startswith("=") and len(name) >= 16)$/return looks_generated(name)/%AG-282.5%caught
-env-guard-block-line-read-again-as-a-setting%env-guard/envcompare.py%s/if number <= quoted_up_to and not rest\.strip()\.strip("="):$/if False:/%AG-282.4%caught
+env-guard-block-line-read-again-as-a-setting%env-guard/envcompare.py%s/if number <= quoted_up_to and not rest\.strip()\.strip("="):$/if False:/%AG-282.13%caught
 env-guard-comment-alone-is-a-value%env-guard/envcompare.py%s/if value != rest and COMMENT_ALONE\.match(value):$/if False:/%AG-282.5%caught
 env-guard-hash-word-read-as-a-comment%env-guard/envcompare.py%s/^COMMENT_ALONE = .*$/COMMENT_ALONE = re.compile(r"#")/%AG-282.5%caught
 env-guard-place-shows-a-path-with-a-value%env-guard/envcompare.py%s/for at, _, _ in self\.find(places)}$/for at, _, _ in []}/%AG-282.11%caught
