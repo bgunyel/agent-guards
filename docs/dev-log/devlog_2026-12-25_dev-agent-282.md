@@ -136,3 +136,52 @@ mutant says.
 ## Left open
 
 - #288's narrow shapes and #289's large files. Hex and wrapped base64.
+
+# 2026-12-25 — dev-agent-282: review rounds 3 and 4 of #285
+
+Commits `d20f6a3`, `83c97ed`, `f1aac77`, `4582cb8`, `8099533` and `a89e85a` on
+`worktree-issue-282`.
+
+## What was changed
+
+Round 3: a JSON or pair key that is a server name or an address is compared and
+not printed; a remote-tracking ref is trusted by the fetch refspecs that write
+it, not by the remote's name; values held inside values are read; the common
+shapes of #288 are taken in. Round 4: more file names are read, a value is
+compared also as a tool would read it, a work tree inside another is searched
+once, links in the repository are followed, and a comment that stands where a
+value would gives up its addresses and pairs.
+
+A private key written on one line had passed as a `.pem` file until round 4.
+
+## Rows that stop being able to fail
+
+A later change can leave an earlier rule with no check that only it satisfies:
+reading whole values percent-decoded did so to two rows, and following links in
+the repository made one test unreachable. Each full run of the rows found one or
+more of these.
+
+## A green local run that was not one
+
+The first push of round 3 was red in CI twice over. The local runs had been
+this issue's checks alone, on git 2.43. git 2.56 refuses `git remote add` of a
+name under another remote, so a fixture remote was never made and a check passed
+over nothing: setup pushes made with `--no-verify` now record their failure like
+every other fixture step. And the suite reads a bare issue number as another
+repository's. The whole suite, and this issue's checks in a git 2.56 container,
+now run before a push.
+
+## Measured
+
+- Whole suite at `a89e85a`: 10,776 checks, none failing.
+- Ordinary commit on a 5,000-file work tree, 1,000 settings: about 460 ms with
+  the guard against 15 ms without; about 1 s against 0.15 s on 100,000 files.
+- Mutation rows: 338 of 341 as declared at `8099533`. Of the three, two got a
+  fixture that can fail and one went with its dead test; they and the others
+  reaching the changed code, 43 rows, were all as declared at `a89e85a`.
+
+## Left open
+
+- #286 is fixed here. #289, large files, and #290, an exclusion under a linked
+  configured folder, are not.
+- A module path under a name such as `*_BACKEND` is read as a server name.
