@@ -1369,7 +1369,7 @@ env-guard-sentence-read-as-a-list-item%env-guard/envcompare.py%s/and (several or
 env-guard-option-dashes-part-of-the-key%env-guard/envcompare.py%s/(?:--?)?//%AG-282.2%caught
 env-guard-pair-after-a-space-not-read%env-guard/envcompare.py%s/^                  r"|(?<=.*$/                  r"|(?!)()")/%AG-282.2%caught
 env-guard-pair-read-whole-only-to-a-separator%env-guard/envcompare.py%s/^    readings\.append(rest\.rstrip(";,&| \\t"))$/    pass/%AG-282.5%caught
-env-guard-pair-not-cut-at-a-separator%env-guard/envcompare.py%s/^    ends = \[rest\.find(separator) for separator in ";,&|#"\]$/    ends = []/%AG-282.5%caught
+env-guard-pair-not-cut-at-a-separator%env-guard/envcompare.py%s/^    ends = \[rest\.find(separator) for separator in ";,&|#"\]$/    ends = []/%AG-282.2%caught
 env-guard-pair-not-cut-before-the-next-key%env-guard/envcompare.py%s/^    if following:$/    if False:/%AG-282.5%caught
 env-guard-quoted-pair-value-not-read-whole%env-guard/envcompare.py%s/if rest\[:1\] in (.*, "{"):$/if False:/%AG-282.5%caught
 env-guard-value-not-cut-where-a-shell-ends-it%env-guard/envcompare.py%s/for end in (re\.search(r"\[ \\t\]#", rest), SHELL_END\.search(rest)):$/for end in (re.search(r"[ \\t]#", rest),):/%AG-282.5%caught

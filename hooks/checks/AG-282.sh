@@ -1698,6 +1698,8 @@ LONG_PAIRS=a=four-plain-words-here;b=qwertyuiopasdfgh;c=AbCdEfGh;d=123456789
 USERED=Server=s2-mu.corp.invalid;User Id=role.projref9mu;x=1
 JSON_USER={"user":"role.projref8mu"}
 SPACED_KEYS=spaced-key-one-mu9 spaced-key-two-mu9
+LONG_MEMBER={"note":"correcthorse batterystaple purple"}
+CAMEL_USER={"userId":"role.projref7mu"}
 GREETING=Hello, welcome to the app, world!
 LOOSE_KEY={'sk-4eC39HqLyjMADEUP9yy':'team',}
 TENANT=tenant-name-made-up
@@ -1738,9 +1740,11 @@ ag282_found 'letters of both cases that are no words' LONG_PAIRS 'AbCdEfGh'
 ag282_found 'a number too long to be a setting' LONG_PAIRS '123456789'
 ag282_found 'the project id in a user of a pair' USERED 'projref9mu'
 ag282_found 'the project id in a user of an object' JSON_USER 'projref8mu'
+ag282_found 'a member too long to be plain words' LONG_MEMBER 'correcthorse batterystaple purple'
+ag282_found 'the project id in a user under a longer key' CAMEL_USER 'projref7mu'
 ag282_found 'the second of keys with a space between' SPACED_KEYS 'spaced-key-two-mu9'
 ag282_found 'a password before a semicolon that no pair follows' TAILED 'pw-cut-mu-9'
-ag282_clean 'the words of a greeting are no values' 'say Hello to the world'
+ag282_clean 'the words of a greeting are no values' 'say Hello to the world!'
 ag282_clean 'nor its phrase' 'welcome to the app'
 ag282_clean 'a pair of a connection string is no item of a list' 'Mode=ReadOnly'
 req AG-282.13
@@ -1768,6 +1772,7 @@ SQL=Server=s-mu.corp.invalid;Password="p;wsecret99";Database=x
 ODBC=Driver={ODBC Driver 18};Pwd={br;ace-made-up};
 HOST6=[2001:db8::77aa]:5432
 BARE6=2001:db8::88bb
+SPACED6=2001:db8::99aa 2001:db8::99bb
 SHELL_PW=abcd1234xy; export SHELL_PW
 export FOO=barbarbar1 BAZ=quxquxqux2
 export QFOO="quoted first mu" QBAZ="quoted second mu"
@@ -1788,6 +1793,7 @@ ag282_found 'a quoted password that holds a semicolon' SQL 'p;wsecret99'
 ag282_found 'a braced one' ODBC 'br;ace-made-up'
 ag282_found 'an IPv6 address in brackets with a port' HOST6 '2001:db8::77aa'
 ag282_found 'a bare IPv6 address' BARE6 '2001:db8::88bb'
+ag282_found 'the second of two bare IPv6 addresses' SPACED6 '2001:db8::99bb'
 ag282_found 'a value before ; export' SHELL_PW 'abcd1234xy'
 ag282_found 'the first of two assignments after export' FOO 'barbarbar1'
 ag282_found 'the second' BAZ 'quxquxqux2'
