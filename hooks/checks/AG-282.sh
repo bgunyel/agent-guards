@@ -1736,6 +1736,7 @@ JSON_USER={"user":"role.projref8mu"}
 SPACED_KEYS=spaced-key-one-mu9 spaced-key-two-mu9
 LONG_MEMBER={"note":"correcthorse batterystaple purple"}
 CAMEL_USER={"userId":"role.projref7mu"}
+BANNER=welcome to zq7-mu9x today
 GREETING=Hello, welcome to the app, world!
 LOOSE_KEY={'sk-4eC39HqLyjMADEUP9yy':'team',}
 TENANT=tenant-name-made-up
@@ -1782,6 +1783,7 @@ ag282_found 'the second of keys with a space between' SPACED_KEYS 'spaced-key-tw
 ag282_found 'a password before a semicolon that no pair follows' TAILED 'pw-cut-mu-9'
 ag282_clean 'the words of a greeting are no values' 'say Hello to the world!'
 ag282_clean 'nor its phrase' 'welcome to the app'
+ag282_clean 'the words of a value are no items of a list' 'see zq7-mu9x'
 ag282_clean 'a pair of a connection string is no item of a list' 'Mode=ReadOnly'
 req AG-282.13
 AG282_OUT=$(ag282_install); AG282_ST=$?
