@@ -26,9 +26,9 @@ PASS, REFUSE = 0, 1
 FINDINGS_SHOWN = 40
 
 # What makes a diff say what the repository holds, whatever its attributes and
-# settings would show a person.
-DIFF_OPTIONS = ["-M", "--full-index", "--no-color", "--no-textconv", "--no-ext-diff",
-                "--text", "--ignore-submodules=none"]
+# settings would show a person. The plumbing commands used here run no text
+# conversion and no external diff unless asked to.
+DIFF_OPTIONS = ["-M", "--full-index", "--no-color", "--text", "--ignore-submodules=none"]
 HEX = re.compile(rb"[0-9a-f]{40}([0-9a-f]{24})?\Z")
 HUNK = re.compile(rb"@@ -\S+ \+(\d+)(?:,\d+)? @@")
 SCISSORS = re.compile(r" -{24} >8 -{24}\Z")
@@ -362,14 +362,12 @@ def already_there(remote, updates):
     return [line.split()[0] for line in found.split(b"\n") if b" commit " in line]
 
 
-def check_commits(report, commits):
+def check_commits(report, commits, parents):
+    """parents: {commit: how many git compares it with}, none at the edge of a
+    shallow clone, whatever the commit itself names."""
     objects = read_objects(commits)
-    parents = {}
     for name in commits:
-        content = objects[name][1]
-        head = content.partition(b"\n\n")[0]
-        parents[name] = sum(1 for line in head.split(b"\n") if line.startswith(b"parent "))
-        check_object_text(report, content, "commit %s" % abbreviated(name))
+        check_object_text(report, objects[name][1], "commit %s" % abbreviated(name))
     if not commits:
         return
     command = ["diff-tree", "--stdin", "-r", "--root", "-m"] + DIFF_OPTIONS
@@ -412,7 +410,9 @@ def check_push(report, remote, updates):
     if tips:
         known = already_there(remote, [(u[1], u[3]) for u in updates])
         revisions = b"".join(t + b"\n" for t in tips) + b"".join(b"^" + k + b"\n" for k in known)
-        check_commits(report, git("rev-list", "--reverse", "--stdin", input=revisions).split())
+        listed = git("rev-list", "--reverse", "--parents", "--stdin", input=revisions)
+        parents = {line.split()[0]: len(line.split()) - 1 for line in listed.splitlines()}
+        check_commits(report, list(parents), parents)
     check_trees_and_blobs(report, trees, blobs)
 
 
@@ -468,11 +468,10 @@ def check(hook, arguments):
         check_message(report, arguments[0])
     else:
         check_staged(report, hook)
-    envcompare.start_refresh_if_due(GUARD_DIR)
     if report.findings:
         refusal(what, report.findings)
-        return REFUSE
-    return PASS
+    envcompare.start_refresh_if_due(GUARD_DIR)
+    return REFUSE if report.findings else PASS
 
 
 def main(argv):

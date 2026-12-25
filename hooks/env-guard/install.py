@@ -120,6 +120,7 @@ def install(guard_dir, written, files):
         changed.append(os.path.join(guard_dir, envcompare.STORED_LIST))
     envcompare.remove_if_there(os.path.join(guard_dir, envcompare.FAILED))
     envcompare.remove_if_there(os.path.join(guard_dir, envcompare.RUNNING))
+    envcompare.remove_if_there(os.path.join(guard_dir, envcompare.DUE))
     status, value = git_config("/", "--get", "core.hooksPath")
     if status != 0:
         status, _ = git_config("/", "--global", "core.hooksPath", hooks)
@@ -144,16 +145,15 @@ def survey(top, skip=(), follow_links=False):
                 if (found.st_dev, found.st_ino) in searched:
                     continue
                 searched.add((found.st_dev, found.st_ino))
-            with os.scandir(folder) as entries:
-                for entry in entries:
-                    if entry.name == ".git":
-                        repos.append(folder)
-                    elif entry.is_dir(follow_symlinks=follow_links):
-                        if entry.path not in skip:
-                            pending.append(entry.path)
-                    elif ((envcompare.is_env_name(entry.name) or entry.name == ".env.example")
-                          and not os.path.isdir(entry.path)):
-                        files.append(entry.path)
+            for entry, is_folder in envcompare.listing(folder, follow_links, unreadable):
+                if entry.name == ".git":
+                    repos.append(folder)
+                elif is_folder:
+                    if entry.path not in skip:
+                        pending.append(entry.path)
+                elif ((envcompare.is_env_name(entry.name) or entry.name == ".env.example")
+                      and not os.path.isdir(entry.path)):
+                    files.append(entry.path)
         except OSError:
             unreadable.append(folder)
     return sorted(files), sorted(repos), sorted(unreadable)
@@ -174,12 +174,14 @@ def own_hooks_paths(repos, hooks):
 
 
 def in_tracked_files(values, repos):
-    """{setting name: ({kinds of part}, [tracked files that hold one])}"""
-    found = {}
+    """({setting name: ({kinds of part}, [tracked files that hold one])},
+    [repositories whose tracked files could not be listed])"""
+    found, unlisted = {}, []
     for repo in repos:
         listed = subprocess.run(["git", "ls-files", "-z"], cwd=repo, env=environment(),
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         if listed.returncode != 0:
+            unlisted.append(repo)
             continue
         for name in listed.stdout.split(b"\0"):
             path = os.path.join(repo, os.fsdecode(name))
@@ -195,7 +197,7 @@ def in_tracked_files(values, repos):
                 kinds.add(kind)
                 if path not in paths:
                     paths.append(path)
-    return found
+    return found, unlisted
 
 
 def section(heading, lines):
@@ -232,6 +234,8 @@ def report(found, guard_dir, settings):
         more = " and %d more" % (len(paths) - 1) if len(paths) > 1 else ""
         tracked.append("%s (%s): %s%s" % (name, which, shown(paths[0]), more))
     section("Already in tracked files (except what is public, or it will be refused)", tracked)
+    section("Repositories whose tracked files could not be listed",
+            [shown(repo) for repo in found["unlisted"]])
     section("Repositories with a core.hooksPath of their own, which this guard does not cover",
             ["%s: %s" % (shown(repo), shown(value)) for repo, value in found["own_hooks"]])
     section("Folders that could not be searched, outside the configured ones",
@@ -281,7 +285,7 @@ def run(argv):
     values = found["values"]
 
     if not arguments.apply:
-        found["tracked"] = in_tracked_files(values, found["repos"])
+        found["tracked"], found["unlisted"] = in_tracked_files(values, found["repos"])
         report(found, guard_dir, settings)
         return 0
     if found["problems"]:
@@ -301,6 +305,7 @@ def run(argv):
 
 def main(argv):
     try:
+        envcompare.print_any_path()
         return run(argv)
     except CannotCheck as error:
         for reason in error.reasons:

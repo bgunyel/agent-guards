@@ -21,6 +21,7 @@ which the installer chooses, so no environment variable moves them.
 """
 
 import bisect
+import errno
 import fcntl
 import fnmatch
 import ipaddress
@@ -40,10 +41,14 @@ STORED_LIST = "files.json"
 LOCK = "refresh.lock"
 RUNNING = "refresh.running"
 FAILED = "refresh.failed"
+# Written by a check that wants a refresh, removed by the refresh that ran.
+DUE = "refresh.due"
 # What is shown in place of a path that would show a value.
 HIDDEN_PATH = "<a path that holds a value>"
 # A list older than this is refreshed behind the check that used it.
 REFRESH_AFTER_SECONDS = 60
+# A refresh asked for this long ago and not run is not coming.
+OVERDUE_AFTER_SECONDS = 600
 
 SETTING_KEYS = ("folders", "exclude", "except_names", "except_values")
 
@@ -117,15 +122,46 @@ def is_env_name(name):
     return name == ".env" or name.startswith(".env.") or name.endswith(".env")
 
 
-def excluded(path, patterns):
-    for pattern in patterns:
-        bare = pattern.rstrip("/")
-        if path == bare or path.startswith(bare + "/") or fnmatch.fnmatchcase(path, pattern):
-            return True
-    return False
+def excluded(path, patterns, tops=()):
+    """Whether `path`, or a folder above it and below `tops`, is excluded."""
+    while True:
+        for pattern in patterns:
+            bare = pattern.rstrip("/")
+            if path == bare or fnmatch.fnmatchcase(path, pattern):
+                return True
+        path = os.path.dirname(path)
+        if path in tops or path == os.path.dirname(path):
+            return False
 
 
-def walk_env_files(top, exclude, unreadable, follow_links=False):
+def stops(settings, guard_dir):
+    """The folders above which no exclusion is looked for: the configured ones,
+    and the home folder, which a work tree outside them is usually in."""
+    return set(settings["folders"]) | {os.path.dirname(guard_dir)}
+
+
+def listing(folder, follow_links, unreadable):
+    """(entry, whether it is a folder to search) of one folder. One entry that
+    cannot be asked about does not hide the others. git's own refs and logs are
+    left out: a branch can have the name of an .env file."""
+    with os.scandir(folder) as scanned:
+        entries = list(scanned)
+    git_folder = {"HEAD", "objects", "refs"} <= {entry.name for entry in entries}
+    for entry in entries:
+        try:
+            is_folder = entry.is_dir(follow_symlinks=follow_links)
+        except OSError as error:
+            # A link that leads to itself leads to no folder.
+            if error.errno != errno.ELOOP:
+                unreadable.append(entry.path)
+                continue
+            is_folder = False
+        if is_folder and git_folder and entry.name in ("refs", "logs"):
+            continue
+        yield entry, is_folder
+
+
+def walk_env_files(top, exclude, unreadable, follow_links=False, tops=()):
     """Every file under `top` with the name of an .env file. A folder with such
     a name is no file. A folder that cannot be listed is added to `unreadable`.
     With `follow_links`, a folder reached through a link is searched as well,
@@ -139,15 +175,14 @@ def walk_env_files(top, exclude, unreadable, follow_links=False):
                 if (found.st_dev, found.st_ino) in searched:
                     continue
                 searched.add((found.st_dev, found.st_ino))
-            with os.scandir(folder) as entries:
-                for entry in entries:
-                    if entry.is_dir(follow_symlinks=follow_links):
-                        if not (excluded(entry.path, exclude) or excluded(entry.path + "/", exclude)):
-                            pending.append(entry.path)
-                    elif is_env_name(entry.name) and not excluded(entry.path, exclude):
-                        # A link to a folder is a folder that happens to have the name.
-                        if not os.path.isdir(entry.path):
-                            yield entry.path
+            for entry, is_folder in listing(folder, follow_links, unreadable):
+                if is_folder:
+                    if not (excluded(entry.path, exclude, tops) or excluded(entry.path + "/", exclude, tops)):
+                        pending.append(entry.path)
+                elif is_env_name(entry.name) and not excluded(entry.path, exclude, tops):
+                    # A link to a folder is a folder that happens to have the name.
+                    if not os.path.isdir(entry.path):
+                        yield entry.path
         except FileNotFoundError:
             continue
         except OSError:
@@ -161,9 +196,28 @@ def search_folders(settings):
         if not os.path.isdir(folder):
             problems.append("a configured folder is missing: %s" % folder)
             continue
-        files.update(walk_env_files(folder, settings["exclude"], unreadable, follow_links=True))
+        files.update(walk_env_files(folder, settings["exclude"], unreadable, follow_links=True,
+                                    tops=settings["folders"]))
     problems.extend("a folder cannot be searched: %s" % folder for folder in unreadable)
     return sorted(files), problems
+
+
+def git_output(cwd, *arguments):
+    """(exit status, output) of git, run where the check is made."""
+    result = subprocess.run(["git"] + list(arguments), cwd=cwd,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    return result.returncode, result.stdout
+
+
+def work_tree_of_git_folder(folder):
+    """The work tree a submodule's git folder records, or None."""
+    config = os.path.join(folder, "config")
+    if not os.path.isfile(config) or os.path.exists(os.path.join(folder, ".git")):
+        return None
+    status, value = git_output(None, "config", "--file", config, "--get", "core.worktree")
+    if status != 0:
+        return None
+    return os.path.normpath(os.path.join(folder, os.fsdecode(value.rstrip(b"\n"))))
 
 
 def repo_worktrees(cwd):
@@ -176,20 +230,34 @@ def repo_worktrees(cwd):
                 return []
             break
         probe = parent
-    result = subprocess.run(["git", "worktree", "list", "--porcelain", "-z"],
-                            cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    if result.returncode != 0:
+    # -z needs git 2.36.
+    status, output = git_output(cwd, "worktree", "list", "--porcelain", "-z")
+    separator = b"\0"
+    if status != 0:
+        status, output = git_output(cwd, "worktree", "list", "--porcelain")
+        separator = b"\n"
+    if status != 0:
         raise CannotCheck("the work trees of this repository could not be listed")
     trees, path, bare = [], None, False
-    for field in result.stdout.split(b"\0"):
+    for field in output.split(separator):
         if field.startswith(b"worktree "):
             path, bare = os.fsdecode(field[len(b"worktree "):]), False
         elif field == b"bare":
             bare = True
         elif not field and path is not None:
             if not bare and os.path.isdir(path):
-                trees.append(path)
+                trees.append(work_tree_of_git_folder(path) or path)
             path = None
+    # The list names the git folder, not the work tree, of a submodule and of a
+    # repository whose git folder is elsewhere.
+    status, inside = git_output(cwd, "rev-parse", "--is-inside-work-tree")
+    if status == 0 and inside.strip() == b"true":
+        status, top = git_output(cwd, "rev-parse", "--show-toplevel")
+        if status != 0:
+            raise CannotCheck("the work tree of this repository could not be found")
+        top = os.fsdecode(top.rstrip(b"\n"))
+        if top not in trees:
+            trees.append(top)
     return trees
 
 
@@ -279,6 +347,7 @@ def refresh(guard_dir):
         else:
             remove_if_there(failed)
         remove_if_there(running)
+        remove_if_there(os.path.join(guard_dir, DUE))
     finally:
         os.close(handle)
 
@@ -291,6 +360,13 @@ def refresh_problems(guard_dir):
         return ["the last refresh of the stored list failed (%s)" % reason for reason in reasons]
     except FileNotFoundError:
         pass
+    try:
+        asked = os.stat(os.path.join(guard_dir, DUE)).st_mtime
+    except FileNotFoundError:
+        pass
+    else:
+        if time.time() - asked > OVERDUE_AFTER_SECONDS:
+            return ["the stored list was not refreshed when a check asked for it"]
     running = os.path.join(guard_dir, RUNNING)
     if os.path.exists(running):
         handle = lock_refresh(guard_dir)
@@ -303,9 +379,21 @@ def refresh_problems(guard_dir):
     return []
 
 
+def ask_for_refresh(guard_dir):
+    """A refresh that cannot write says nothing, so the asking check does: what
+    it cannot leave a request in cannot be refreshed."""
+    try:
+        if not os.access(guard_dir, os.W_OK):
+            raise PermissionError
+        # An older request keeps its time, so that one never served grows old.
+        os.close(os.open(os.path.join(guard_dir, DUE), os.O_WRONLY | os.O_CREAT, 0o600))
+    except OSError:
+        raise CannotCheck("the stored list cannot be refreshed: %s is not writable" % guard_dir)
+
+
 def start_refresh_if_due(guard_dir):
     """Refresh behind the back of the check, which does not wait for it."""
-    due = os.path.exists(os.path.join(guard_dir, FAILED)) or os.path.exists(os.path.join(guard_dir, RUNNING))
+    due = any(os.path.exists(os.path.join(guard_dir, name)) for name in (FAILED, RUNNING, DUE))
     if not due:
         try:
             age = time.time() - os.stat(os.path.join(guard_dir, STORED_LIST)).st_mtime
@@ -315,6 +403,7 @@ def start_refresh_if_due(guard_dir):
             due = age > REFRESH_AFTER_SECONDS or age < 0
     if not due:
         return
+    ask_for_refresh(guard_dir)
     environment = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     subprocess.Popen(
         [sys.executable, "-I", "-B", os.path.abspath(__file__), "refresh"],
@@ -361,6 +450,8 @@ ASSIGNMENT = re.compile(r"[ \t]*(?:export[ \t]+)?(" + NAME + r")[ \t]*=(.*)\Z")
 # A setting that is commented out is often an older value that still works.
 COMMENTED = re.compile(r"[ \t]*#[# \t]*(?:export[ \t]+)?(" + NAME + r")[ \t]*=(.*)\Z")
 EXPORT_ONLY = re.compile(r"[ \t]*export(?:[ \t]+" + NAME + r")+[ \t]*(?:#.*)?\Z")
+ENV_STYLE = re.compile(r"[A-Z_][A-Z0-9_]*\Z")
+COMMENT_ALONE = re.compile(r"#(?:[ \t]|\Z)")
 QUOTES = "\"'`"
 ESCAPES = {"n": "\n", "r": "\r", "t": "\t"}
 
@@ -378,8 +469,9 @@ def closing_quote(text, quote):
 
 
 def read_value(rest, following):
-    """Every reading of what stands after the `=`, or None when there is none.
-    `following` gives the lines a quoted value may run on into."""
+    """(every reading of what stands after the `=`, whether it is literal), or
+    None when there is no reading. `following` gives the lines a quoted value may
+    run on into."""
     value = rest.lstrip(" \t")
     if value and value[0] in QUOTES:
         quote, body = value[0], value[1:]
@@ -395,22 +487,68 @@ def read_value(rest, following):
         readings = [body]
         if quote == '"' and "\\" in body:
             readings.append(re.sub(r"\\(.)", lambda m: ESCAPES.get(m.group(1), m.group(1)), body))
-        return readings
+        # Nothing is expanded between these.
+        return readings, quote != '"'
+    # A # and a space where the value would start: nothing but a comment.
+    if value != rest and COMMENT_ALONE.match(value):
+        return [""], False
     # Outside quotes a # after a space starts a comment for some tools and is
     # part of the value for others: both are compared.
     readings = [rest.strip()]
     comment = re.search(r"[ \t]#", rest)
     if comment:
         readings.append(rest[:comment.start()].strip())
-    return readings
+    return readings, False
+
+
+def looks_generated(text):
+    """Whether `text`, standing before an `=`, is more likely a key or a token
+    than a name: a very long word, or a long one with digits in two places. A
+    name such as Auth0ClientSecret has them in one."""
+    for word in re.split(r"[_.-]", text):
+        if len(word) > 32:
+            return True
+        if len(re.findall(r"[0-9]+", word)) < 2:
+            continue
+        if len(word) >= 16 or (len(word) >= 8 and word != word.lower() and word != word.upper()):
+            return True
+    return False
+
+
+def is_bare(name, rest):
+    """Whether `name=rest` is a token and no setting: base64 ends in `=`."""
+    if rest.strip().strip("="):
+        return False
+    return looks_generated(name) or (rest.startswith("=") and len(name) >= 16)
+
+
+class Setting:
+    """One setting of an .env file. `public` when its name is one: it may be
+    shown, and passes. `literal` when nothing in its value is expanded."""
+
+    def __init__(self, name, readings, literal, line, public):
+        self.name, self.readings = name, readings
+        self.literal, self.line, self.public = literal, line, public
+
+
+def commented_setting(name, readings, literal, rest, number):
+    """What a commented line says. Before its `=` stands a name only when it is
+    written as environment names are; prose can stand there, and a secret."""
+    if is_bare(name, rest):
+        return Setting(name, [name + "=" + rest.strip(), name], True, number, False)
+    if looks_generated(name):
+        return Setting(name, readings + [name], literal, number, False)
+    return Setting(name, readings, literal, number, bool(ENV_STYLE.match(name)))
 
 
 def parse_env(text, path):
-    """[(setting name, [every reading of its value])]"""
+    """[Setting] of one .env file."""
     settings = []
     lines = [line[:-1] if line.endswith("\r") else line for line in text.split("\n")]
     at = 0
     consumed = 0
+    # Lines below this one were read into a quoted value of a commented setting.
+    quoted_up_to = 0
 
     def lines_below(commented):
         nonlocal consumed
@@ -431,21 +569,31 @@ def parse_env(text, path):
         if stripped.startswith("#"):
             match = COMMENTED.match(line)
             if match:
-                readings = read_value(match.group(2), lines_below(True))
-                if readings is None:
-                    rest = match.group(2).strip()
-                    readings = [rest, rest.strip(QUOTES)]
+                name, rest = match.group(1), match.group(2)
+                # Read again on its own, a line of a block is a setting only
+                # when something stands after its `=`.
+                if number <= quoted_up_to and not rest.strip().strip("="):
+                    continue
+                read = read_value(rest, lines_below(True))
+                if read is None:
+                    readings, literal = [rest.strip(), rest.strip().strip(QUOTES)], False
+                else:
+                    readings, literal = read
+                    quoted_up_to = max(quoted_up_to, consumed)
                 # The lines a quote reached into are each read again on their own.
-                settings.append((match.group(1), readings))
+                settings.append(commented_setting(name, readings, literal, rest, number))
             continue
         if EXPORT_ONLY.match(line):
             continue
         match = ASSIGNMENT.match(line)
-        readings = read_value(match.group(2), lines_below(False)) if match else None
-        if readings is None:
+        if match and is_bare(match.group(1), match.group(2)):
+            match = None
+        read = read_value(match.group(2), lines_below(False)) if match else None
+        if read is None:
             raise CannotCheck("an .env file cannot be parsed: %s, line %d" % (path, number))
         at = consumed
-        settings.append((match.group(1), readings))
+        name = match.group(1)
+        settings.append(Setting(name, read[0], read[1], number, not looks_generated(name)))
     return settings
 
 
@@ -457,8 +605,8 @@ ANYWHERE_FROM = 8     # from this length, found inside other words too
 # Labels of a server name that identify nobody, after its first one.
 # The services of a provider are among them: they are part of its domain.
 GENERIC_LABELS = frozenset((
-    "ai", "api", "aws", "azure", "blob", "cache", "cloud", "cluster", "cognitiveservices",
-    "compute", "core", "database", "db", "dfs", "documents", "elasticache", "execute-api",
+    "ai", "api", "aws", "azure", "blob", "cache", "cloud", "cloudapp", "cluster", "cognitiveservices",
+    "compute", "core", "database", "db", "dfs", "documents", "elasticache", "elb", "execute-api",
     "file", "gcp", "inference", "internal", "lambda-url", "local", "models", "mongodb", "mysql",
     "openai", "pooler", "postgres", "postgresql", "private", "queue", "rds", "redis", "search",
     "server", "service", "servicebus", "services", "sql", "svc", "table", "vault", "web",
@@ -468,7 +616,12 @@ GENERIC_LABELS = frozenset((
 REGION = re.compile(
     r"([a-z]{2}(-gov)?-[a-z]+-\d+[a-z]?"
     r"|(africa|asia|australia|europe|me|northamerica|southamerica|us)-[a-z]+\d+[a-z]?"
-    r"|(central|east|north|south|west)(central)?(us|europe|asia|india)\d*)\Z")
+    r"|(central|east|north|south|west)(central)?(us|europe|asia|india)\d*"
+    # germanywestcentral, swedencentral: the country first.
+    r"|(australia|austria|belgium|brazil|canada|chile|china|denmark|france|germany|indonesia"
+    r"|israel|italy|japan|jioindia|korea|malaysia|mexico|newzealand|norway|poland|qatar"
+    r"|southafrica|spain|sweden|switzerland|taiwan|uae|uk)"
+    r"(central|east|north|south|west|northcentral|southcentral|westcentral)\d*)\Z")
 # co.uk, com.tr: a provider's domain is then the last three labels, not two.
 SECOND_LEVEL = frozenset(("ac", "co", "com", "edu", "gov", "net", "org"))
 # A dotted value ending in one of these is a file's name, not a server's.
@@ -478,21 +631,42 @@ FILE_ENDINGS = frozenset((
     "sqlite", "tar", "toml", "ts", "txt", "xml", "yaml", "yml", "zip",
 ))
 
+# Where an address with a scheme starts, wherever it stands.
+SCHEME = re.compile(r"(?<![A-Za-z0-9+.-])(?:[A-Za-z][A-Za-z0-9+.-]*:)+//")
 URL = re.compile(r"(?:[A-Za-z][A-Za-z0-9+.-]*:)+//(.*)\Z")
+# What separates the things of a list.
+BETWEEN = ",;| \t\"'<>()[]{}"
 # user@server and user:password@server, written without a scheme.
 USER_AT = re.compile(r"[^\s/@:]+(:\S*)?@(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9_.-]+)(:\S*)?(/\S*)?\Z")
 SERVER = re.compile(r"([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+)\.?(:\d{1,5})?\Z")
 SERVER_AND_PORT = re.compile(r"([A-Za-z][A-Za-z0-9_-]*):\d{1,5}\Z")
-QUERY_PART = re.compile(r"[?&](user|password)=([^&#]*)")
+QUERY_PART = re.compile(
+    r"[?&](user|password|pwd|host|hostaddr|server|sig|signature|code|key|api_?key|token|access_token"
+    r"|secret|client_secret|accesskey|accountkey|sharedaccesssignature)=([^&#]*)", re.IGNORECASE)
 # The keys of a connection string written as key=value pairs.
 HOST_KEYS = frozenset(("host", "hostaddr", "server", "data source", "datasource", "address",
-                       "addr", "network address"))
-USER_KEYS = frozenset(("user", "user id", "uid", "username"))
-PASSWORD_KEYS = frozenset(("password", "pwd", "accountkey", "sharedaccesskey"))
+                       "addr", "network address", "endpoint"))
+USER_KEYS = frozenset(("user", "user id", "uid", "username", "accountname"))
+PASSWORD_KEYS = frozenset(("password", "pwd", "accountkey", "sharedaccesskey", "accesskey",
+                           "secret", "client_secret", "client secret", "token", "apikey", "api_key",
+                           "api key", "sharedaccesssignature"))
 # libpq writes them with spaces between, the others with semicolons.
-SPACED_PAIR = re.compile(r"([A-Za-z_]+)[ \t]*=[ \t]*('(?:[^'\\]|\\.)*'|[^\s;]*)")
+SPACED_PAIR = re.compile(r"([A-Za-z_]+)[ \t]*=[ \t]*('(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"|[^\s;]*)")
 # A setting of this name holds a user name, which can look like a server's.
 USER_SETTING = re.compile(r"(user|user_?name|uid|login)\Z", re.IGNORECASE)
+# A setting of this name holds a module path, which can look like a server's.
+MODULE_SETTING = re.compile(r"(module|_application)\Z", re.IGNORECASE)
+# A setting of this name holds an image, whose name:tag can look like server:port.
+IMAGE_SETTING = re.compile(r"image\Z", re.IGNORECASE)
+# A setting of this name holds several secrets, each one written on its own too.
+SEVERAL_SECRETS = re.compile(r"(keys|tokens|secrets|passwords|credentials)\Z", re.IGNORECASE)
+# A setting of this name holds user:password.
+PAIR_SETTING = re.compile(r"(auth|credentials?|userpass|user_pass|userpwd)\Z", re.IGNORECASE)
+# A member of a JSON object under such a key is a value on its own.
+MEMBER_KEY = re.compile(r"(pass|password|pwd|secret|token|key|user|username|id|email|account|host)\Z",
+                        re.IGNORECASE)
+# The first and last line of a PEM block identify nobody.
+ARMOUR = re.compile(r"-{4,5}(BEGIN|END) [A-Z0-9 ]*-{4,5}\Z")
 # ${NAME} or $NAME, and nothing else: it names a value and holds none.
 REFERENCE = re.compile(r"\$(\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Z_][A-Z0-9_]*)\Z")
 
@@ -525,7 +699,13 @@ def server_parts(host):
 def pair_parts(value):
     """The parts of `key=value` pairs: server, user and password."""
     if ";" in value:
-        pairs = [piece.partition("=")[::2] for piece in value.split(";") if "=" in piece]
+        pairs = []
+        for piece in value.split(";"):
+            if "=" in piece:
+                pairs.append(piece.partition("=")[::2])
+            # Pairs with spaces between, inside one piece.
+            if re.search(r"\s[A-Za-z_]+[ \t]*=", piece.strip()):
+                pairs.extend(SPACED_PAIR.findall(piece))
     else:
         pairs = SPACED_PAIR.findall(value)
     parts = []
@@ -537,7 +717,7 @@ def pair_parts(value):
             parts.append((found, "password", False))
         elif key in USER_KEYS:
             parts.extend(user_parts(found))
-        elif key in HOST_KEYS:
+        elif key in HOST_KEYS and "://" not in found:
             # tcp:host,1433 and host\instance, as SQL Server writes them.
             found = re.sub(r"\A(tcp|np):|,\d+\Z", "", found).partition("\\")[0]
             for host in found.split(","):
@@ -547,12 +727,18 @@ def pair_parts(value):
 
 
 def user_parts(user):
-    """A user name, and what stands after a dot or an @ in it: the project id
-    of `role.project` and the server of `name@server`."""
+    """A user name, and what it holds: the project id of `role.project`, and
+    the server of `name@server`."""
     parts = [(user, "user", False)]
-    # Split as written, and again as decoded: the @ may be written %40.
-    for reading in {user, urllib.parse.unquote(user)}:
-        parts.extend((piece, "project id", False) for piece in re.split(r"[.@]", reading)[1:])
+    # The @ may be written %40.
+    decoded = urllib.parse.unquote(user)
+    _, at, server = decoded.partition("@")
+    if at:
+        parts.extend(server_parts(server))
+    else:
+        # Split as written, and again as decoded.
+        for reading in {user, decoded}:
+            parts.extend((piece, "project id", False) for piece in reading.split(".")[1:])
     return parts
 
 
@@ -574,57 +760,130 @@ def authority_parts(authority):
     return parts
 
 
-def server_names(value):
-    """The server names of a value that holds nothing else."""
-    names = []
-    for item in value.split(","):
-        item = item.strip()
-        if not item.startswith("/"):
-            item = item.partition("/")[0]
-        match = SERVER.match(item)
-        if match:
-            last = match.group(1).rsplit(".", 1)[1]
-            if not (is_ip_address(match.group(1))
-                    or (len(last) >= 2 and last.isalpha() and last.lower() not in FILE_ENDINGS)):
-                return []
+def server_name(word, name):
+    """The server name of one word that holds nothing else, or None."""
+    if not word.startswith("/"):
+        word = word.partition("/")[0]
+    # A wildcard or a leading dot, as lists of allowed hosts write a domain.
+    if word.startswith(("*.", ".")):
+        word = word.lstrip("*.")
+    match = SERVER.match(word)
+    if match:
+        host = match.group(1)
+        last = host.rsplit(".", 1)[1]
+        if not (is_ip_address(host)
+                or (len(last) >= 2 and last.isalpha() and last.lower() not in FILE_ENDINGS)):
+            return None
+        return None if MODULE_SETTING.search(name) else host
+    match = SERVER_AND_PORT.match(word)
+    if not match or IMAGE_SETTING.search(name):
+        return None
+    return match.group(1)
+
+
+def listed_parts(value, name):
+    """The servers of a value that is a list or a sentence. What has an @ is an
+    address wherever it stands; a bare name counts when its item of the list
+    holds nothing but server names."""
+    parts = []
+    for item in re.split(r"[,;|]", value):
+        words = [word.strip("\"'<>()[]{}") for word in item.split()]
+        words = [word for word in words if word and "://" not in word]
+        for word in words:
+            if not USER_AT.match(word):
+                continue
+            userinfo, _, after = word.rpartition("@")
+            after = after.partition("/")[0]
+            # In a sentence, react@18.2.0 is no user at a server: there the
+            # server must be written as one, or a password with the user.
+            if word == value.strip() or ":" in userinfo or server_name(after, name):
+                parts.extend(authority_parts(userinfo + "@" + after))
+        hosts = [server_name(word, name) for word in words if "@" not in word and word != "localhost"]
+        if None not in hosts:
+            for host in hosts:
+                parts.extend(server_parts(host))
+    return parts
+
+
+def addresses_in(value):
+    """Every address with a scheme in `value`, each ending where the next one of
+    a list begins."""
+    starts = [match.start() for match in SCHEME.finditer(value)]
+    found = []
+    for index, start in enumerate(starts):
+        end = next((later for later in starts[index + 1:] if value[later - 1] in BETWEEN), len(value))
+        address = value[start:end]
+        if end < len(value):
+            address = address.rstrip(BETWEEN)
+        found.append(address)
+        # An address with words after it.
+        first = address.split()[0]
+        if first != address and "@" not in address[len(first):]:
+            found.append(first)
+    return found
+
+
+def url_parts(url):
+    """The parts of one address with a scheme."""
+    rest = URL.match(url).group(1)
+    authority = re.split(r"[/?#;]", rest, maxsplit=1)[0]
+    parts = authority_parts(authority)
+    if "@" not in authority and "@" in rest:
+        # A password with an unencoded / ? or #: tools disagree, so this
+        # reading is compared as well.
+        userinfo, _, after = rest.rpartition("@")
+        parts.extend(authority_parts(userinfo + "@" + re.split(r"[/?#]", after, maxsplit=1)[0]))
+    for key, found in QUERY_PART.findall(rest):
+        key = key.lower()
+        if key in ("host", "hostaddr", "server"):
+            for host in found.split(","):
+                if host and not host.startswith(("/", ".", "(")):
+                    parts.extend(server_parts(host))
         else:
-            match = SERVER_AND_PORT.match(item)
-            if not match:
-                return []
-        names.append(match.group(1))
-    return names
+            parts.append((found, "user" if key == "user" else "password", False))
+    if ";" in rest:
+        parts.extend(pair_parts(rest.partition(";")[2] + ";"))
+    return parts
 
 
 def address_parts(value, name):
-    """The parts of a value that is an address or a server name, or of a user
-    name, which the setting's name says it is; else none."""
-    url = URL.match(value)
-    if url:
-        rest = url.group(1)
-        authority = re.split(r"[/?#;]", rest, maxsplit=1)[0]
-        parts = authority_parts(authority)
-        if "@" not in authority and "@" in rest:
-            # A password with an unencoded / ? or #: tools disagree, so this
-            # reading is compared as well.
-            userinfo, _, after = rest.rpartition("@")
-            parts.extend(authority_parts(userinfo + "@" + re.split(r"[/?#]", after, maxsplit=1)[0]))
-        for key, found in QUERY_PART.findall(rest):
-            parts.append((found, key, False))
-        if ";" in rest:
-            parts.extend(pair_parts(rest.partition(";")[2] + ";"))
-        return parts
-    pairs = pair_parts(value)
-    if pairs:
-        return pairs
-    if USER_AT.match(value):
-        userinfo, _, after = value.rpartition("@")
-        return authority_parts(userinfo + "@" + after.partition("/")[0])
-    if USER_SETTING.search(name) and not re.search(r"[\s:/]", value):
-        return user_parts(value)
+    """The parts of a value: of each address in it, of its `key=value` pairs, of
+    its server names, and of a user name or user:password, which the setting's
+    name says it is."""
     parts = []
-    for name in server_names(value):
-        parts.extend(server_parts(name))
-    return parts
+    for address in addresses_in(value):
+        parts.extend(url_parts(address))
+    if not URL.match(value):
+        pairs = pair_parts(value)
+        parts.extend(pairs)
+        if not pairs and USER_SETTING.search(name) and not re.search(r"[\s:/@]", value):
+            return parts + user_parts(value)
+        if PAIR_SETTING.search(name) and re.match(r"[^\s/@:]+:[^\s@]+\Z", value):
+            user, _, password = value.partition(":")
+            return parts + user_parts(user) + [(password, "password", False)]
+    return parts + listed_parts(value, name)
+
+
+def json_members(text):
+    """[(key, string)] of a value that is a JSON object or list, else None."""
+    if text[:1] not in ("{", "["):
+        return None
+    try:
+        data = json.loads(text)
+    except (ValueError, RecursionError):
+        return None
+    pending, members = [("", data)], []
+    while pending:
+        key, item = pending.pop()
+        if isinstance(item, dict):
+            pending.extend(item.items())
+        elif isinstance(item, list):
+            pending.extend((key, inner) for inner in item)
+        elif isinstance(item, str):
+            members.append((key, item))
+        elif isinstance(item, int) and not isinstance(item, bool):
+            members.append((key, str(item)))
+    return members
 
 
 class Candidate:
@@ -644,20 +903,49 @@ def lowered(text):
     return text.translate(ASCII_LOWER)
 
 
-def candidates_of(name, readings):
+def line_parts(line, name):
+    """The parts of one line of a value, percent-decoded ones too."""
+    out = []
+    for text, part, fold in address_parts(line, name):
+        out.append((text, part, fold))
+        if "%" in text:
+            out.append((urllib.parse.unquote(text), part, fold))
+    if SEVERAL_SECRETS.search(name):
+        items = [item.strip("\"'[]{}") for item in re.split(r"[\s,;|]+", line)]
+        if len(items) > 1:
+            out.extend((item, "item of the list", False) for item in items if item)
+    return out
+
+
+def lines_of(text):
+    return [line.strip() for line in text.split("\n")]
+
+
+def candidates_of(name, readings, literal=False):
     """Every (text, kind, fold) of one setting that could be compared: each line
-    of the value, and each part of a line that is an address."""
+    of the value, and each part of a line that is an address. A value that is
+    JSON gives its members' parts, and the members that are values themselves."""
     out = []
     for reading in readings:
-        lines = [line.strip() for line in reading.split("\n")]
+        lines = lines_of(reading)
         kind = "value" if len(lines) == 1 else "line of the value"
+        members = json_members(reading.strip())
         for line in lines:
+            if len(lines) > 1 and ARMOUR.match(line):
+                continue
             out.append((line, kind, False))
-            for text, part, fold in address_parts(line, name):
-                out.append((text, part, fold))
-                if "%" in text:
-                    out.append((urllib.parse.unquote(text), part, fold))
-    return [c for c in out if not REFERENCE.match(c[0])]
+            if members is None:
+                out.extend(line_parts(line, name))
+        for key, member in members or []:
+            for line in lines_of(member):
+                if ARMOUR.match(line):
+                    continue
+                out.extend(line_parts(line, key or name))
+                # An item of a list that has no key is a value where the
+                # setting holds several secrets.
+                if MEMBER_KEY.search(key) or (not key and SEVERAL_SECRETS.search(name)):
+                    out.append((line, "member of the value", False))
+    return [c for c in out if literal or not REFERENCE.match(c[0])]
 
 
 def is_word(character):
@@ -687,15 +975,24 @@ class Values:
         self.short = []
         self.empty = set()
         self.files = []
+        # What a setting whose name is not shown is called instead: its place.
+        self.places = {}
+        self.seen = set()
 
     def add_file(self, path, parsed, settings):
         self.files.append(path)
-        seen = {(c.needle, c.name, c.fold) for c in self.candidates}
-        for name, readings in parsed:
-            self.names.add(name)
+        for setting in parsed:
+            name = setting.name
+            if setting.public:
+                self.names.add(name)
             if name in settings["except_names"]:
                 continue
-            for text, kind, fold in candidates_of(name, readings):
+            found = candidates_of(name, setting.readings, setting.literal)
+            if not setting.public:
+                place = "the setting on line %d of %s" % (setting.line, path)
+                self.places[place] = setting.line
+                name = place
+            for text, kind, fold in found:
                 if is_excepted(text, fold, settings["except_values"]):
                     continue
                 if len(text) < SHORTEST:
@@ -706,9 +1003,19 @@ class Values:
                         self.empty.add((name, kind))
                     continue
                 candidate = Candidate(text, name, kind, fold)
-                if (candidate.needle, name, fold) not in seen:
-                    seen.add((candidate.needle, name, fold))
+                if (candidate.needle, name, fold) not in self.seen:
+                    self.seen.add((candidate.needle, name, fold))
                     self.candidates.append(candidate)
+
+    def hide_places(self):
+        """A place whose path holds a value is named without its path."""
+        places = list(self.places)
+        held = {places[at]: "a setting on line %d of a file whose path holds a value" % self.places[places[at]]
+                for at, _, _ in self.find(places)}
+        for candidate in self.candidates:
+            candidate.name = held.get(candidate.name, candidate.name)
+        self.short = [(held.get(name, name), kind, path) for name, kind, path in self.short]
+        self.empty = {(held.get(name, name), kind) for name, kind in self.empty}
 
     # --- matching -----------------------------------------------------------
 
@@ -775,6 +1082,7 @@ def read_files(paths, settings):
             gone.append(path)
         except CannotCheck as error:
             reasons.extend(error.reasons)
+    values.hide_places()
     return values, gone, reasons
 
 
@@ -792,11 +1100,14 @@ def load_values(guard_dir, cwd):
     except CannotCheck as error:
         reasons.extend(error.reasons)
         stored = []
+    tops = stops(settings, guard_dir)
+    # A folder that took a listed file's place is no .env file.
     files = {f for f in stored
-             if is_env_name(os.path.basename(f)) and not excluded(f, settings["exclude"])}
+             if is_env_name(os.path.basename(f)) and not excluded(f, settings["exclude"], tops)
+             and not os.path.isdir(f)}
     unreadable = []
     for tree in repo_worktrees(cwd):
-        files.update(walk_env_files(tree, settings["exclude"], unreadable))
+        files.update(walk_env_files(tree, settings["exclude"], unreadable, tops=tops))
     reasons.extend("a folder cannot be searched: %s" % folder for folder in unreadable)
 
     values, gone, unread = read_files(sorted(files), settings)
@@ -825,7 +1136,14 @@ def scan(guard_dir):
     return FOUND if found else CLEAN
 
 
+def print_any_path():
+    """A path that is not UTF-8 is printed with its bytes escaped."""
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(errors="backslashreplace")
+
+
 def main(argv):
+    print_any_path()
     guard_dir = os.path.dirname(os.path.abspath(__file__))
     try:
         if argv == ["scan"]:

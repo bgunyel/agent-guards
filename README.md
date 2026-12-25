@@ -52,7 +52,9 @@ is a git hook: it covers commits and pushes made by a person or an agent, in
 every repository and work tree. It refuses one whose added lines, new paths or
 message hold any part of a value from an `.env` file in the folders you name,
 or in the repository you are committing to. The refusal names the file, the line
-and the setting, never the value.
+and the setting, never the value. Where the text before an `=` may itself be a
+secret (it looks generated, or it is in a comment and not written as environment
+names are), the `.env` file and line are named instead.
 
 It is for values only the `.env` file says are yours, such as a server name, a
 project id or a user name, which no secret scanner recognises.
@@ -95,17 +97,37 @@ check. After an update of agent-guards, run `install.py --apply` again.
 a value wherever it comes from. Neither list has anything in it until you write
 it. The trial run shows what to put there. Setting names always pass.
 
+Expect to fill them: `localhost`, `postgres` and `admin` out of a local database
+address are values like any other, and so is the first label of every server
+name, `accounts` of `accounts.google.com` among them.
+
 ### What is compared
 
 Every value of every `.env`, `.env.*` and `*.env` file, except `.env.example`,
 commented-out settings included. Links to folders are followed. An address, a
 URL or a string of `key=value` pairs, is also split into server name, its first
 label, project id, user and password, each compared on its own, as written and
-percent-decoded. A value or part of 8 or more characters is found anywhere;
-of 4 to 7, only as a whole word; under 4, not at all.
+percent-decoded. So is every address of a list or of a JSON value, and the
+address's query. These are compared on their own too:
+
+- a JSON member whose key names a secret or an identity (`password`, `token`,
+  `key`, `id`, `email`, and the like);
+- each item of a list under a name ending in `KEYS`, `TOKENS`, `SECRETS`,
+  `PASSWORDS` or `CREDENTIALS`;
+- both halves of `user:password` under a name ending in `AUTH`, `CREDENTIALS` or
+  `USERPASS`.
+
+A value or part of 8 or more characters is found anywhere; of 4 to 7, only as a
+whole word; under 4, not at all.
+
+Not compared: the other labels of a server name that name a region or a service,
+a module path under a name ending in `MODULE` or `_APPLICATION`, the tag of an
+image under a name ending in `IMAGE`, the `BEGIN` and `END` lines of a key, and
+`${NAME}` or `$NAME` outside single quotes.
 
 It refuses when it cannot check: an `.env` file that cannot be read or parsed, a
-configured folder that is missing, broken settings, a missing program.
+configured folder or a folder inside one that cannot be searched, broken
+settings, a missing program, a stored list it cannot refresh.
 
 ### Switch it off
 
@@ -136,6 +158,15 @@ check. Nothing yet stops an agent from doing any of these (AG-284).
   repository's own `.git/hooks`. With git LFS, run `git lfs update --manual` and
   add the hooks it prints there.
 - A value inside a compressed file is not seen.
+- A secret that is a segment of an address's path, as in a webhook URL, is
+  compared only as part of the whole address.
+- An all-capitals word written before an `=` in a comment is taken for a
+  setting's name, and passes.
+- A repository whose git folder is elsewhere (`--separate-git-dir`) does not
+  record its main work tree: committing from a linked work tree of it does not
+  look that tree up afresh.
+- A shallow clone does not know the parents of its oldest commit, so a push that
+  includes that commit is compared as if it added everything in it.
 - It does not search the history a remote already has.
 
 It needs Python 3.8 or later and git. The repository being committed to is

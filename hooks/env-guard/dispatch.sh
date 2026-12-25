@@ -43,7 +43,7 @@ case $hook in
     # git's lines are read once and given to both. The remote is given by name
     # alone: pushed to by URL, $1 and $2 are both the URL, which can hold a
     # password.
-    input=$(cat; echo .)
+    input=$(cat && echo .) || { refuse "what git sent on standard input could not be read"; exit 1; }
     input=${input%.}
     if [ "$1" = "$2" ]; then remote=; else remote=$1; fi
     { printf '%s\n' "$remote"; printf '%s' "$input"; } | check "$hook" || exit 1 ;;

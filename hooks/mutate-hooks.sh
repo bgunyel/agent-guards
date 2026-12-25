@@ -1150,10 +1150,10 @@ env-guard-editor-assumed%env-guard/envhook.py%s/editor = os\.environ\.get("GIT_E
 env-guard-commit-cleanup-ignored%env-guard/envhook.py%s/or config("commit\.cleanup") or "default"$/or "default"/%AG-282.7%caught
 env-guard-comment-char-ignored%env-guard/envhook.py%s/comment = config("core\.commentString").*$/comment = "#"/%AG-282.7%caught
 env-guard-push-not-checked%env-guard/dispatch.sh%s/| check "$hook" || exit 1 ;;$/| cat >\/dev\/null ;;/%AG-282.8%caught
-env-guard-push-checks-tips-alone%env-guard/envhook.py%s/check_commits(report, git("rev-list".*$/check_commits(report, tips)/%AG-282.8%caught
+env-guard-push-checks-tips-alone%env-guard/envhook.py%s/check_commits(report, list(parents), parents)$/check_commits(report, tips, parents)/%AG-282.8%caught
 env-guard-push-excludes-nothing%env-guard/envhook.py%s/known = already_there(remote, .*$/known = []/%AG-282.8%caught
 env-guard-push-ignores-tracking-refs%env-guard/envhook.py%s/^                if ref\.startswith(prefix):$/                if False:/%AG-282.8%caught
-env-guard-pushed-message-not-checked%env-guard/envhook.py%s/^        check_object_text(report, content, "commit .*$/        pass/%AG-282.8%caught
+env-guard-pushed-message-not-checked%env-guard/envhook.py%s/^        check_object_text(report, objects\[name\]\[1\].*$/        pass/%AG-282.8%caught
 env-guard-tag-message-not-checked%env-guard/envhook.py%s/^            check_object_text(report, content, "tag .*$/            pass/%AG-282.8%caught
 env-guard-pushed-ref-name-not-checked%env-guard/envhook.py%s/report\.check_one(ref\[len(prefix):\], .*$/pass/%AG-282.8%caught
 env-guard-merge-empty-side-miscounted%env-guard/envhook.py%s/if len(against) < max(parents\[name\], 1):$/if not against:/%AG-282.8%caught
@@ -1166,18 +1166,18 @@ env-guard-server-project-id-not-a-part%env-guard/envcompare.py%s/^            pa
 env-guard-generic-labels-compared%env-guard/envcompare.py%s/if low not in GENERIC_LABELS and not REGION\.match(low):$/if True:/%AG-282.2%caught
 env-guard-provider-domain-compared%env-guard/envcompare.py%s/labels\[1:-domain\]:$/labels[1:]:/%AG-282.2%caught
 env-guard-ip-labels-compared%env-guard/envcompare.py%s/^    if is_ip_address(host):$/    if False:/%AG-282.2%caught
-env-guard-server-only-setting-not-split%env-guard/envcompare.py%s/for name in server_names(value):$/for name in []:/%AG-282.2%caught
-env-guard-one-label-server-with-port-missed%env-guard/envcompare.py%s/match = SERVER_AND_PORT\.match(item)$/match = None/%AG-282.2%caught
+env-guard-server-only-setting-not-split%env-guard/envcompare.py%s/^        if None not in hosts:$/        if False:/%AG-282.2%caught
+env-guard-one-label-server-with-port-missed%env-guard/envcompare.py%s/match = SERVER_AND_PORT\.match(word)$/match = None/%AG-282.2%caught
 env-guard-file-name-read-as-server%env-guard/envcompare.py%s/ and last\.lower() not in FILE_ENDINGS/ and True/%AG-282.2%caught
-env-guard-user-at-server-not-split%env-guard/envcompare.py%s/if USER_AT\.match(value):$/if False:/%AG-282.2%caught
+env-guard-user-at-server-not-split%env-guard/envcompare.py%s/if not USER_AT\.match(word):$/if True:/%AG-282.2%caught
 env-guard-unencoded-password-read-one-way%env-guard/envcompare.py%s/if "@" not in authority and "@" in rest:$/if False:/%AG-282.2%caught
-env-guard-address-query-not-read%env-guard/envcompare.py%s/parts\.append((found, key, False))$/pass/%AG-282.2%caught
+env-guard-address-query-not-read%env-guard/envcompare.py%s/parts\.append((found, "user" if key == "user" else "password", False))$/pass/%AG-282.2%caught
 env-guard-percent-encoding-not-decoded%env-guard/envcompare.py%s/out\.append((urllib\.parse\.unquote(text), part, fold))$/pass/%AG-282.2%caught
 env-guard-user-project-id-not-a-part%env-guard/envcompare.py%s/parts\.extend((piece, "project id", False).*$/pass/%AG-282.2%caught
 env-guard-second-server-of-an-address-missed%env-guard/envcompare.py%s/for host in hosts\.split(","):$/for host in [hosts]:/%AG-282.2%caught
 env-guard-server-name-case-kept%env-guard/envcompare.py%s/haystack = folded if candidate\.fold else blob$/haystack = blob/%AG-282.2%caught
 env-guard-user-name-case-ignored%env-guard/envcompare.py%s/parts = \[(user, "user", False)\]$/parts = [(user, "user", True)]/%AG-282.2%caught
-env-guard-variable-reference-compared%env-guard/envcompare.py%s/return \[c for c in out if not REFERENCE\.match(c\[0\])\]$/return out/%AG-282.2%caught
+env-guard-variable-reference-compared%env-guard/envcompare.py%s/return \[c for c in out if literal or not REFERENCE\.match(c\[0\])\]$/return out/%AG-282.2%caught
 env-guard-three-characters-compared%env-guard/envcompare.py%s/^SHORTEST = 4 /SHORTEST = 3 /%AG-282.3%caught
 env-guard-four-characters-not-compared%env-guard/envcompare.py%s/^SHORTEST = 4 /SHORTEST = 5 /%AG-282.3%caught
 env-guard-eight-characters-need-a-word%env-guard/envcompare.py%s/^ANYWHERE_FROM = 8 /ANYWHERE_FROM = 9 /%AG-282.3%caught
@@ -1185,7 +1185,7 @@ env-guard-seven-characters-found-anywhere%env-guard/envcompare.py%s/^ANYWHERE_FR
 env-guard-short-value-found-inside-words%env-guard/envcompare.py%s/(candidate\.word and not is_whole_word(haystack, at, len(needle)))/False/%AG-282.3%caught
 env-guard-excepted-setting-compared%env-guard/envcompare.py%s/if name in settings\["except_names"\]:$/if False:/%AG-282.4%caught
 env-guard-excepted-value-compared%env-guard/envcompare.py%s/if is_excepted(text, fold, settings\["except_values"\]):$/if False:/%AG-282.4%caught
-env-guard-excepted-setting-excepts-its-value-everywhere%env-guard/envcompare.py%s/^\( *\)self\.names\.add(name)$/&\n\1settings["except_values"] += readings if name in settings["except_names"] else []/%AG-282.4%caught
+env-guard-excepted-setting-excepts-its-value-everywhere%env-guard/envcompare.py%s/^\( *\)self\.names\.add(name)$/&\n\1settings["except_values"] += setting.readings if name in settings["except_names"] else []/%AG-282.4%caught
 env-guard-setting-names-do-not-pass%env-guard/envcompare.py%s/or self\.inside_a_name(blob, at, len(needle)):$/or False:/%AG-282.4%caught
 env-guard-part-of-a-word-read-as-a-name%env-guard/envcompare.py%s/if is_whole_word(text, start, len(name)):$/if True:/%AG-282.4%caught
 env-guard-commented-setting-not-read%env-guard/envcompare.py%s/match = COMMENTED\.match(line)$/match = None/%AG-282.5%caught
@@ -1195,17 +1195,17 @@ env-guard-quoted-value-ends-with-its-line%env-guard/envcompare.py%s/line = next(
 env-guard-escapes-not-decoded%env-guard/envcompare.py%s/readings\.append(re\.sub(.*$/pass/%AG-282.5%caught
 env-guard-inline-comment-read-as-value-only%env-guard/envcompare.py%s/readings\.append(rest\[:comment\.start()\]\.strip())$/pass/%AG-282.5%caught
 env-guard-inline-comment-read-as-comment-only%env-guard/envcompare.py%s/^    if comment:$/    if comment:\n        readings = []/%AG-282.5%caught
-env-guard-second-occurrence-replaces-the-first%env-guard/envcompare.py%s/^\( *\)settings\.append((match\.group(1), readings))$/\1settings[:] = [s for s in settings if s[0] != match.group(1)] + [(match.group(1), readings)]/%AG-282.5%caught
+env-guard-second-occurrence-replaces-the-first%env-guard/envcompare.py%s/^\( *\)name = match\.group(1)$/&\n\1settings[:] = [s for s in settings if s.name != name]/%AG-282.5%caught
 env-guard-byte-order-mark-read-as-name%env-guard/envcompare.py%s/data = data\[3:\]$/pass/%AG-282.5%caught
 env-guard-carriage-return-ends-no-line%env-guard/envcompare.py%s/lines = \[line\[:-1\] if line\.endswith("\\r") else line for line in/lines = [line for line in/%AG-282.5%caught
 env-guard-bare-export-refused%env-guard/envcompare.py%s/if EXPORT_ONLY\.match(line):$/if False:/%AG-282.5%caught
 env-guard-example-file-compared%env-guard/envcompare.py%s/if name == "\.env\.example":$/if False:/%AG-282.9%caught
 env-guard-dot-env-suffixes-not-compared%env-guard/envcompare.py%s/name\.startswith("\.env\.") or //%AG-282.9%caught
 env-guard-dot-env-ending-not-compared%env-guard/envcompare.py%s/ or name\.endswith("\.env")$//%AG-282.9%caught
-env-guard-exclusions-ignored%env-guard/envcompare.py%s/^def excluded(path, patterns):$/&\n    return False/%AG-282.9%caught
+env-guard-exclusions-ignored%env-guard/envcompare.py%s/^def excluded(path, patterns, tops=()):$/&\n    return False/%AG-282.9%caught
 env-guard-exclusion-patterns-ignored%env-guard/envcompare.py%s/ or fnmatch\.fnmatchcase(path, pattern):$/:/%AG-282.9%caught
 env-guard-repository-not-searched-afresh%env-guard/envcompare.py%s/for tree in repo_worktrees(cwd):$/for tree in []:/%AG-282.9%caught
-env-guard-other-work-trees-not-searched%env-guard/envcompare.py%s/^                trees\.append(path)$/                trees.append(path) if not trees else None/%AG-282.9%caught
+env-guard-other-work-trees-not-searched%env-guard/envcompare.py%s/^\( *\)trees\.append(work_tree_of_git_folder(path) or path)$/\1trees.append(path) if not trees else None/%AG-282.9%caught
 env-guard-stored-list-not-used%env-guard/envcompare.py%s/files = {f for f in stored$/files = {f for f in []/%AG-282.9%caught
 env-guard-refresh-not-started%env-guard/envcompare.py%s/^    subprocess\.Popen($/    (lambda *a, **k: None)(/%AG-282.9%caught
 env-guard-check-waits-for-the-refresh%env-guard/envcompare.py%s/^    subprocess\.Popen($/    subprocess.run(/%AG-282.9%caught
@@ -1257,26 +1257,105 @@ env-guard-full-coverage-always-claimed%env-guard/install.py%s/if not found\["own
 env-guard-second-run-rewrites%env-guard/envcompare.py%s/if handle\.read() == data:$/if False:/%AG-282.13%caught
 env-guard-older-program-kept%env-guard/install.py%s/if handle\.read() == data and .*:$/if True:/%AG-282.13%caught
 env-guard-short-settings-not-reported%env-guard/envcompare.py%s/self\.short\.append((name, kind, path))$/pass/%AG-282.13%caught
-env-guard-tracked-files-not-searched%env-guard/install.py%s/found\["tracked"\] = in_tracked_files(values, found\["repos"\])$/found["tracked"] = {}/%AG-282.13%caught
+env-guard-tracked-files-not-searched%env-guard/install.py%s/found\["tracked"\], found\["unlisted"\] = in_tracked_files(values, found\["repos"\])$/found["tracked"], found["unlisted"] = {}, []/%AG-282.13%caught
 env-guard-outside-files-not-reported%env-guard/install.py%s/"outside": \[f for f in outside .*\],$/"outside": [],/%AG-282.13%caught
 env-guard-left-out-files-not-reported%env-guard/install.py%s/"left_out": sorted(set(named) - set(files)),$/"left_out": [],/%AG-282.13%caught
 env-guard-folder-option-accepted-over-settings%env-guard/install.py%s/if arguments\.folder or arguments\.exclude:$/if False:/%AG-282.13%caught
-env-guard-pairs-not-read%env-guard/envcompare.py%s/^    if pairs:$/    if False:/%AG-282.2%caught
+env-guard-pairs-not-read%env-guard/envcompare.py%s/^        parts\.extend(pairs)$/        pass/%AG-282.2%caught
 env-guard-pairs-after-an-address-not-read%env-guard/envcompare.py%s/parts\.extend(pair_parts(rest\.partition.*$/pass/%AG-282.2%caught
 env-guard-server-client-prefix-kept%env-guard/envcompare.py%s/found = re\.sub(.*$/pass/%AG-282.2%caught
-env-guard-server-with-a-path-not-split%env-guard/envcompare.py%s/item = item\.partition("\/")\[0\]$/pass/%AG-282.2%caught
-env-guard-user-name-setting-read-as-server%env-guard/envcompare.py%s/if USER_SETTING\.search(name) and .*:$/if False:/%AG-282.2%caught
-env-guard-decoded-user-not-split%env-guard/envcompare.py%s/for reading in {user, urllib\.parse\.unquote(user)}:$/for reading in {user}:/%AG-282.2%caught
+env-guard-server-with-a-path-not-split%env-guard/envcompare.py%s/word = word\.partition("\/")\[0\]$/pass/%AG-282.2%caught
+env-guard-user-name-setting-read-as-server%env-guard/envcompare.py%s/if not pairs and USER_SETTING\.search(name) and .*:$/if False:/%AG-282.2%caught
+env-guard-decoded-user-not-split%env-guard/envcompare.py%s/decoded = urllib\.parse\.unquote(user)$/decoded = user/%AG-282.2%caught
 env-guard-provider-service-label-compared%env-guard/envcompare.py%s/"openai", //%AG-282.2%caught
-env-guard-commented-value-takes-the-lines-below%env-guard/envcompare.py%s/^                settings\.append((match\.group(1), readings))$/&\n                at = consumed/%AG-282.5%caught
+env-guard-commented-value-takes-the-lines-below%env-guard/envcompare.py%s/^                settings\.append(commented_setting.*$/&\n                at = consumed/%AG-282.5%caught
 env-guard-wide-characters-not-read%env-guard/envcompare.py%s/if any("\\0" in line for line in lines):$/if False:/%AG-282.6%caught
 env-guard-cleanup-argument-ignored%env-guard/envhook.py%s/cleanup = cleanup_argument() or /cleanup = /%AG-282.7%caught
 env-guard-chosen-comment-character-not-found%env-guard/envhook.py%s/chosen = \[line\[0\] for _, line in lines if .*\]$/chosen = []/%AG-282.7%caught
 env-guard-other-push-address-trusted%env-guard/envhook.py%s/if remote and not pushes_elsewhere(remote):$/if remote:/%AG-282.8%caught
-env-guard-linked-folders-not-followed%env-guard/envcompare.py%s/unreadable, follow_links=True))$/unreadable))/%AG-282.9%caught
+env-guard-linked-folders-not-followed%env-guard/envcompare.py%s/unreadable, follow_links=True,$/unreadable,/%AG-282.9%caught
 env-guard-linked-folder-searched-again%env-guard/envcompare.py%s/if (found\.st_dev, found\.st_ino) in searched:$/if False:/%AG-282.9%caught
 env-guard-linked-repository-not-surveyed%env-guard/install.py%s/survey(folder, skip={guard_dir}, follow_links=True)$/survey(folder, skip={guard_dir})/%AG-282.13%caught
 env-guard-repository-being-made-refused%env-guard/dispatch.sh%s/{ \[ -n "${GIT_DIR:-}" \] || \[ -f "$folder\/HEAD" \]; }/[ -f "$folder\/HEAD" ]/%AG-282.12%caught
+env-guard-list-of-addresses-not-cut%env-guard/envcompare.py%s/end = next(.*$/end = len(value)/%AG-282.2%caught
+env-guard-address-inside-a-value-not-read%env-guard/envcompare.py%s/starts = \[match\.start() for match in SCHEME\.finditer(value)\]$/starts = [0] if URL.match(value) else []/%AG-282.2%caught
+env-guard-address-keeps-the-separator-after-it%env-guard/envcompare.py%s/address = address\.rstrip(BETWEEN)$/pass/%AG-282.2%caught
+env-guard-address-with-words-after-it-read-whole%env-guard/envcompare.py%s/^            found\.append(first)$/            pass/%AG-282.2%caught
+env-guard-lone-localhost-spoils-its-item%env-guard/envcompare.py%s/ and word != "localhost"\]$/]/%AG-282.2%caught
+env-guard-sentence-words-read-as-servers%env-guard/envcompare.py%s/^        if None not in hosts:$/        hosts = [host for host in hosts if host]\n        if True:/%AG-282.2%caught
+env-guard-version-after-at-read-as-server%env-guard/envcompare.py%s/if word == value\.strip() or ":" in userinfo or server_name(after, name):$/if True:/%AG-282.2%caught
+env-guard-wildcard-domain-not-read%env-guard/envcompare.py%s/word = word\.lstrip("\*\.")$/pass/%AG-282.2%caught
+env-guard-json-members-not-read%env-guard/envcompare.py%s/members = json_members(reading\.strip())$/members = None/%AG-282.2%caught
+env-guard-json-words-all-compared%env-guard/envcompare.py%s/if MEMBER_KEY\.search(key) or (not key and SEVERAL_SECRETS\.search(name)):$/if True:/%AG-282.2%caught
+env-guard-json-secret-member-not-compared%env-guard/envcompare.py%s/if MEMBER_KEY\.search(key) or (not key and SEVERAL_SECRETS\.search(name)):$/if False:/%AG-282.2%caught
+env-guard-json-list-of-secrets-not-compared%env-guard/envcompare.py%s/ or (not key and SEVERAL_SECRETS\.search(name))//%AG-282.2%caught
+env-guard-json-numbers-not-read%env-guard/envcompare.py%s/members\.append((key, str(item)))$/pass/%AG-282.2%caught
+env-guard-braces-that-are-not-json-not-read%env-guard/envcompare.py%s/except (ValueError, RecursionError):$/except RecursionError:/%AG-282.2%caught
+env-guard-query-server-read-as-a-password%env-guard/envcompare.py%s/if key in ("host", "hostaddr", "server"):$/if False:/%AG-282.2%caught
+env-guard-query-signature-not-read%env-guard/envcompare.py%s/|sig|signature|/|/%AG-282.2%caught
+env-guard-pairs-inside-a-piece-not-read%env-guard/envcompare.py%s/^                pairs\.extend(SPACED_PAIR\.findall(piece))$/                pass/%AG-282.2%caught
+env-guard-quoted-pair-cut-at-a-space%env-guard/envcompare.py%s/^SPACED_PAIR = .*$/SPACED_PAIR = re.compile(r"([A-Za-z_]+)[ \\t]*=[ \\t]*([^\\s;]*)")/%AG-282.2%caught
+env-guard-account-name-not-a-user%env-guard/envcompare.py%s/, "accountname"//%AG-282.2%caught
+env-guard-token-pairs-not-passwords%env-guard/envcompare.py%s/"secret", "client_secret", "client secret", "token", "apikey", "api_key",$/"secret",/%AG-282.2%caught
+env-guard-access-key-not-a-password%env-guard/envcompare.py%s/"accesskey",$//%AG-282.2%caught
+env-guard-list-of-keys-not-split%env-guard/envcompare.py%s/^        if len(items) > 1:$/        if False:/%AG-282.2%caught
+env-guard-every-list-read-as-secrets%env-guard/envcompare.py%s/^    if SEVERAL_SECRETS\.search(name):$/    if True:/%AG-282.2%caught
+env-guard-user-password-pair-not-split%env-guard/envcompare.py%s/if PAIR_SETTING\.search(name) and .*:$/if False:/%AG-282.2%caught
+env-guard-module-path-read-as-server%env-guard/envcompare.py%s/return None if MODULE_SETTING\.search(name) else host$/return host/%AG-282.2%caught
+env-guard-image-tag-read-as-port%env-guard/envcompare.py%s/if not match or IMAGE_SETTING\.search(name):$/if not match:/%AG-282.2%caught
+env-guard-email-user-split-on-its-dots%env-guard/envcompare.py%s/_, at, server = decoded\.partition("@")$/_, at, server = decoded.partition("\\0")/%AG-282.2%caught
+env-guard-country-first-region-compared%env-guard/envcompare.py%s/|germany|/|/%AG-282.2%caught
+env-guard-azure-service-label-compared%env-guard/envcompare.py%s/"cloudapp", //%AG-282.2%caught
+env-guard-region-not-consulted%env-guard/envcompare.py%s/ and not REGION\.match(low):$/:/%AG-282.2%caught
+env-guard-provider-domain-of-three-labels-compared%env-guard/envcompare.py%s/domain = 3 if len(labels) > 2 .*$/domain = 2/%AG-282.2%caught
+env-guard-ipv6-brackets-kept%env-guard/envcompare.py%s/host = host\[1:\]\.partition("\]")\[0\]$/pass/%AG-282.2%caught
+env-guard-armour-lines-compared%env-guard/envcompare.py%s/^ARMOUR = .*$/ARMOUR = re.compile(r"(?!)")/%AG-282.2%caught
+env-guard-quoted-dollar-word-skipped%env-guard/envcompare.py%s/return readings, quote != .\x22.$/return readings, False/%AG-282.2%caught
+env-guard-server-exception-case-kept%env-guard/envcompare.py%s/return lowered(text) in \[lowered(value) for value in excepted\]$/return text in excepted/%AG-282.4%caught
+env-guard-commented-prose-read-as-a-name%env-guard/envcompare.py%s/return Setting(name, readings, literal, number, bool(ENV_STYLE\.match(name)))$/return Setting(name, readings, literal, number, True)/%AG-282.4%caught
+env-guard-generated-name-public%env-guard/envcompare.py%s/number, not looks_generated(name)))$/number, True))/%AG-282.4%caught
+env-guard-one-group-of-digits-read-as-a-token%env-guard/envcompare.py%s/if len(re\.findall(r"\[0-9\]+", word)) < 2:$/if not any(c.isdigit() for c in word):/%AG-282.4%caught
+env-guard-generated-commented-name-not-compared%env-guard/envcompare.py%s/readings + \[name\], literal, number, False)$/readings, literal, number, False)/%AG-282.5%caught
+env-guard-commented-token-not-compared%env-guard/envcompare.py%s/return Setting(name, \[name + "=" + rest\.strip(), name\], True, number, False)$/return Setting(name, [], True, number, False)/%AG-282.5%caught
+env-guard-key-on-its-own-line-read-as-a-setting%env-guard/envcompare.py%s/if match and is_bare(match\.group(1), match\.group(2)):$/if False:/%AG-282.10%caught
+env-guard-padded-token-needs-digits%env-guard/envcompare.py%s/return looks_generated(name) or (rest\.startswith("=") and len(name) >= 16)$/return looks_generated(name)/%AG-282.5%caught
+env-guard-block-line-read-again-as-a-setting%env-guard/envcompare.py%s/if number <= quoted_up_to and not rest\.strip()\.strip("="):$/if False:/%AG-282.4%caught
+env-guard-comment-alone-is-a-value%env-guard/envcompare.py%s/if value != rest and COMMENT_ALONE\.match(value):$/if False:/%AG-282.5%caught
+env-guard-hash-word-read-as-a-comment%env-guard/envcompare.py%s/^COMMENT_ALONE = .*$/COMMENT_ALONE = re.compile(r"#")/%AG-282.5%caught
+env-guard-place-shows-a-path-with-a-value%env-guard/envcompare.py%s/for at, _, _ in self\.find(places)}$/for at, _, _ in []}/%AG-282.11%caught
+env-guard-work-tree-of-the-check-not-searched%env-guard/envcompare.py%s/^        if top not in trees:$/        if False:/%AG-282.9%caught
+env-guard-recorded-work-tree-not-followed%env-guard/envcompare.py%s/trees\.append(work_tree_of_git_folder(path) or path)$/trees.append(path)/%AG-282.9%caught
+env-guard-old-git-has-no-work-trees%env-guard/envcompare.py%s/status, output = git_output(cwd, "worktree", "list", "--porcelain")$/pass/%AG-282.9%caught
+env-guard-loop-link-stops-the-search%env-guard/envcompare.py%s/if error\.errno != errno\.ELOOP:$/if True:/%AG-282.9%caught
+env-guard-unaskable-entry-passed-over%env-guard/envcompare.py%s/^                unreadable\.append(entry\.path)$/                pass/%AG-282.10%caught
+env-guard-git-refs-searched%env-guard/envcompare.py%s/if is_folder and git_folder and entry\.name in ("refs", "logs"):$/if False:/%AG-282.9%caught
+env-guard-excluded-folder-above-ignored%env-guard/envcompare.py%s/^        path = os\.path\.dirname(path)$/        return False/%AG-282.9%caught
+env-guard-excluded-above-the-configured-folder%env-guard/envcompare.py%s/if path in tops or path == os\.path\.dirname(path):$/if path == os.path.dirname(path):/%AG-282.9%caught
+env-guard-excluded-above-the-home-folder%env-guard/envcompare.py%s/return set(settings\["folders"\]) | {os\.path\.dirname(guard_dir)}$/return set(settings["folders"])/%AG-282.9%caught
+env-guard-folder-in-place-of-a-listed-file-read%env-guard/envcompare.py%s/^             and not os\.path\.isdir(f)}$/             }/%AG-282.9%caught
+env-guard-list-minutes-old-kept%env-guard/envcompare.py%s/^REFRESH_AFTER_SECONDS = 60$/REFRESH_AFTER_SECONDS = 6000000/%AG-282.9%caught
+env-guard-partial-search-saved%env-guard/envcompare.py%s/^            if not problems:$/            if True:/%AG-282.10%caught
+env-guard-unwritable-settings-folder-passes%env-guard/envcompare.py%s/if not os\.access(guard_dir, os\.W_OK):$/if False:/%AG-282.10%caught
+env-guard-refresh-request-not-left%env-guard/envcompare.py%s/^        os\.close(os\.open(os\.path\.join(guard_dir, DUE).*$/        pass/%AG-282.10%caught
+env-guard-overdue-refresh-passes%env-guard/envcompare.py%s/if time\.time() - asked > OVERDUE_AFTER_SECONDS:$/if False:/%AG-282.10%caught
+env-guard-served-request-kept%env-guard/envcompare.py%s/^        remove_if_there(os\.path\.join(guard_dir, DUE))$/        pass/%AG-282.10%caught
+env-guard-unread-push-input-passes%env-guard/dispatch.sh%s/input=$(cat && echo \.) || {.*$/input=$(cat; echo .)/%AG-282.10%caught
+env-guard-pushed-merges-not-diffed%env-guard/envhook.py%s/"-r", "--root", "-m"\]/"-r", "--root"]/%AG-282.8%caught
+env-guard-root-commit-not-diffed%env-guard/envhook.py%s/"--root", //%AG-282.8%caught
+env-guard-other-ref-name-not-checked%env-guard/envhook.py%s/report\.check_one(ref, "the name of a pushed ref")$/pass/%AG-282.8%caught
+env-guard-commit-header-not-checked%env-guard/envhook.py%s/report\.check_one("\\n"\.join(headers), .*$/pass/%AG-282.8%caught
+env-guard-old-object-not-excluded%env-guard/envhook.py%s/names = \[old for _, old in updates if not zero(old)\]$/names = []/%AG-282.8%caught
+env-guard-shallow-merge-counts-its-named-parents%env-guard/envhook.py%s/len(line\.split()) - 1 for line/len(read_objects([line.split()[0]])[line.split()[0]][1].partition(b"\\n\\n")[0].split(b"\\nparent ")) - 1 for line/%AG-282.8%caught
+env-guard-type-change-not-followed%env-guard/envhook.py%s/if key not in added and status == "T":$/if False:/%AG-282.1%caught
+env-guard-cleanup-abbreviation-missed%env-guard/envhook.py%s/if name\.startswith(b"--cle") and b"--cleanup"\.startswith(name):$/if name == b"--cleanup":/%AG-282.7%caught
+env-guard-own-hooks-outside-the-folders-unreported%env-guard/install.py%s/own_hooks_paths(sorted(set(repos) | set(home_repos)), hooks)/own_hooks_paths(sorted(set(repos)), hooks)/%AG-282.13%caught
+env-guard-unlisted-repository-silent%env-guard/install.py%s/^            unlisted\.append(repo)$/            pass/%AG-282.13%caught
+env-guard-path-not-utf8-ends-the-run%env-guard/envcompare.py%s/stream\.reconfigure(errors="backslashreplace")$/pass/%AG-282.13%caught
+env-guard-very-long-word-read-as-a-name%env-guard/envcompare.py%s/if len(word) > 32:$/if False:/%AG-282.5%caught
+env-guard-mixed-case-token-read-as-a-name%env-guard/envcompare.py%s/ or (len(word) >= 8 and word != word\.lower() and word != word\.upper()):$/:/%AG-282.5%caught
+env-guard-work-tree-asked-of-a-bare-repository%env-guard/envcompare.py%s/if status == 0 and inside\.strip() == b"true":$/if True:/%AG-282.9%caught
+env-guard-overdue-request-not-asked-again%env-guard/envcompare.py%s/(FAILED, RUNNING, DUE))$/(FAILED, RUNNING))/%AG-282.10%caught
+env-guard-scan-ends-on-a-path-not-utf8%env-guard/envcompare.py%s/^    print_any_path()$/    pass/%AG-282.13%caught
 selftest-anchor-that-matches-nothing%lib/command-scan.sh%s/CS_NO_SUCH_VARIABLE_IS_DEFINED_HERE/x/%FR-4%did-not-apply
 selftest-registered-against-the-wrong-requirement%lib/command-scan.sh%/^CS_WRAP_OPTION_WORDS=/s/nohup|//%GH-100%survived
 MUTATIONS
