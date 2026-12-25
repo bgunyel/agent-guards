@@ -20,10 +20,12 @@ It reads its settings and keeps its files in the folder it is installed in,
 which the installer chooses, so no environment variable moves them.
 """
 
+import base64
 import bisect
 import errno
 import fcntl
 import fnmatch
+import html
 import ipaddress
 import json
 import os
@@ -116,10 +118,30 @@ def checked_settings(data, path, home):
 
 # --- finding the files ------------------------------------------------------
 
-def is_env_name(name):
+# Vim's swap and undo files, kate's, and an emacs lock: named after the .env
+# file, not one, and binary or a link to nowhere. An editor's backup is read.
+EDITOR_FILE = re.compile(r"\.sw[a-px]\Z|\.un~\Z|\.kate-swp\Z|\A\.#")
+ENCRYPTED_FILE = re.compile(r"\.(gpg|asc|age|enc)\Z")
+
+
+def is_env_like(name):
+    """Named as an .env file is, whether or not it is read."""
+    return name == ".env" or name.startswith((".env.", ".#.env")) or name.endswith(".env")
+
+
+def why_not_read(name):
+    """Why a file named as an .env file is not one that is read, or None."""
     if name == ".env.example":
-        return False
-    return name == ".env" or name.startswith(".env.") or name.endswith(".env")
+        return "an example file"
+    if EDITOR_FILE.search(name):
+        return "an editor's file"
+    if ENCRYPTED_FILE.search(name):
+        return "an encrypted file"
+    return None
+
+
+def is_env_name(name):
+    return is_env_like(name) and why_not_read(name) is None
 
 
 def excluded(path, patterns, tops=()):
@@ -458,6 +480,11 @@ COMMENTED = re.compile(r"[ \t]*#[# \t]*(?:export[ \t]+)?(" + NAME + r")[ \t]*=(.
 EXPORT_ONLY = re.compile(r"[ \t]*export(?:[ \t]+" + NAME + r")+[ \t]*(?:#.*)?\Z")
 ENV_STYLE = re.compile(r"[A-Z_][A-Z0-9_]*\Z")
 COMMENT_ALONE = re.compile(r"#(?:[ \t]|\Z)")
+# Where a shell would end an unquoted value: before the next command or assignment.
+SHELL_END = re.compile(r"(?:;|&&)[ \t]*(?:export\b|\Z)|[ \t]+(?:export[ \t]+)?(?=[A-Za-z_][A-Za-z0-9_]*=)")
+# What a shell allows behind a closing quote.
+SHELL_FOLLOWS = re.compile(r"(?:;|&&|(?:export[ \t]+)?[A-Za-z_][A-Za-z0-9_]*=)")
+SHELL_ASSIGNMENT = re.compile(r"(?:\A|[ \t;&])(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)=")
 QUOTES = "\"'`"
 ESCAPES = {"n": "\n", "r": "\r", "t": "\t"}
 
@@ -475,9 +502,9 @@ def closing_quote(text, quote):
 
 
 def read_value(rest, following):
-    """(every reading of what stands after the `=`, whether it is literal), or
-    None when there is no reading. `following` gives the lines a quoted value may
-    run on into."""
+    """(every reading of what stands after the `=`, whether it is literal, what
+    follows a closing quote), or None when there is no reading. `following` gives
+    the lines a quoted value may run on into."""
     value = rest.lstrip(" \t")
     if value and value[0] in QUOTES:
         quote, body = value[0], value[1:]
@@ -488,23 +515,24 @@ def read_value(rest, following):
             body += "\n" + line
         end = closing_quote(body, quote)
         after, body = body[end + 1:].strip(), body[:end]
-        if after and not after.startswith("#"):
+        if after and not after.startswith("#") and not SHELL_FOLLOWS.match(after):
             return None
         readings = [body]
         if quote == '"' and "\\" in body:
             readings.append(re.sub(r"\\(.)", lambda m: ESCAPES.get(m.group(1), m.group(1)), body))
         # Nothing is expanded between these.
-        return readings, quote != '"'
+        return readings, quote != '"', after
     # A # and a space where the value would start: nothing but a comment.
     if value != rest and COMMENT_ALONE.match(value):
-        return [""], False
+        return [""], False, ""
     # Outside quotes a # after a space starts a comment for some tools and is
-    # part of the value for others: both are compared.
+    # part of the value for others: both are compared. So with what a shell
+    # would take for the next command or assignment.
     readings = [rest.strip()]
-    comment = re.search(r"[ \t]#", rest)
-    if comment:
-        readings.append(rest[:comment.start()].strip())
-    return readings, False
+    for end in (re.search(r"[ \t]#", rest), SHELL_END.search(rest)):
+        if end:
+            readings.append(rest[:end.start()].strip())
+    return readings, False, ""
 
 
 def looks_generated(text):
@@ -521,11 +549,16 @@ def looks_generated(text):
     return False
 
 
-def is_bare(name, rest):
-    """Whether `name=rest` is a token and no setting: base64 ends in `=`."""
-    if rest.strip().strip("="):
+def is_token(name, rest):
+    """Whether `name=rest` is base64 cut at its padding, a token and no name:
+    letters and digits only, in all a multiple of four long."""
+    padding = "=" + rest.strip()
+    if padding.strip("=") or len(padding) > 2 or not re.match(r"[A-Za-z0-9]+\Z", name):
         return False
-    return looks_generated(name) or (rest.startswith("=") and len(name) >= 16)
+    length = len(name) + len(padding)
+    if length % 4:
+        return False
+    return (len(padding) == 2 and length >= 16) or (length >= 24 and looks_generated(name))
 
 
 class Setting:
@@ -537,14 +570,33 @@ class Setting:
         self.literal, self.line, self.public = literal, line, public
 
 
+def token_setting(name, rest, number):
+    """A token that ends in `=`: compared itself, and never shown."""
+    return Setting(name, [name + "=" + rest.strip(), name], True, number, False)
+
+
 def commented_setting(name, readings, literal, rest, number):
     """What a commented line says. Before its `=` stands a name only when it is
     written as environment names are; prose can stand there, and a secret."""
-    if is_bare(name, rest):
-        return Setting(name, [name + "=" + rest.strip(), name], True, number, False)
+    if is_token(name, rest):
+        return token_setting(name, rest, number)
     if looks_generated(name):
         return Setting(name, readings + [name], literal, number, False)
     return Setting(name, readings, literal, number, bool(ENV_STYLE.match(name)))
+
+
+def shell_settings(text, number):
+    """The assignments a shell would read in `text`, after the first one of a
+    line. To other tools this is part of the first value, so a name here is shown,
+    and passes, only when written as environment names are."""
+    settings = []
+    for match in SHELL_ASSIGNMENT.finditer(text):
+        read = read_value(text[match.end():], iter(()))
+        if read is not None:
+            name = match.group(1)
+            public = bool(ENV_STYLE.match(name)) and not looks_generated(name)
+            settings.append(Setting(name, read[0], read[1], number, public))
+    return settings
 
 
 def parse_env(text, path):
@@ -584,7 +636,7 @@ def parse_env(text, path):
                 if read is None:
                     readings, literal = [rest.strip(), rest.strip().strip(QUOTES)], False
                 else:
-                    readings, literal = read
+                    readings, literal = read[0], read[1]
                     quoted_up_to = max(quoted_up_to, consumed)
                 # The lines a quote reached into are each read again on their own.
                 settings.append(commented_setting(name, readings, literal, rest, number))
@@ -592,14 +644,22 @@ def parse_env(text, path):
         if EXPORT_ONLY.match(line):
             continue
         match = ASSIGNMENT.match(line)
-        if match and is_bare(match.group(1), match.group(2)):
-            match = None
+        if match and is_token(match.group(1), match.group(2)):
+            settings.append(token_setting(match.group(1), match.group(2), number))
+            continue
         read = read_value(match.group(2), lines_below(False)) if match else None
         if read is None:
             raise CannotCheck("an .env file cannot be parsed: %s, line %d" % (path, number))
         at = consumed
         name = match.group(1)
         settings.append(Setting(name, read[0], read[1], number, not looks_generated(name)))
+        # `export A=1 B=2` sets both, and so does what follows a quoted value.
+        settings.extend(shell_settings(read[2], number))
+        if stripped.startswith("export"):
+            unquoted = match.group(2)
+            following = SHELL_END.search(unquoted)
+            if following and unquoted.lstrip()[:1] not in QUOTES:
+                settings.extend(shell_settings(unquoted[following.start():], number))
     return settings
 
 
@@ -646,18 +706,58 @@ BETWEEN = ",;| \t\"'<>()[]{}"
 USER_AT = re.compile(r"[^\s/@:]+(:\S*)?@(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9_.-]+)(:\S*)?(/\S*)?\Z")
 SERVER = re.compile(r"([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+)\.?(:\d{1,5})?\Z")
 SERVER_AND_PORT = re.compile(r"([A-Za-z][A-Za-z0-9_-]*):\d{1,5}\Z")
-QUERY_PART = re.compile(
-    r"[?&](user|password|pwd|host|hostaddr|server|sig|signature|code|key|api_?key|token|access_token"
-    r"|secret|client_secret|accesskey|accountkey|sharedaccesssignature)=([^&#]*)", re.IGNORECASE)
-# The keys of a connection string written as key=value pairs.
-HOST_KEYS = frozenset(("host", "hostaddr", "server", "data source", "datasource", "address",
-                       "addr", "network address", "endpoint"))
-USER_KEYS = frozenset(("user", "user id", "uid", "username", "accountname"))
-PASSWORD_KEYS = frozenset(("password", "pwd", "accountkey", "sharedaccesskey", "accesskey",
-                           "secret", "client_secret", "client secret", "token", "apikey", "api_key",
-                           "api key", "sharedaccesssignature"))
-# libpq writes them with spaces between, the others with semicolons.
-SPACED_PAIR = re.compile(r"([A-Za-z_]+)[ \t]*=[ \t]*('(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"|[^\s;]*)")
+# THE RULE FOR A VALUE UNDER A KEY, of a connection string, an address's query
+# or a JSON object: it is compared. Left out are only what a harmless key holds,
+# and plain words under a key that names no secret and no identity; the trial
+# run names both.
+#
+# Keys whose values are settings and no secrets, without case or separators.
+HARMLESS_KEYS = frozenset((
+    "abortconnect", "allowadmin", "apiversion", "appname", "applicationintent", "applicationname",
+    "authmechanism", "authproviderx509certurl", "authsource", "authuri", "channelbinding", "charset",
+    "clientencoding", "commandtimeout", "connectiontimeout", "connectionlimit", "connectretry",
+    "connecttimeout", "currentschema", "database", "db", "dbname", "dbnum", "defaultendpointsprotocol",
+    "driver", "encoding", "encrypt", "endpointsuffix", "entitypath", "gssencmode", "initialcatalog",
+    "lang", "locale", "maxpoolsize", "minpoolsize", "pgbouncer", "pooling", "poolsize", "port",
+    "protocol", "readpreference", "region", "replicaset", "retries", "retry", "retrywrites", "schema",
+    "se", "searchpath", "sharedaccesskeyname", "sp", "spr", "sr", "srt", "ss", "ssl", "sslaccept",
+    "sslcert", "sslkey", "sslmode", "sslrootcert", "st", "sv", "synctimeout", "targetsessionattrs",
+    "timeout", "timezone", "tls", "tokentype", "tokenuri", "trustservercertificate", "type", "tz",
+    "universedomain", "version", "w",
+))
+# A key whose last word is one of these names a secret or an identity...
+NAMING_WORDS = frozenset((
+    "account", "addr", "address", "credential", "email", "endpoint", "host", "hostaddr", "hostname",
+    "id", "key", "pass", "passwd", "password", "pwd", "secret", "server", "sig", "signature",
+    "source", "token", "uid", "user",
+))
+# ...and so does one that ends with one of these, written as one word.
+NAMING_ENDINGS = ("accountname", "credential", "key", "passwd", "password", "pwd", "secret",
+                  "token", "username")
+HOST_KEYS = frozenset(("addr", "address", "datasource", "endpoint", "host", "hostaddr", "hostname",
+                       "networkaddress", "server"))
+USER_KEYS = frozenset(("accountname", "uid", "user", "userid", "username"))
+# Where a key of a `key=value` pair starts: at the start or after a separator,
+# where it may hold spaces, or after a space, where it is one word. An option's
+# dashes are no part of the key.
+PAIR = re.compile(r"(?:\A|[;,&|?{#])[ \t]*(?:--?)?([A-Za-z_][A-Za-z0-9_ .-]*?)[ \t]*="
+                  r"|(?<=[ \t])(?:--?)?([A-Za-z_][A-Za-z0-9_.-]*)[ \t]*=")
+NEXT_PAIR = re.compile(r"[;,&|#][ \t]*(?=[A-Za-z_][A-Za-z0-9_ .-]*=)|[ \t]+(?=[A-Za-z_][A-Za-z0-9_.-]*=)")
+# Plain words and small numbers, as settings are written.
+ORDINARY_WORD = re.compile(
+    r"(?:(?:[a-z]{1,15}|[A-Z]{1,15}|(?:[A-Z][a-z]{2,}){1,4}|[a-z]{2,}(?:[A-Z][a-z]{2,}){1,3})[0-9]{0,3}"
+    r"|[0-9]{1,7}[a-z]{0,3})\Z")
+# A member written loosely: single quotes, no quotes, a comma too many.
+LOOSE_MEMBER = re.compile(
+    r"""["']?([A-Za-z_][\w.-]*)["']?[ \t]*:[ \t]*"""
+    r"""(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|([^,{}\[\]\s"']+))""")
+# [2001:db8::1] and [2001:db8::1]:5432.
+BRACKETED = re.compile(r"\[([0-9A-Fa-f:.]+)\](?::\d{1,5})?(?:/.*)?\Z")
+# A run of text that may be base64, of either alphabet.
+BASE64 = re.compile(r"[A-Za-z0-9+/_-]{8,8192}={0,2}")
+# What a byte that is no UTF-8 is read as.
+NOT_UTF8 = re.compile("[\udc80-\udcff]")
+LINE_ENDS = str.maketrans("", "", "\r\n\t")
 # A setting of this name holds a user name, which can look like a server's.
 USER_SETTING = re.compile(r"(user|user_?name|uid|login)\Z", re.IGNORECASE)
 # A setting of this name holds a module path, which can look like a server's.
@@ -668,9 +768,6 @@ IMAGE_SETTING = re.compile(r"image\Z", re.IGNORECASE)
 SEVERAL_SECRETS = re.compile(r"(keys|tokens|secrets|passwords|credentials)\Z", re.IGNORECASE)
 # A setting of this name holds user:password.
 PAIR_SETTING = re.compile(r"(auth|credentials?|userpass|user_pass|userpwd)\Z", re.IGNORECASE)
-# A member of a JSON object under such a key is a value on its own.
-MEMBER_KEY = re.compile(r"(pass|password|pwd|secret|token|key|user|username|id|email|account|host)\Z",
-                        re.IGNORECASE)
 # The first and last line of a PEM block identify nobody.
 ARMOUR = re.compile(r"-{4,5}(BEGIN|END) [A-Z0-9 ]*-{4,5}\Z")
 # ${NAME} or $NAME, and nothing else: it names a value and holds none.
@@ -702,34 +799,92 @@ def server_parts(host):
     return parts
 
 
-def pair_parts(value):
-    """The parts of `key=value` pairs: server, user and password."""
-    if ";" in value:
-        pairs = []
-        for piece in value.split(";"):
-            if "=" in piece:
-                pairs.append(piece.partition("=")[::2])
-            # Pairs with spaces between, inside one piece.
-            if re.search(r"\s[A-Za-z_]+[ \t]*=", piece.strip()):
-                pairs.extend(SPACED_PAIR.findall(piece))
-    else:
-        pairs = SPACED_PAIR.findall(value)
-    parts = []
-    for key, found in pairs:
-        key, found = " ".join(key.lower().split()), found.strip()
-        if len(found) > 1 and (found[0] + found[-1]) in ("''", '""', "{}"):
-            found = found[1:-1]
-        if key in PASSWORD_KEYS:
-            parts.append((found, "password", False))
-        elif key in USER_KEYS:
-            parts.extend(user_parts(found))
-        elif key in HOST_KEYS and "://" not in found:
-            # tcp:host,1433 and host\instance, as SQL Server writes them.
-            found = re.sub(r"\A(tcp|np):|,\d+\Z", "", found).partition("\\")[0]
-            for host in found.split(","):
-                if host and not host.startswith(("/", ".", "(")):
-                    parts.extend(server_parts(host))
-    return parts
+def compacted(key):
+    return re.sub(r"[^a-z0-9]", "", key.lower())
+
+
+def names_a_secret(key):
+    """Whether what stands under `key` is a secret or an identity."""
+    words = [word.lower() for word in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+", key)]
+    if not words:
+        return False
+    last = words[-1]
+    whole = compacted(key)
+    return (last in NAMING_WORDS or last.rstrip("s") in NAMING_WORDS
+            or whole.endswith(NAMING_ENDINGS) or whole.rstrip("s").endswith(NAMING_ENDINGS))
+
+
+def is_ordinary(text):
+    """Plainly words and small numbers: require, verify-full, ReadOnly, image/png."""
+    if len(text) > 30:
+        return False
+    words = [word for word in re.split(r"[ _.,:/+*-]+", text.rstrip("!?")) if word]
+    return len(words) <= 3 and all(ORDINARY_WORD.match(word) for word in words)
+
+
+def left_out(key, text, secret_above):
+    """Why a value under `key` (None for an item of a list) is not compared, or
+    None when it is."""
+    if key is not None:
+        if compacted(key) in HARMLESS_KEYS:
+            return "a harmless key"
+        if names_a_secret(key):
+            return None
+    if secret_above:
+        return None
+    return "plain words" if is_ordinary(text) else None
+
+
+def pair_readings(rest):
+    """Every reading of what stands after the `=` of a pair, the shortest first:
+    tools disagree about where it ends."""
+    rest = rest.lstrip(" \t")
+    if rest[:1] in ("'", '"', "{"):
+        end = rest.find("}" if rest[0] == "{" else rest[0], 1)
+        if end > 0:
+            return [rest[1:end]]
+    ends = [rest.find(separator) for separator in ";,&|#"]
+    following = NEXT_PAIR.search(rest)
+    if following:
+        ends.append(following.start())
+    readings = [rest[:end].strip() for end in sorted(set(ends)) if end >= 0]
+    readings.append(rest.rstrip(";,&| \t"))
+    return [reading for reading in readings if reading.strip("=")]
+
+
+def pairs(text):
+    """[(key, readings, whether the key may be shown)] of the `key=value` pairs
+    of `text`. Behind a password that is not quoted, what looks like the next key
+    may be part of it."""
+    out, doubtful = [], False
+    for match in PAIR.finditer(text):
+        key = match.group(1) or match.group(2)
+        out.append((key, pair_readings(text[match.end():]),
+                    not doubtful or compacted(key) in HARMLESS_KEYS))
+        quoted = text[match.end():].lstrip()[:1] in ("'", '"', "{")
+        doubtful = doubtful or compacted(key).endswith(NAMING_ENDINGS) and not quoted
+    return out
+
+
+def key_parts(key, value):
+    """The parts of a value that its key says are there."""
+    whole = compacted(key)
+    if whole in HOST_KEYS and "://" not in value:
+        # tcp:host,1433 and host\instance, as SQL Server writes them.
+        value = re.sub(r"\A(tcp|np):|,\d+\Z", "", value).partition("\\")[0]
+        parts = []
+        for host in value.split(","):
+            host = host.strip()
+            if BRACKETED.match(host):
+                host = BRACKETED.match(host).group(1)
+            elif host.count(":") == 1:
+                host = host.partition(":")[0]
+            if host and not host.startswith(("/", ".", "(")):
+                parts.extend(server_parts(host))
+        return parts
+    if whole in USER_KEYS:
+        return user_parts(value)
+    return listed_parts(value, key)
 
 
 def user_parts(user):
@@ -768,6 +923,12 @@ def authority_parts(authority):
 
 def server_name(word, name):
     """The server name of one word that holds nothing else, or None."""
+    bracketed = BRACKETED.match(word)
+    if bracketed and is_ip_address(bracketed.group(1)):
+        return bracketed.group(1)
+    word = word.strip("[]")
+    if ":" in word and is_ip_address(word):
+        return word
     if not word.startswith("/"):
         word = word.partition("/")[0]
     # A wildcard or a leading dot, as lists of allowed hosts write a domain.
@@ -793,7 +954,7 @@ def listed_parts(value, name):
     holds nothing but server names."""
     parts = []
     for item in re.split(r"[,;|]", value):
-        words = [word.strip("\"'<>()[]{}") for word in item.split()]
+        words = [word.strip("\"'<>(){}") for word in item.split()]
         words = [word for word in words if word and "://" not in word]
         for word in words:
             if not USER_AT.match(word):
@@ -829,8 +990,15 @@ def addresses_in(value):
     return found
 
 
+def address_tail(url):
+    """What of an address with a scheme holds pairs: its query and what follows."""
+    rest = URL.match(url).group(1)
+    start = re.search(r"[?#;]", rest)
+    return rest[start.start():] if start else ""
+
+
 def url_parts(url):
-    """The parts of one address with a scheme."""
+    """The parts of the server and the user of one address with a scheme."""
     rest = URL.match(url).group(1)
     authority = re.split(r"[/?#;]", rest, maxsplit=1)[0]
     parts = authority_parts(authority)
@@ -839,30 +1007,17 @@ def url_parts(url):
         # reading is compared as well.
         userinfo, _, after = rest.rpartition("@")
         parts.extend(authority_parts(userinfo + "@" + re.split(r"[/?#]", after, maxsplit=1)[0]))
-    for key, found in QUERY_PART.findall(rest):
-        key = key.lower()
-        if key in ("host", "hostaddr", "server"):
-            for host in found.split(","):
-                if host and not host.startswith(("/", ".", "(")):
-                    parts.extend(server_parts(host))
-        else:
-            parts.append((found, "user" if key == "user" else "password", False))
-    if ";" in rest:
-        parts.extend(pair_parts(rest.partition(";")[2] + ";"))
     return parts
 
 
 def address_parts(value, name):
-    """The parts of a value: of each address in it, of its `key=value` pairs, of
-    its server names, and of a user name or user:password, which the setting's
-    name says it is."""
+    """The parts of a value: of each address in it, of its server names, and of a
+    user name or user:password, which the setting's name says it is."""
     parts = []
     for address in addresses_in(value):
         parts.extend(url_parts(address))
     if not URL.match(value):
-        pairs = pair_parts(value)
-        parts.extend(pairs)
-        if not pairs and USER_SETTING.search(name) and not re.search(r"[\s:/@]", value):
+        if not PAIR.search(value) and USER_SETTING.search(name) and not re.search(r"[\s:/@]", value):
             return parts + user_parts(value)
         if PAIR_SETTING.search(name) and re.match(r"[^\s/@:]+:[^\s@]+\Z", value):
             user, _, password = value.partition(":")
@@ -870,26 +1025,115 @@ def address_parts(value, name):
     return parts + listed_parts(value, name)
 
 
+def list_items(line, name):
+    """What a list holds, its pairs and addresses apart. Where the setting's name
+    says several secrets, a space separates them too."""
+    if URL.match(line):
+        return []
+    several = bool(SEVERAL_SECRETS.search(name))
+    pieces = re.split(r"[\s,;|]+" if several else r"[,;|]", line)
+    if len(pieces) < 2:
+        return []
+    items = [piece.strip(" \t\"'<>()[]{}") for piece in pieces]
+    return [item for item in items
+            if item and "=" not in item.rstrip("=") and "://" not in item
+            and (several or not re.search(r"\s", item))]
+
+
+def fragments_of(line, name):
+    """[(key, readings, whether the key may be shown)] of one line: the pairs of
+    a connection string or of an address's query, and, with no key, the items of
+    a list."""
+    out = []
+    texts = [address_tail(address) for address in addresses_in(line)]
+    if not URL.match(line):
+        out.extend(pairs(line))
+        out.extend((None, [item], False) for item in list_items(line, name))
+    for text in texts:
+        out.extend(pairs(text))
+    return out
+
+
 def json_members(text):
-    """[(key, string)] of a value that is a JSON object or list, else None."""
+    """[(key, string, whether a key above names a secret)] of a value that is a
+    JSON object or list, else None. A key that looks generated is a value too."""
     if text[:1] not in ("{", "["):
         return None
     try:
         data = json.loads(text)
     except (ValueError, RecursionError):
         return None
-    pending, members = [("", data)], []
+    pending, members = [(None, data, False)], []
     while pending:
-        key, item = pending.pop()
+        key, item, above = pending.pop()
         if isinstance(item, dict):
-            pending.extend(item.items())
+            for inner, value in item.items():
+                pending.append((inner, value, above or (key is not None and names_a_secret(key))))
+                if looks_generated(inner):
+                    members.append((None, inner, True))
         elif isinstance(item, list):
-            pending.extend((key, inner) for inner in item)
+            pending.extend((key, inner, above) for inner in item)
         elif isinstance(item, str):
-            members.append((key, item))
+            members.append((key, item, above))
         elif isinstance(item, int) and not isinstance(item, bool):
-            members.append((key, str(item)))
+            members.append((key, str(item), above))
     return members
+
+
+def loose_members(text):
+    """The members of braces that are not JSON: a comma too many, other quotes."""
+    if text[:1] not in ("{", "["):
+        return []
+    return [(match.group(1), next(g for g in match.groups()[1:] if g is not None), False)
+            for match in LOOSE_MEMBER.finditer(text)]
+
+
+def from_base64(token):
+    """The text `token` holds in base64, of either alphabet, or None."""
+    body = token.rstrip("=").replace("-", "+").replace("_", "/")
+    if len(body) % 4 == 1:
+        return None
+    # Most runs of letters hold no text, and raising for each is slow.
+    text = base64.b64decode(body + "=" * (-len(body) & 3)).decode("utf-8", "replace")
+    if not text or "\ufffd" in text or not text.translate(LINE_ENDS).isprintable():
+        return None
+    return text
+
+
+def unescaped(line):
+    """`line` with its backslash escapes read."""
+    line = re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m.group(1), 16)), line)
+    return re.sub(r"\\(.)", r"\1", line)
+
+
+def decodings(line):
+    """What `line` says once percent, backslash, HTML or compose escapes are read."""
+    out = []
+    if "%" in line:
+        out.extend((urllib.parse.unquote(line), urllib.parse.unquote_plus(line)))
+    if "\\" in line:
+        out.append(unescaped(line))
+    if "&" in line:
+        out.append(html.unescape(line))
+    if "$$" in line:
+        out.append(line.replace("$$", "$"))
+    return [text for text in out if text != line]
+
+
+def spellings(line):
+    """Every other way the text of `line` may be meant, as lines. NUL bytes are
+    left out first, as UTF-16 text has them. A line a tenth of which is no UTF-8
+    is binary, and is meant only as written."""
+    line = line.replace("\0", "")
+    if len(NOT_UTF8.findall(line)) * 10 > len(line):
+        return []
+    out = decodings(line)
+    for token in BASE64.findall(line):
+        text = from_base64(token)
+        if text is not None:
+            out.append(text)
+            out.extend(decodings(text))
+    return [text.rstrip("\r") for text in out]
 
 
 class Candidate:
@@ -909,17 +1153,22 @@ def lowered(text):
     return text.translate(ASCII_LOWER)
 
 
-def line_parts(line, name):
-    """The parts of one line of a value, percent-decoded ones too."""
-    out = []
-    for text, part, fold in address_parts(line, name):
-        out.append((text, part, fold))
+def line_parts(line, name, secret_above, left):
+    """The parts of one line of a value: of its addresses and server names, and
+    what stands under its keys and in its lists. What is left out goes to `left`
+    as (key, reason)."""
+    out = list(address_parts(line, name))
+    for key, readings, showable in fragments_of(line, name):
+        for number, text in enumerate(readings):
+            out.extend(key_parts(key, text) if key is not None else [])
+            reason = left_out(key, text, secret_above)
+            if reason is None:
+                out.append((text, "value under a key" if key is not None else "item of the list", False))
+            elif number == 0 and len(text) >= SHORTEST:
+                left.add((key if showable or key is None else "a key", reason))
+    for text, part, fold in list(out):
         if "%" in text:
             out.append((urllib.parse.unquote(text), part, fold))
-    if SEVERAL_SECRETS.search(name):
-        items = [item.strip("\"'[]{}") for item in re.split(r"[\s,;|]+", line)]
-        if len(items) > 1:
-            out.extend((item, "item of the list", False) for item in items if item)
     return out
 
 
@@ -927,11 +1176,13 @@ def lines_of(text):
     return [line.strip() for line in text.split("\n")]
 
 
-def candidates_of(name, readings, literal=False):
+def candidates_of(name, readings, literal=False, left=None):
     """Every (text, kind, fold) of one setting that could be compared: each line
-    of the value, and each part of a line that is an address. A value that is
-    JSON gives its members' parts, and the members that are values themselves."""
+    of the value, and each part of a line. A value that is JSON gives its members,
+    and one that is base64 what it holds."""
     out = []
+    left = set() if left is None else left
+    several = bool(SEVERAL_SECRETS.search(name))
     for reading in readings:
         lines = lines_of(reading)
         kind = "value" if len(lines) == 1 else "line of the value"
@@ -941,16 +1192,26 @@ def candidates_of(name, readings, literal=False):
                 continue
             out.append((line, kind, False))
             if members is None:
-                out.extend(line_parts(line, name))
-        for key, member in members or []:
+                out.extend(line_parts(line, name, several, left))
+            if len(line) >= 16 and BASE64.fullmatch(line):
+                for held in lines_of(from_base64(line) or ""):
+                    if held:
+                        out.append((held, "value held in base64", False))
+                        out.extend(line_parts(held, name, several, left))
+        if members is None:
+            members = loose_members(reading.strip())
+        for key, member, above in members:
             for line in lines_of(member):
                 if ARMOUR.match(line):
                     continue
-                out.extend(line_parts(line, key or name))
-                # An item of a list that has no key is a value where the
-                # setting holds several secrets.
-                if MEMBER_KEY.search(key) or (not key and SEVERAL_SECRETS.search(name)):
+                out.extend(line_parts(line, key or name, above or several, left))
+                if key is not None:
+                    out.extend(key_parts(key, line))
+                reason = left_out(key, line, above or several)
+                if reason is None:
                     out.append((line, "member of the value", False))
+                elif len(line) >= SHORTEST:
+                    left.add((key, reason))
     return [c for c in out if literal or not REFERENCE.match(c[0])]
 
 
@@ -984,6 +1245,8 @@ class Values:
         # What a setting whose name is not shown is called instead: its place.
         self.places = {}
         self.seen = set()
+        # (setting name, key, why) of what is not compared, for the trial run.
+        self.left = set()
 
     def add_file(self, path, parsed, settings):
         self.files.append(path)
@@ -993,11 +1256,18 @@ class Values:
                 self.names.add(name)
             if name in settings["except_names"]:
                 continue
-            found = candidates_of(name, setting.readings, setting.literal)
+            left = set()
+            found = candidates_of(name, setting.readings, setting.literal, left)
             if not setting.public:
                 place = "the setting on line %d of %s" % (setting.line, path)
                 self.places[place] = setting.line
                 name = place
+            for key, reason in left:
+                if key is None:
+                    key = "an item of a list"
+                elif looks_generated(key):
+                    key = "a key"
+                self.left.add((name, key, reason))
             for text, kind, fold in found:
                 if is_excepted(text, fold, settings["except_values"]):
                     continue
@@ -1021,6 +1291,11 @@ class Values:
         for candidate in self.candidates:
             candidate.name = held.get(candidate.name, candidate.name)
         self.short = [(held.get(name, name), kind, path) for name, kind, path in self.short]
+        # A key can be a value of another setting: it is not named then.
+        keys = sorted({key for _, key, _ in self.left})
+        shown = {keys[at] for at, _, _ in self.find(keys)}
+        self.left = {(held.get(name, name), "a key" if key in shown else key, reason)
+                     for name, key, reason in self.left}
         self.empty = {(held.get(name, name), kind) for name, kind in self.empty}
 
     # --- matching -----------------------------------------------------------
@@ -1032,6 +1307,13 @@ class Values:
         found = self.matches(lines)
         if any("\0" in line for line in lines):
             found |= self.matches([line.replace("\0", "") for line in lines])
+        # And as the text may be meant: encoded, escaped or in base64.
+        origins, others = [], []
+        for at, line in enumerate(lines):
+            for other in spellings(line):
+                origins.append(at)
+                others.append(other)
+        found |= {(origins[at], name, kind) for at, name, kind in self.matches(others)}
         return sorted(found)
 
     def matches(self, lines):

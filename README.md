@@ -103,27 +103,34 @@ name, `accounts` of `accounts.google.com` among them.
 
 ### What is compared
 
-Every value of every `.env`, `.env.*` and `*.env` file, except `.env.example`,
-commented-out settings included. Links to folders are followed. An address, a
-URL or a string of `key=value` pairs, is also split into server name, its first
-label, project id, user and password, each compared on its own, as written and
-percent-decoded. So is every address of a list or of a JSON value, and the
-address's query. These are compared on their own too:
+Every value of every `.env`, `.env.*` and `*.env` file, commented-out settings
+included. Links to folders are followed. Not read: `.env.example`, an editor's
+swap, undo and lock files, and encrypted ones (`.gpg`, `.asc`, `.age`, `.enc`).
 
-- a JSON member whose key names a secret or an identity (`password`, `token`,
-  `key`, `id`, `email`, and the like);
-- each item of a list under a name ending in `KEYS`, `TOKENS`, `SECRETS`,
-  `PASSWORDS` or `CREDENTIALS`;
-- both halves of `user:password` under a name ending in `AUTH`, `CREDENTIALS` or
-  `USERPASS`.
+Each value is compared whole, and so is each part it holds: in an address, a
+URL, a list, `key=value` pairs or JSON, the server name, its first label, project
+id, user, password, and what stands under each key or in each item. Where tools
+would cut a value differently, every cut is compared.
+
+The rule under a key is that the value is compared. Left out are only:
+
+- what stands under a harmless key, such as `sslmode`, `application_name`,
+  `database`, `port` or `region`;
+- plain words and small numbers, such as `require`, `verify-full` or `ReadOnly`,
+  unless the key names a secret or an identity (`password`, `token`, `key`,
+  `user`, `id`, `host` and the like), or the setting's name says it holds several
+  secrets (ending in `KEYS`, `TOKENS`, `SECRETS`, `PASSWORDS` or `CREDENTIALS`).
+
+The trial run lists what is left out. Also not compared: the other labels of a
+server name that name a region or a service, a module path under a name ending
+in `MODULE` or `_APPLICATION`, the tag of an image under a name ending in
+`IMAGE`, the `BEGIN` and `END` lines of a key, and `${NAME}` or `$NAME` outside
+single quotes.
 
 A value or part of 8 or more characters is found anywhere; of 4 to 7, only as a
-whole word; under 4, not at all.
-
-Not compared: the other labels of a server name that name a region or a service,
-a module path under a name ending in `MODULE` or `_APPLICATION`, the tag of an
-image under a name ending in `IMAGE`, the `BEGIN` and `END` lines of a key, and
-`${NAME}` or `$NAME` outside single quotes.
+whole word; under 4, not at all. It is found also where the text spells it
+otherwise: percent-encoded, with backslash escapes, as HTML entities, with `$$`
+for `$`, or in base64, as a Kubernetes `Secret` holds it.
 
 It refuses when it cannot check: an `.env` file that cannot be read or parsed, a
 configured folder or a folder inside one that cannot be searched, broken
@@ -157,7 +164,10 @@ check. Nothing yet stops an agent from doing any of these (AG-284).
   `~/.agent-guards/hooks`. Do not let it write there: put its hook in the
   repository's own `.git/hooks`. With git LFS, run `git lfs update --manual` and
   add the hooks it prints there.
-- A value inside a compressed file is not seen.
+- A value inside a compressed file is not seen, nor one spelled in hex or any
+  way not named above, or split across lines of base64.
+- A repository's own `pre-commit` runs after the check, so a value it stages is
+  committed; the push check catches it.
 - A secret that is a segment of an address's path, as in a webhook URL, is
   compared only as part of the whole address.
 - An all-capitals word written before an `=` in a comment is taken for a

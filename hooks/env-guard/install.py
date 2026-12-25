@@ -153,8 +153,7 @@ def survey(top, skip=(), follow_links=False):
                 if entry.name != ".git" and entry.path not in skip:
                     pending.append(entry.path)
             for entry in others:
-                if (entry.name != ".git" and (envcompare.is_env_name(entry.name) or entry.name == ".env.example")
-                        and not os.path.isdir(entry.path)):
+                if entry.name != ".git" and envcompare.is_env_like(entry.name) and not os.path.isdir(entry.path):
                     files.append(entry.path)
         except OSError:
             unreadable.append(folder)
@@ -218,8 +217,8 @@ def report(found, guard_dir, settings):
     print("Settings folder: %s" % guard_dir)
     section("Folders", [shown(f) for f in settings["folders"]])
     section(".env files that would be compared", [shown(f) for f in found["files"]])
-    section("Left out", ["%s (%s)" % (shown(f), "an example file" if os.path.basename(f) == ".env.example"
-                                      else "excluded") for f in found["left_out"]])
+    section("Left out", ["%s (%s)" % (shown(f), envcompare.why_not_read(os.path.basename(f)) or "excluded")
+                         for f in found["left_out"]])
     section("In the home folder, outside the folders", [shown(f) for f in found["outside"]])
 
     short = set()
@@ -229,6 +228,9 @@ def report(found, guard_dir, settings):
     section("Too short to compare (under %d characters)" % envcompare.SHORTEST,
             ["%s: %s%s" % (name, kind, ", empty" if (name, kind) in empty else "")
              for name, kind in sorted(short)])
+
+    section("Not compared, under a harmless key or as plain words",
+            ["%s: %s (%s)" % entry for entry in sorted(values.left)])
 
     tracked = []
     for name, (kinds, paths) in sorted(found["tracked"].items()):
@@ -271,7 +273,7 @@ def look_around(settings, home, guard_dir):
         "values": values,
         "problems": problems,
         "left_out": sorted(set(named) - set(files)),
-        "outside": [f for f in outside if os.path.basename(f) != ".env.example"],
+        "outside": [f for f in outside if envcompare.is_env_name(os.path.basename(f))],
         "unsearched": unsearched,
         "repos": sorted(set(repos)),
         "own_hooks": own_hooks_paths(sorted(set(repos) | set(home_repos)), hooks),

@@ -168,19 +168,19 @@ ag282_clean() {  # ag282_clean <label> <text> -- nothing of any value is in it
 requirement AG-282.2 <<'REQ'
 - text: An address is split into server, user, password and the project id
   inside a user name or server name, each compared on its own, as written and
-  percent-decoded. A value is read for every address it holds -- a list, a JSON
-  object or list, pairs written `key=value`, the query of an address, server
-  names with or without a path -- and a JSON member under a key that names a
-  secret or an identity, an item of a list where the setting's name says
-  several secrets, and both halves of `user:password` are compared too. A
-  setting whose name says it is a user name is split as one, and after an `@`
-  a user name holds a server. The first label of a server name is always a
-  part; a later label only when it is a project id, so `pooler`, a region and
-  the provider's domain pass; the labels of an IP address are not compared.
-  Server names are compared without regard to case, everything else exactly.
-  A module path, an image's name and tag and the armour lines of a key are no
-  parts. An unquoted or double-quoted part that is only a variable reference is
-  not compared.
+  percent-decoded. A value is read for every address it holds, and for what
+  stands under its keys and in its lists: the pairs of a connection string, the
+  query of an address, the members of JSON, server names with or without a path.
+  A value under a key is compared, except under a harmless key, or where it is
+  plain words under a key that names no secret and no identity and below none
+  that does; an item of a list likewise. A setting whose name says it is a user
+  name is split as one, and after an `@` a user name holds a server. The first
+  label of a server name is always a part; a later label only when it is a
+  project id, so `pooler`, a region and the provider's domain pass; the labels
+  of an IP address are not compared. Server names are compared without regard to
+  case, everything else exactly. A module path, an image's name and tag and the
+  armour lines of a key are no parts. An unquoted or double-quoted part that is
+  only a variable reference is not compared.
 - from: AG-282
 - kind: defect-permitting
 - status: active
@@ -361,8 +361,11 @@ requirement AG-282.5 <<'REQ'
   compared; after a space and outside quotes a `#` is read both as a comment and
   as part of the value, except that a `#` and a space where the value would
   start is a comment alone; a setting that occurs twice counts with both values.
-  A token that only ends in `=` is no setting: in a comment it is compared
-  itself, elsewhere the line cannot be parsed.
+  Where tools would end a value or a pair elsewhere -- at a separator, before the
+  next key, where a shell ends a command -- every reading is compared, and so are
+  the assignments after the first on an `export` line or behind a quoted value.
+  A token that only ends in `=`, base64 by its letters and length, is compared
+  itself and is no error.
 - from: AG-282
 - kind: defect-permitting
 - status: active
@@ -843,13 +846,14 @@ ag282_refused 'a push to a URL is checked' 'u.txt:1: API_TOKEN' "$AG282_TOKEN"
 requirement AG-282.9 <<'REQ'
 - text: The values of every `.env`, `.env.*` and `*.env` file of the configured
   folders, those reached through a link among them, are compared, whichever
-  repository is committed to, but not those of `.env.example`, of a file or a
-  folder above it that the owner excludes, or of git's own refs and logs; a
-  folder of such a name is no file, and a link that leads to itself stops
-  nothing. The files of the repository being committed to, in all its work
-  trees, a submodule's among them, are looked up at every check. The rest come
-  from a stored list of paths, refreshed without making a check wait, so a new
-  file in another repository counts after the next refresh.
+  repository is committed to, but not those of `.env.example`, of an editor's
+  swap, undo or lock file, of an encrypted one, of a file or a folder above it
+  that the owner excludes, or of git's own refs and logs; a folder of such a name
+  is no file, and a link that leads to itself stops nothing. The files of the
+  repository being committed to, in all its work trees, a submodule's among
+  them, are looked up at every check. The rest come from a stored list of paths,
+  refreshed without making a check wait, so a new file in another repository
+  counts after the next refresh.
 - from: AG-282
 - kind: defect-permitting
 - status: active
@@ -991,10 +995,6 @@ ag282_refused 'text after a closing quote' 'src/app/broken.env, line 1'
 printf 'A=1\nB=a\0b\n' > "$AG282_HOME/src/app/broken.env"
 ag282_tries
 ag282_refused 'a file with a NUL byte' 'src/app/broken.env, line 2'
-printf 'OK=1\nc2VjcmV0c2VjcmV0c2VjcmV0MTIzNA==\n' > "$AG282_HOME/src/app/broken.env"
-ag282_tries
-ag282_refused 'a key on a line of its own is no setting' 'src/app/broken.env, line 2' \
-  c2VjcmV0c2VjcmV0c2VjcmV0MTIzNA
 rm -f "$AG282_HOME/src/app/broken.env"
 mkfifo "$AG282_HOME/src/app/fifo.env"
 ag282_tries
@@ -1344,7 +1344,7 @@ ag282_clean 'a server name and its label excepted in another case' 'vm-mu3.germa
 ag282_machine names
 ag282_repo app
 AG282_B64=c2VjcmV0c2VjcmV0c2VjcmV0MTIzNA
-AG282_B64_ONE=MIIfakeFAKE9fakeFAKE9fakeFAKE9fake
+AG282_B64_ONE=MIIfakeFAKE9fakeFAKE9fakeFAKE9fakex
 cat > "$AG282_HOME/src/app/.env" <<ENVFILE
 DB_HOST=db-9.acmecorp.invalid
 # db-9.acmecorp.invalid = the production server
@@ -1358,9 +1358,9 @@ SVC=svc-acct-mu77
 # AKIAMADEUP7EXAMPLE9X = old id
 KEY_ID=AKIAMADEUP7EXAMPLE9Y
 AKIAMADEUP7EXAMPLE9Y=used-before-made-up
-# qwertzuiopasdfghjklyxcv==
-# qazwsxedcrfvtgbyhnujmikolpqazwsxedcrfv=
-# aB3dE6gHj=
+# qwertzuiopasdfghjklyxc==
+# qazwsxedcrfvtgbyhnujmikolpqazwsxedcrfvt=
+# aB3dE6gHj7k = old
 my.dotted.key=dotted-value-made-up
 my.dotted.empty=
 Auth0ClientSecretOfTheApp=
@@ -1403,9 +1403,9 @@ ag282_unnamed 'a key id in such a comment' 10 'AKIAMADEUP7EXAMPLE9X'
 req AG-282.4
 ag282_found 'a key id that is also written before a =' KEY_ID 'AKIAMADEUP7EXAMPLE9Y'
 req AG-282.5
-ag282_unnamed 'a long token with padding and no digit' 13 'qwertzuiopasdfghjklyxcv=='
-ag282_unnamed 'a very long word with one =' 14 'qazwsxedcrfvtgbyhnujmikolpqazwsxedcrfv='
-ag282_unnamed 'a shorter one of both cases, digits in two places' 15 'aB3dE6gHj='
+ag282_unnamed 'a long token with padding and no digit' 13 'qwertzuiopasdfghjklyxc=='
+ag282_unnamed 'a very long word with one =' 14 'qazwsxedcrfvtgbyhnujmikolpqazwsxedcrfvt='
+ag282_unnamed 'a shorter one of both cases, digits in two places, before a description' 15 'aB3dE6gHj7k'
 ag282_found 'the last line of a commented-out key block' MULTI \
   'QWJjZEVmMTIzNEFiY2RFZjEyMzRBYmNkRWYxMjM0=='
 req AG-282.2
@@ -1671,6 +1671,239 @@ ag282_commit q.txt "$AG282_TOKEN"
 ag282_in app env PATH="$AG282_HOME/nocat:$AG282_PATH" git push -q origin unread
 ag282_refused 'what git sends the push hook cannot be read' 'could not be read' "$AG282_TOKEN"
 
+# --- review of PR #285, round 2 ----------------------------------------------------
+# A value under a key nobody recognised is compared. What is left out is a
+# harmless key, or plain words, and the trial run names it.
+
+ag282_machine keys
+ag282_repo app
+cat > "$AG282_HOME/src/app/.env" <<'ENVFILE'
+TURSO=libsql://mydb-mu7.example.invalid?authToken=eyJhbGciOi.mu.def
+QUERY=https://h-qs.corp.invalid/x?auth_token=authtok-made-up-1&passwd=hunter2hunter&api-key=k12345678&deploy_ref=dpl-7Hq2x9&sslmode=verify-full
+AI=InstrumentationKey=1111aaaa-22bb-33cc;IngestionEndpoint=https://eu-mu9.in.monitor.invalid/
+API_KEYS={"openai":"sk-abcdef-123456789"}
+CONFIG={"apiKeys":["sk-conf-987654321"]}
+PAIRS=primary=db-one-mu.corp.invalid,replica=db-two-mu.corp.invalid
+NOVEL=Endpoint=h-np.corp.invalid;Warehouse=wh9x7-made-up;Mode=ReadOnly;Application Name=Reporting9Svc77
+NOVEL_JSON={"tenant_ref":"tnt-4411-made-up","level":"warning","pairing":"correct-horse","unit":"image/png","schema":"Sch3ma77x"}
+UNDER_SECRET={"password":"sunflower"}
+SEVERAL_TOKENS={"first":"plainsecretword"}
+KEYED={"sk-4eC39HqLyjMADEUP9zz":"team"}
+MIXED_LIST=item-9x7q2-mu,second,third
+PASSED={"db_pass":"moonbeam","ids":"starlight","clientId":"sunshine"}
+TOOL={"authtoken":"sunbeam"}
+NESTED={"api_keys":{"openai":"plainwordx"}}
+PROSE=correcthorse batterystaple purple
+LONG_PAIRS=a=four-plain-words-here;b=qwertyuiopasdfgh;c=AbCdEfGh;d=123456789
+USERED=Server=s2-mu.corp.invalid;User Id=role.projref9mu;x=1
+JSON_USER={"user":"role.projref8mu"}
+SPACED_KEYS=spaced-key-one-mu9 spaced-key-two-mu9
+GREETING=Hello, welcome to the app, world!
+LOOSE_KEY={'sk-4eC39HqLyjMADEUP9yy':'team',}
+TENANT=tenant-name-made-up
+BY_TENANT={"tenant-name-made-up":"team"}
+TAILED=Password=pw-cut-mu-9;junk
+DOUBT=Password=ab;Hunterword=sunshine;x=1
+ENVFILE
+AG282_OUT=$(ag282_install --folder "$AG282_HOME/src" --apply); AG282_ST=$?
+req AG-282.2
+tok 'the installer installs over keys nobody listed' 'exit 0' "exit $AG282_ST"
+ag282_found 'a token in a query' TURSO 'eyJhbGciOi.mu.def'
+ag282_found 'another spelling of a token key' QUERY 'authtok-made-up-1'
+ag282_found 'a password under an unlisted spelling' QUERY 'hunter2hunter'
+ag282_found 'a key with a dash' QUERY 'k12345678'
+ag282_found 'a value under a query key nobody knows' QUERY 'dpl-7Hq2x9'
+ag282_found 'an instrumentation key' AI '1111aaaa-22bb-33cc'
+ag282_found 'a key in an object, under any name' API_KEYS 'sk-abcdef-123456789'
+ag282_found 'a key in a list inside an object' CONFIG 'sk-conf-987654321'
+ag282_found 'the first of two servers in pairs with commas' PAIRS 'db-one-mu'
+ag282_found 'the second' PAIRS 'db-two-mu'
+ag282_found 'a value under a pair key nobody knows' NOVEL 'wh9x7-made-up'
+ag282_found 'a value under a JSON key nobody knows' NOVEL_JSON 'tnt-4411-made-up'
+ag282_clean 'plain words under such keys are no values' 'ReadOnly, warning, correct-horse, image/png, verify-full'
+ag282_clean 'a harmless key holds no value, whatever stands under it' 'Reporting9Svc77 Sch3ma77x'
+ag282_found 'a plain word under a key that names a secret' UNDER_SECRET 'sunflower'
+ag282_found 'a plain word in an object whose setting names secrets' SEVERAL_TOKENS 'plainsecretword'
+ag282_found 'a key of an object that is itself a token' KEYED 'sk-4eC39HqLyjMADEUP9zz'
+ag282_found 'an item of a list that is not a plain word' MIXED_LIST 'item-9x7q2-mu'
+ag282_found 'a plain word under a key whose last word names a password' PASSED 'moonbeam'
+ag282_found 'under a plural of such a word' PASSED 'starlight'
+ag282_found 'under a key written in camel case' PASSED 'sunshine'
+ag282_found 'under a key that ends in such a word' TOOL 'sunbeam'
+ag282_found 'under an object whose own key names secrets' NESTED 'plainwordx'
+ag282_found 'a text too long to be plain words' PROSE 'correcthorse batterystaple purple'
+ag282_found 'more than three words' LONG_PAIRS 'four-plain-words-here'
+ag282_found 'a word too long to be plain' LONG_PAIRS 'qwertyuiopasdfgh'
+ag282_found 'letters of both cases that are no words' LONG_PAIRS 'AbCdEfGh'
+ag282_found 'a number too long to be a setting' LONG_PAIRS '123456789'
+ag282_found 'the project id in a user of a pair' USERED 'projref9mu'
+ag282_found 'the project id in a user of an object' JSON_USER 'projref8mu'
+ag282_found 'the second of keys with a space between' SPACED_KEYS 'spaced-key-two-mu9'
+ag282_found 'a password before a semicolon that no pair follows' TAILED 'pw-cut-mu-9'
+ag282_clean 'the words of a greeting are no values' 'say Hello to the world'
+ag282_clean 'nor its phrase' 'welcome to the app'
+ag282_clean 'a pair of a connection string is no item of a list' 'Mode=ReadOnly'
+req AG-282.13
+AG282_OUT=$(ag282_install); AG282_ST=$?
+tok 'a trial run over them succeeds' 'exit 0' "exit $AG282_ST"
+# ag282_section is defined with the installer's checks, further down.
+AG282_SAID=$(printf '%s\n' "$AG282_OUT" | awk 'index($0, "Not compared") == 1 { f = 1; next } /^[^ ]/ { f = 0 } f')
+holds 'it names a plain word it left out, by its key' "$AG282_SAID" '  NOVEL: Mode (plain words)'
+holds 'and a harmless key' "$AG282_SAID" '  NOVEL: Application Name (a harmless key)'
+holds 'and a member of an object' "$AG282_SAID" '  NOVEL_JSON: level (plain words)'
+lacks 'a key that looks generated is not named' "$AG282_OUT" 'sk-4eC39HqLyjMADEUP9yy'
+lacks 'nor a key that is a value' "$AG282_OUT" 'tenant-name-made-up'
+lacks 'nor what may be part of a password before it' "$AG282_OUT" 'Hunterword'
+holds 'which is named as a key' "$AG282_SAID" '  DOUBT: a key (plain words)'
+holds 'and a plain item of a list' "$AG282_SAID" '  MIXED_LIST: an item of a list (plain words)'
+lacks 'and no value of them' "$AG282_OUT" 'Reporting9Svc77'
+
+# --- the pieces of a value are cut where any tool would cut them --------------------
+
+ag282_machine cuts
+ag282_repo app
+cat > "$AG282_HOME/src/app/.env" <<'ENVFILE'
+REDIS=myredis77-mu.redis.cache.windows.net:6380,password=Zk3abcdefGhijkl9=,ssl=True
+SQL=Server=s-mu.corp.invalid;Password="p;wsecret99";Database=x
+ODBC=Driver={ODBC Driver 18};Pwd={br;ace-made-up};
+HOST6=[2001:db8::77aa]:5432
+BARE6=2001:db8::88bb
+SHELL_PW=abcd1234xy; export SHELL_PW
+export FOO=barbarbar1 BAZ=quxquxqux2
+export QFOO="quoted first mu" QBAZ="quoted second mu"
+QSH="semi-quoted-mu"; export QSH
+LOOSE={"password":"pw-mu-5555",}
+SINGLE_JS={'password':'pw-mu-6666'}
+LIBPQ=host=h-lq.corp.invalid password=lqpw-made-up user=lq-user-mu
+COMMA_PW=password=ab,cdefgh99-mu
+HEAD=head-made-up-part;retries=3
+export FIRST_ONE=first-made-up-1 SECOND_ONE=sunflowers
+export THIRD_ONE=third-made-up-1 lowerpart=lower-made-up-9
+ENVFILE
+AG282_OUT=$(ag282_install --folder "$AG282_HOME/src" --apply); AG282_ST=$?
+req AG-282.5
+tok 'the installer reads every one of these cuts' 'exit 0' "exit $AG282_ST"
+ag282_found 'a password before a comma and the next pair' REDIS 'Zk3abcdefGhijkl9='
+ag282_found 'a quoted password that holds a semicolon' SQL 'p;wsecret99'
+ag282_found 'a braced one' ODBC 'br;ace-made-up'
+ag282_found 'an IPv6 address in brackets with a port' HOST6 '2001:db8::77aa'
+ag282_found 'a bare IPv6 address' BARE6 '2001:db8::88bb'
+ag282_found 'a value before ; export' SHELL_PW 'abcd1234xy'
+ag282_found 'the first of two assignments after export' FOO 'barbarbar1'
+ag282_found 'the second' BAZ 'quxquxqux2'
+ag282_found 'the first of two quoted ones' QFOO 'quoted first mu'
+ag282_found 'the second quoted one' QBAZ 'quoted second mu'
+ag282_found 'a quoted value before ; export' QSH 'semi-quoted-mu'
+ag282_clean 'the shell words after it are no values' 'export SHELL_PW and export QSH'
+ag282_found 'a password in JSON with a trailing comma' LOOSE 'pw-mu-5555'
+ag282_found 'a password in single-quoted braces' SINGLE_JS 'pw-mu-6666'
+ag282_found 'a password between spaced pairs' LIBPQ 'lqpw-made-up'
+ag282_found 'the user after it' LIBPQ 'lq-user-mu'
+ag282_found 'a password that holds a comma, whole' COMMA_PW 'ab,cdefgh99-mu'
+ag282_found 'what stands before the first pair' HEAD 'head-made-up-part'
+ag282_found 'a plain word an export line assigns second' SECOND_ONE 'sunflowers'
+req AG-282.4
+ag282_scan 'lower-made-up-9'
+holds 'what stands before a later = in lower case is no name that is shown' "$AG282_OUT" \
+  'the setting on line'
+lacks 'and it is not in the output' "$AG282_OUT" 'lowerpart'
+req AG-282.5
+
+# --- one value, spelled otherwise ----------------------------------------------------
+
+requirement AG-282.14 <<'REQ'
+- text: A value is found also where the text spells it otherwise:
+  percent-encoded, with backslash escapes, as HTML entities, with `$$` for `$`,
+  or in base64; and a value an `.env` file holds in base64 is found written
+  plainly.
+- from: AG-282
+- kind: defect-permitting
+- status: active
+REQ
+shape_pin 'AG-282.14'
+
+ag282_machine spelled
+ag282_repo app
+cat > "$AG282_HOME/src/app/.env" <<'ENVFILE'
+DB_PASSWORD=Pw@rd/Zq81xx
+AMP_PASSWORD=a&b<c-made-up
+DOLLAR_PASSWORD='pa$word-made-up'
+PLAIN_TOKEN=plain-token-made-up
+UNI_PASSWORD=Ünï-made-up-pw
+ENCODED_PASSWORD=ZG9ja2VyLW1hZGUtdXAtcGFzcw==
+SPACED_PASSWORD=spaced made up pw
+ENVFILE
+AG282_OUT=$(ag282_install --folder "$AG282_HOME/src" --apply); AG282_ST=$?
+req AG-282.14
+tok 'the installer installs over the values spelled otherwise' 'exit 0' "exit $AG282_ST"
+ag282_b64() { printf '%s' "$1" | base64 -w0; }
+ag282_found 'percent-encoded in an address' DB_PASSWORD 'postgres://u:Pw%40rd%2FZq81xx@h/db' 'Pw@rd/Zq81xx'
+ag282_found 'percent-encoded in lower case' DB_PASSWORD 'Pw%40rd%2fZq81xx' 'Pw@rd/Zq81xx'
+ag282_found 'a space written as + in a query' SPACED_PASSWORD 'q=spaced+made+up+pw&x=%31' 'spaced made up pw'
+ag282_found 'with an escaped slash, as JSON may' DB_PASSWORD '"Pw@rd\/Zq81xx"' 'Pw@rd/Zq81xx'
+ag282_found 'as a unicode escape' UNI_PASSWORD '"\u00dcn\u00ef-made-up-pw"' 'Ünï-made-up-pw'
+ag282_found 'as HTML entities' AMP_PASSWORD 'a&amp;b&lt;c-made-up' 'a&b<c-made-up'
+ag282_found 'with $$ for $, as a compose file writes it' DOLLAR_PASSWORD 'pa$$word-made-up' 'pa$word-made-up'
+ag282_found 'in base64, as a Kubernetes secret holds it' PLAIN_TOKEN \
+  "  token: $(ag282_b64 plain-token-made-up)" plain-token-made-up
+ag282_found 'in base64 of the URL alphabet, unpadded' DB_PASSWORD \
+  "$(ag282_b64 'Pw@rd/Zq81xx??>>' | tr '+/' '-_' | tr -d '=')" 'Pw@rd/Zq81xx'
+ag282_found 'in base64 of a whole file' PLAIN_TOKEN \
+  "$(ag282_b64 "$(printf 'A=1\nTOKEN=plain-token-made-up\n')")" plain-token-made-up
+ag282_found 'percent-encoded inside base64' DB_PASSWORD \
+  "$(ag282_b64 'postgres://u:Pw%40rd%2FZq81xx@h/db')" 'Pw@rd/Zq81xx'
+ag282_found 'a value the .env holds in base64, written plainly' ENCODED_PASSWORD 'docker-made-up-pass'
+printf 'x = Pw%%40rd%%2FZq81xx\n' | iconv -f UTF-8 -t UTF-16 > "$AG282_HOME/src/app/wide.txt"
+ag282_in app git add wide.txt
+ag282_in app git commit -q -m wide
+ag282_refused 'percent-encoded in a UTF-16 file' 'wide.txt:' 'Pw@rd/Zq81xx' 'Pw%40rd%2FZq81xx'
+ag282_reset app
+ag282_clean 'base64 of something else' "$(ag282_b64 'nothing of anyone at all')"
+printf 'data:\n  token: %s\n' "$(ag282_b64 plain-token-made-up)" > "$AG282_HOME/src/app/secret.yaml"
+ag282_in app git add secret.yaml
+ag282_in app git commit -q -m secret
+ag282_refused 'a commit of such a manifest' 'secret.yaml:2: PLAIN_TOKEN' plain-token-made-up \
+  "$(ag282_b64 plain-token-made-up)"
+ag282_reset app
+
+# --- what an editor leaves, and what is encrypted ------------------------------------
+
+ag282_machine editors
+ag282_repo app
+printf 'API_TOKEN=%s\n' "$AG282_TOKEN" > "$AG282_HOME/src/app/.env"
+printf 'b0VIM\0\0binary' > "$AG282_HOME/src/app/.env.swp"
+printf 'b0VIM\0\0binary' > "$AG282_HOME/src/app/.env.local.swo"
+printf 'Vim\x9fUnDo\0\0' > "$AG282_HOME/src/app/.env.un~"
+printf '\0kate' > "$AG282_HOME/src/app/.env.kate-swp"
+printf '\x85\x02\0\x0e' > "$AG282_HOME/src/app/.env.gpg"
+printf 'Salted__\0\0\0' > "$AG282_HOME/src/app/.env.enc"
+printf -- '-----BEGIN AGE ENCRYPTED FILE-----\nabc\n' > "$AG282_HOME/src/app/.env.age"
+printf -- '-----BEGIN PGP MESSAGE-----\n\nabc\n' > "$AG282_HOME/src/app/prod.env.asc"
+ln -s 'someone@host.invalid.4242:1' "$AG282_HOME/src/app/.#.env"
+printf 'OLD_TOKEN=backup-made-up-token\n' > "$AG282_HOME/src/app/.env.local~"
+printf 'Auth0M2MClientId=\nS3V4Signature=\nOAuth2ClientV2Id=\nSOME_SEPARATOR==\n' \
+  > "$AG282_HOME/src/app/blank.env"
+printf 'OAuth2ClientV2Ids12=\nAuth0M2MClientIdForTheApp2=\n' >> "$AG282_HOME/src/app/blank.env"
+printf 'c2VjcmV0c2VjcmV0c2VjcmV0MTIzNA==\n' > "$AG282_HOME/src/app/bare.env"
+AG282_OUT=$(ag282_install --folder "$AG282_HOME/src" --apply); AG282_ST=$?
+req AG-282.9
+tok 'swap, undo, lock and encrypted files stop nothing' 'exit 0' "exit $AG282_ST"
+ag282_write app a.txt 'Auth0M2MClientId S3V4Signature OAuth2ClientV2Id SOME_SEPARATOR' \
+  'OAuth2ClientV2Ids12 Auth0M2MClientIdForTheApp2'
+ag282_in app git commit -q -m clean
+ag282_passes 'a commit beside them, with blank settings whose names look generated'
+ag282_found 'an editor'"'"'s backup is read' OLD_TOKEN 'backup-made-up-token'
+req AG-282.5
+ag282_scan 'c2VjcmV0c2VjcmV0c2VjcmV0MTIzNA=='
+holds 'a key on a line of its own is compared' "$AG282_OUT" 'line 1: the setting on line 1 of '
+ag282_leak 'and not shown' c2VjcmV0c2VjcmV0c2VjcmV0MTIzNA
+req AG-282.13
+AG282_OUT=$(ag282_install); AG282_ST=$?
+AG282_SAID=$(printf '%s\n' "$AG282_OUT" | awk 'index($0, "Left out") == 1 { f = 1; next } /^[^ ]/ { f = 0 } f')
+holds 'the trial run says why an editor'"'"'s file is left out' "$AG282_SAID" \
+  "$AG282_HOME/src/app/.env.swp (an editor's file)"
+holds 'and an encrypted one' "$AG282_SAID" "$AG282_HOME/src/app/.env.gpg (an encrypted file)"
+
 # --- the repository's own hooks ---------------------------------------------------
 
 requirement AG-282.12 <<'REQ'
@@ -1826,11 +2059,12 @@ holds 'and it is that hook that spoke' "$AG282_OUT" 'own push-to-checkout'
 
 requirement AG-282.13 <<'REQ'
 - text: The installer's trial run changes nothing and says what would be
-  compared: the files found, those left out, those in the home folder outside
-  the configured folders, the settings and parts too short to compare, the
-  settings whose values already occur in tracked files, the repositories whose
-  tracked files it could not list, and those with a `core.hooksPath` of their
-  own, naming settings and never values, whatever bytes a path holds. `--apply`
+  compared: the files found, those left out and why, those in the home folder
+  outside the configured folders, the settings and parts too short to compare,
+  what is not compared under a harmless key or as plain words, the settings
+  whose values already occur in tracked files, the repositories whose tracked
+  files it could not list, and those with a `core.hooksPath` of their own, naming
+  settings and keys and never values, whatever bytes a path holds. `--apply`
   refuses, and changes nothing, while the computer-wide `core.hooksPath` is
   something else or a file cannot be read or parsed; it claims no full coverage
   while a repository sets its own; run again it changes nothing when nothing is
@@ -1853,6 +2087,7 @@ printf 'CACHE_IP=192.168.100.200:6379\n' >> "$AG282_HOME/src/app/.env"
 printf 'X=1\n' > "$AG282_HOME/src/app/.env.example"
 printf 'LEFT=left-made-up-token\n' > "$AG282_HOME/src/left/.env"
 printf 'HOMELY=home-made-up-token\n' > "$AG282_HOME/outside.env"
+printf 'X=1\n' > "$AG282_HOME/.env.example"
 ( cd "$AG282_HOME/src/other" && printf 'token = %s\nhost = tracked-host-mu\n' "$AG282_TOKEN" > seen.py \
     && ag282_env git add seen.py && ag282_env git commit -q -m seen )
 ag282_env git -C "$AG282_HOME/src/other" config core.hooksPath .githooks
