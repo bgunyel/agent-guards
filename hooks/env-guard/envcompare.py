@@ -887,8 +887,9 @@ LINE_ENDS = str.maketrans("", "", "\r\n\t")
 SURROGATES = re.compile("([\ud800-\udbff])([\udc00-\udfff])")
 # A setting of this name holds a user name, which can look like a server's.
 USER_SETTING = re.compile(r"(user|user_?name|uid|login)\Z", re.IGNORECASE)
-# A setting of this name holds a module path, which can look like a server's.
-MODULE_SETTING = re.compile(r"(module|_application)\Z", re.IGNORECASE)
+# A setting of this name holds a module path or a class name, which can look
+# like a server's.
+MODULE_SETTING = re.compile(r"(module|_application|class|class_?name)\Z", re.IGNORECASE)
 # A setting of this name holds an image, whose name:tag can look like server:port.
 IMAGE_SETTING = re.compile(r"image\Z", re.IGNORECASE)
 # A setting of this name holds several secrets, each one written on its own too.

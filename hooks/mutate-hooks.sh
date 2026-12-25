@@ -1471,6 +1471,7 @@ env-guard-submodule-log-read-as-the-writers-text%env-guard/envhook.py%s/if below
 env-guard-merged-tags-tagger-compared%env-guard/envhook.py%s/elif line\.startswith(b" tagger "):$/elif False:/%AG-282.8%caught
 env-guard-record-of-a-failed-refresh-names-a-value%env-guard/envcompare.py%s/^                problems = \[values\.shown(.*$/                pass/%AG-282.11%caught
 env-guard-refresh-that-runs-long-refused%env-guard/envcompare.py%s/ and not refresh_running(guard_dir):$/:/%AG-282.10%caught
+env-guard-class-name-read-as-server%env-guard/envcompare.py%s/|class|class_?name)/)/%AG-282.2%caught
 selftest-anchor-that-matches-nothing%lib/command-scan.sh%s/CS_NO_SUCH_VARIABLE_IS_DEFINED_HERE/x/%FR-4%did-not-apply
 selftest-registered-against-the-wrong-requirement%lib/command-scan.sh%/^CS_WRAP_OPTION_WORDS=/s/nohup|//%GH-100%survived
 MUTATIONS

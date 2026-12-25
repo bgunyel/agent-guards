@@ -178,7 +178,7 @@ requirement AG-282.2 <<'REQ'
   label of a server name is always a part; a later label only when it is a
   project id, so `pooler`, a region and the provider's domain pass; the labels
   of an IP address are not compared. Server names are compared without regard to
-  case, everything else exactly. A module path, an image's name and tag and the
+  case, everything else exactly. A module path, a class name, an image's name and tag and the
   armour lines of a key are no parts. An unquoted or double-quoted part that is
   only a variable reference is not compared.
   A key that is not written as a field's name is read as a value is. A project,
@@ -2044,6 +2044,9 @@ EMOJI=pw😀-made-up-x
 HEXED=pw~hex~made~up
 APP_IMAGE=registry-mu77:5000/team/app
 HSM_MODULE=hsm-mu77.corp.invalid
+HANDLER_CLASS=zebrapkg.handlers.Thing
+AUTH_CLASS_NAME=okapipkg.auth.Backend
+LDAP_CLASS=class-mu7.corp.invalid
 ENVFILE
 AG282_OUT=$(ag282_install --folder "$AG282_HOME/src" --apply); AG282_ST=$?
 req AG-282.2
@@ -2062,6 +2065,8 @@ ag282_found 'the default of a variable reference' DB 'fallback-made-up9'
 ag282_found 'such a default inside an address' URL_DEF 'urldefault-made-up'
 ag282_found 'the registry of an image behind a port' APP_IMAGE 'registry-mu77'
 ag282_found 'a hostname under a name that ends in MODULE' HSM_MODULE 'hsm-mu77'
+ag282_clean 'a class name is no server name' 'import zebrapkg and okapipkg'
+ag282_found 'a hostname under a name that ends in CLASS' LDAP_CLASS 'class-mu7'
 req AG-282.14
 ag282_found 'an emoji as JSON escapes it' EMOJI 'pw\ud83d\ude00-made-up-x' 'pw😀-made-up-x'
 ag282_found 'the same as Python escapes it' EMOJI 'pw\U0001F600-made-up-x' 'pw😀-made-up-x'

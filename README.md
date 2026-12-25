@@ -151,10 +151,10 @@ name that says users, keys or passwords, and the default in
 `${NAME:-default}`.
 
 The trial run lists what is left out. Also not compared: the other labels of a
-server name that name a region or a service, a module path under a name ending
-in `MODULE` or `_APPLICATION`, the tag of an image under a name ending in
-`IMAGE`, the `BEGIN` and `END` lines of a key, and `${NAME}` or `$NAME` outside
-single quotes.
+server name that name a region or a service, a module path or class name under
+a name ending in `MODULE`, `_APPLICATION`, `CLASS` or `CLASS_NAME`, the tag of
+an image under a name ending in `IMAGE`, the `BEGIN` and `END` lines of a key,
+and `${NAME}` or `$NAME` outside single quotes.
 
 A value or part of 8 or more characters is found anywhere; of 4 to 7, only as a
 whole word; under 4, not at all. It is found also where the text spells it
