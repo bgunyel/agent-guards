@@ -547,7 +547,7 @@ ag283_repo long
 python3 -I -c 'import sys
 with open(sys.argv[1], "w") as f:
     f.write("a" + ".js" * 200000 + " x://\n")
-    f.write("red-cmadeup0123456789abc." * 20000 + "\n")' "$AG283/long/min.js"
+    f.write(("red" + "-cmadeup0123456789abc.") * 20000 + "\n")' "$AG283/long/min.js"
 ag283_commit long
 AG283_OUT=$(timeout 60 bash "$HOOKS/tools/check-servers.sh" "$AG283/long" 2>&1); AG283_ST=$?
 tok 'very long runs are read within a minute' 'exit 1' "exit $AG283_ST"
