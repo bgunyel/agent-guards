@@ -235,6 +235,13 @@ def marked(line):
     return MARKED.sub(HOLE, line)
 
 
+# A server name is at most 253 characters. A longer run is read by its end, so
+# that no line, however long, is searched more than once over.
+LONGEST = 400
+# A slot written straight behind a name, as in f"https://<name>{path}".
+SLOT_BEHIND = re.compile(r"(?<=[^.\x01])\x01+\Z")
+
+
 def is_hole(label):
     return (not label or HOLE in label or any(mark in label for mark in "*${}<>%[")
             or bool(X_RUN.search(label)) or bool(YOUR.match(label)))
@@ -349,8 +356,10 @@ RUN_CHARACTERS = frozenset("abcdefghijklmnopqrstuvwxyz"
 
 
 def under_provider(name):
-    """(the labels before the domain, the provider) of a name under a provider's
-    database domain, or None. A file's ending behind the name is no part of it."""
+    """(the labels before the domain, the provider, the name) of a name under a
+    provider's database domain, or None. A file's ending behind the name is no
+    part of it."""
+    name = name[-LONGEST:]
     while True:
         for provider in PROVIDERS:
             found = provider.domain.search(name)
@@ -366,7 +375,7 @@ def hosted(run):
     """What a run of a line is, without regard to case: None, not a hosted name;
     (None, None), one with a placeholder where the instance or project stands;
     (name, None), a hosted database's name."""
-    under = under_provider(run.strip(".-_*").lower())
+    under = under_provider(SLOT_BEHIND.sub("", run.strip(".-_*")).lower())
     if under is None:
         return None
     labels, provider, name = under
@@ -378,9 +387,10 @@ def hosted(run):
 
 
 def run_around(line, start, end):
-    while start and line[start - 1] in RUN_CHARACTERS:
+    first, last = max(0, start - LONGEST), min(len(line), end + LONGEST)
+    while start > first and line[start - 1] in RUN_CHARACTERS:
         start -= 1
-    while end < len(line) and line[end] in RUN_CHARACTERS:
+    while end < last and line[end] in RUN_CHARACTERS:
         end += 1
     return line[start:end]
 
@@ -452,12 +462,12 @@ def hosts(token):
 
 def real_server(host):
     """The name of the real-looking server `host` is, or None when it passes."""
-    host = host.strip("[]")
     try:
-        address = ipaddress.ip_address(host.partition("%")[0])
+        address = ipaddress.ip_address(host.strip("[]").partition("%")[0])
     except ValueError:
         pass
     else:
+        host = host.strip("[]")
         address = getattr(address, "ipv4_mapped", None) or address
         if address.is_loopback or any(address in network for network in DOCUMENTATION
                                       if network.version == address.version):
@@ -467,7 +477,14 @@ def real_server(host):
         host = urllib.parse.unquote(host)
     if host.startswith("/"):
         return None
-    host = host.strip(".,:;!?*_~-{}[]").lower()
+    punctuation = ".,:;!?*_~-"
+    host = host.strip(punctuation).lower()
+    # A closing bracket with no opening one is the text's. With one, the two
+    # are a slot, such as {settings.db.host}, and stay to be read as one.
+    for closing, opening in ("}{", "]["):
+        if opening not in host:
+            host = host.rstrip(closing + punctuation)
+    host = SLOT_BEHIND.sub("", host)
     labels = host.split(".")
     if len(labels) < 2 or is_reserved(host):
         return None
@@ -580,13 +597,12 @@ def scan(repository, commit, exceptions_file):
     hidden = masks({f[3] for f in findings} - excepted)
 
     print("server check of commit %s" % commit)
+    # One line a place and rule, however many names stand there.
+    places = dict.fromkeys((path, number, rule) for path, number, rule, _ in findings)
     lines = []
-    for path, number, rule, _ in findings:
-        where = "(the path itself)" if number is None else ":%d" % number
-        line = "found  %s%s  %s" % (shown(path, hidden), " " + where if number is None else where,
-                                    rule)
-        if line not in lines:
-            lines.append(line)
+    for path, number, rule in places:
+        where = " (the path itself)" if number is None else ":%d" % number
+        lines.append("found  %s%s  %s" % (shown(path, hidden), where, rule))
     for line in lines[:MOST_PRINTED]:
         print(line)
     if len(lines) > MOST_PRINTED:

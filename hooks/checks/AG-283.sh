@@ -197,6 +197,8 @@ ag283_case 1 'a server followed by a placeholder path' "redis://$AG283_H/{db}" "
 ag283_case 1 'bold in markdown' "**redis://$AG283_H**" "$AG283_H"
 ag283_case 1 'a placeholder for the port alone' "redis://$AG283_H:{port}/0" "$AG283_H"
 ag283_case 1 'a placeholder elsewhere on the line' "redis://<user>@localhost <x> redis://$AG283_H" "$AG283_H"
+ag283_case 1 'a server a bracket closes behind' "[see redis://$AG283_H] and {url: redis://$AG283_H}"
+ag283_case 1 'a server a slot follows at once' "f\"redis://$AG283_H{suffix}\""
 ag283_batch rule1 'every address of rule 1'
 
 # --- what passes ------------------------------------------------------------
@@ -235,6 +237,9 @@ ag283_case - 'angle brackets' 'postgres://u@<server>:5432/d postgres://<user>:<p
 ag283_case - 'a shell variable' 'redis://$DB_HOST:6379 postgres://u@${DB_HOST}/d'
 ag283_case - 'a variable and a domain of nothing but generic words' 'redis://$HOST.internal.cloud'
 ag283_case - 'braces' 'f"redis://{host}:{port}" mysql://{{ db_host }}/d'
+ag283_case - 'a dotted slot of Python' 'f"postgresql://{u}:{p}@{settings.db.host}:5432/x"'
+ag283_case - 'a call in a slot' 'f"redis://{os.environ.get('"'"'REDIS'"'"')}/0"'
+ag283_case - 'a slot of a Helm chart' 'url: redis://{{.Values.redis.host}}:6379'
 ag283_case - 'a format slot' '"postgres://%s:%s@%s/d" % (u, p, host)'
 ag283_case - 'x for the server' 'mongodb+srv://u@cluster0.xxxxx.mongodb.net/d'
 ag283_case - 'a bracketed placeholder' 'redis://[HOST]:6379'
@@ -363,6 +368,8 @@ ag283_case 2 'a Render Key Value instance alone' "red${h}cmadeup0123456789abc:63
 ag283_case 2 'a Supabase pooler alone' "# moved to $AG283_POOLER" "$AG283_POOLER"
 ag283_case 2 'a project id after postgres.' "user: postgres$o$AG283_REF" "$AG283_REF"
 ag283_case 2 'and in capitals' "PGUSER=POSTGRES$o$AG283_REF"
+ag283_case 2 'a slot straight behind the name' "f\"https://$AG283_REF${o}supabase${o}co{path}\"" "$AG283_REF"
+ag283_case 2 'a variable straight behind the name' "https://$AG283_NEON\$SUFFIX" "$AG283_NEON"
 ag283_batch hosted 'every name of rule 2'
 
 ag283_case 2 'the first part is named as one' "# $AG283_NEON_ID"
@@ -465,7 +472,8 @@ tok 'no commit named is HEAD' 'exit 0' "exit $AG283_ST"
 
 requirement AG-283.5 <<'REQ'
 - text: A finding is a path, a line and the rule. The output shows no server
-  name and no part that says whose it is: a path is printed with every name
+  name and no part that says whose it is, and lists no more than 100 findings,
+  counting the rest: a path is printed with every name
   found anywhere in the commit masked, and no error, no trace of the shell and
   no refusal of the configuration shows one. A path is untrusted text: nothing
   in it reaches the output as a line of its own or as a workflow command.
@@ -531,6 +539,29 @@ tok 'the forced error fails the check as one it could not make' \
   'server check: cannot check: unexpected ValueError|exit 2' \
   "$(printf '%s' "$AG283_OUT" | tail -n 1)|exit $AG283_ST"
 ag283_leak 'an error forced inside the program' "$AG283_NEON"
+
+# A LONG LINE IS READ AS FAST AS A SHORT ONE, so that no file, a minified or a
+# binary one, holds the check past its job's time. Each of these lines took
+# minutes while a run of characters was searched once for each part of it.
+ag283_repo long
+python3 -I -c 'import sys
+with open(sys.argv[1], "w") as f:
+    f.write("a" + ".js" * 200000 + " x://\n")
+    f.write("red-cmadeup0123456789abc." * 20000 + "\n")' "$AG283/long/min.js"
+ag283_commit long
+AG283_OUT=$(timeout 60 bash "$HOOKS/tools/check-servers.sh" "$AG283/long" 2>&1); AG283_ST=$?
+tok 'very long runs are read within a minute' 'exit 1' "exit $AG283_ST"
+
+# However much is found, the log stays short enough for a step summary.
+ag283_repo many
+for ((i = 0; i < 101; i++)); do printf '%s\n' "$AG283_PRIVATE"; done > "$AG283/many/a.txt"
+printf '%s %s\n' "$AG283_PRIVATE" "$AG283_PRIVATE" > "$AG283/many/b.txt"
+ag283_commit many
+ag283_run many
+tok 'no more than 100 findings are listed' '100' "$(printf '%s\n' "$AG283_OUT" | grep -c '^found  a')"
+tok 'and the rest are counted, one a place and rule' \
+  'found  ... and 2 more|server check: 2 files read, 102 found, 0 could not be read' \
+  "$(printf '%s' "$AG283_OUT" | tail -n 2 | paste -sd '|' -)"
 
 # --- could not check --------------------------------------------------------
 
@@ -650,7 +681,8 @@ ag283_except() {  # ag283_except <server name>... -- the key excepting these
   printf ']}'
 }
 ag283_repo excepted
-ag283_file excepted a.txt "$AG283_NEON" "redis://$AG283_HOST" "postgres$o$AG283_REF" "$AG283_PRIVATE"
+ag283_file excepted a.txt "$AG283_NEON" "[redis://$AG283_HOST]" "postgres$o$AG283_REF" "$AG283_PRIVATE" \
+  "redis://$AG283_HOST{suffix}"
 ag283_config excepted "$(ag283_except "${AG283_NEON^^}" "$AG283_HOST" "$AG283_REF" "${AG283_PRIVATE#redis://}")"
 ag283_run excepted
 tok 'excepted names pass, in a file and in the configuration file itself' \
