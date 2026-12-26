@@ -199,6 +199,7 @@ ag283_case 1 'a placeholder for the port alone' "redis://$AG283_H:{port}/0" "$AG
 ag283_case 1 'a placeholder elsewhere on the line' "redis://<user>@localhost <x> redis://$AG283_H" "$AG283_H"
 ag283_case 1 'a server a bracket closes behind' "[see redis://$AG283_H] and {url: redis://$AG283_H}"
 ag283_case 1 'a server a slot follows at once' "f\"redis://$AG283_H{suffix}\""
+ag283_case 1 'a slot that does not stand for the server' "redis://db$o\$REGION$o$AG283_IO"
 ag283_batch rule1 'every address of rule 1'
 
 # --- what passes ------------------------------------------------------------
@@ -485,14 +486,17 @@ shape_pin 'AG-283.5'
 req AG-283.5
 
 ag283_repo mask
-ag283_file mask "backup/$AG283_NEON_ID-dump.txt" 'nothing here'
-ag283_file mask "x/${AG283_REF^^}/a.txt" 'nothing here'
+# Each of these has a finding of its own, so that its path is printed.
+ag283_file mask "backup/$AG283_NEON_ID-dump.txt" "$AG283_PRIVATE"
+ag283_file mask "x/${AG283_REF^^}/a.txt" "$AG283_PRIVATE"
 ag283_file mask names.txt "$AG283_NEON" "db$o$AG283_REF${o}supabase${o}co"
 ag283_file mask "backup/$AG283_NEON.txt" "$AG283_PRIVATE"
 ag283_commit mask
 ag283_run mask
 tok 'the fixture is found' 'exit 1' "exit $AG283_ST"
 ag283_finds 'a path that holds a name is shown with it masked' 'backup/***.txt:1' 1
+ag283_finds 'and one that holds the first part of a name' 'backup/***-dump.txt:1' 1
+ag283_finds 'and one that holds the project id, in capitals' 'x/***/a.txt:1' 1
 ag283_leak 'names that stand in other paths' "$AG283_NEON" "$AG283_REF"
 
 # A path that would be a command. The newline and `::` are the path's own.
@@ -522,6 +526,12 @@ ag283_leak 'with bash -x' "$AG283_NEON" "$AG283_HOST"
 AG283_OUT=$(env SHELLOPTS=xtrace:verbose bash "$HOOKS/tools/check-servers.sh" "$AG283/traced" 2>"$AG283/err")
 AG283_ERR=$(< "$AG283/err")
 ag283_leak 'with SHELLOPTS set to trace' "$AG283_NEON" "$AG283_HOST"
+
+# The reader holds the names while it judges. What surrounds it takes its stdout
+# and stderr into files, so a trace shows them when it goes to a third.
+AG283_OUT=$(BASH_XTRACEFD=3 bash -x "$HOOKS/tools/check-servers.sh" "$AG283/traced" 2>"$AG283/err" 3>&1)
+AG283_ERR=$(< "$AG283/err")
+ag283_leak 'with the trace sent to a third output' "$AG283_NEON" "$AG283_HOST"
 
 # AN ERROR FORCED INSIDE THE PROGRAM, in a copy of the tree, at a point where it
 # holds the names: what is raised carries one.

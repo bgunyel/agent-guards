@@ -478,12 +478,9 @@ def real_server(host):
     if host.startswith("/"):
         return None
     punctuation = ".,:;!?*_~-"
-    host = host.strip(punctuation).lower()
-    # A closing bracket with no opening one is the text's. With one, the two
-    # are a slot, such as {settings.db.host}, and stay to be read as one.
-    for closing, opening in ("}{", "]["):
-        if opening not in host:
-            host = host.rstrip(closing + punctuation)
+    # A closing bracket behind a name is the text's. An opening one stays: it
+    # says that a slot, such as {settings.db.host}, is no name.
+    host = host.strip(punctuation).rstrip("}]" + punctuation).lower()
     host = SLOT_BEHIND.sub("", host)
     labels = host.split(".")
     if len(labels) < 2 or is_reserved(host):
@@ -504,13 +501,9 @@ def real_server(host):
 
 def address_findings(slotted):
     out = []
-    starts = [match for match in SCHEME.finditer(slotted)]
-    for index, match in enumerate(starts):
-        token = TOKEN.match(slotted, match.end()).group()
-        # The next address of a list is read for itself.
-        if index + 1 < len(starts) and starts[index + 1].start() < match.end() + len(token):
-            token = slotted[match.end():starts[index + 1].start()]
-        for host in hosts(token):
+    # Each address of a list is matched for itself.
+    for match in SCHEME.finditer(slotted):
+        for host in hosts(TOKEN.match(slotted, match.end()).group()):
             name = real_server(host)
             if name:
                 out.append((ADDRESS, name))

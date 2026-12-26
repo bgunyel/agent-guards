@@ -45,9 +45,10 @@
 #      and what keeps each folder the path only passes through, naming a tracked
 #      file or repository that does, where there is one.
 #
-# Those are the four things config-check requires of .claude/settings.json and
-# of the repository's CI. The README's install gave two of them, so a
-# repository that followed it failed its own config check on the first run.
+# Those, without step 4's call of server-check.yml, are the four things
+# config-check requires of .claude/settings.json and of the repository's CI. The
+# README's install gave two of them, so a repository that followed it failed its
+# own config check on the first run.
 #
 # AN EXISTING WORKFLOW IS NEVER CHANGED, the server check's job included
 # (AG-283). A repository that opted in before it is shown the job, and adds it

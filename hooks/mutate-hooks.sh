@@ -1487,6 +1487,76 @@ env-guard-reference-default-splits-an-address%env-guard/envcompare.py%s/^    lin
 env-guard-plain-line-of-a-decoded-value-compared%env-guard/envcompare.py%s/ or isinstance(reading, Decoded) and is_ordinary(line)):$/):/%AG-282.5%caught
 env-guard-line-between-double-quotes-dropped%env-guard/envcompare.py%s/out\.append(escaped if double_quoted else Decoded(escaped))$/out.append(Decoded(escaped))/%AG-282.5%caught
 env-guard-dotted-plain-json-key-compared%env-guard/envcompare.py%s/if key_candidates(inner, ""):$/if not IDENTIFIER.match(inner):/%AG-282.5%caught
+server-check-path-not-read%tools/servercheck.py%s/line_findings(path\.decode("latin-1")))/[])/%AG-283.1%caught
+server-check-link-not-read%tools/servercheck.py%s/if mode == b"160000":/if mode in (b"160000", b"120000"):/%AG-283.1%caught
+server-check-submodule-unsaid%tools/servercheck.py%s/submodules\.append(path)/pass/%AG-283.1%caught
+server-check-binary-skipped%tools/servercheck.py%s/read += 1/read += 1; data = b"" if b"\\0" in data else data/%AG-283.1%caught
+server-check-commit-argument-ignored%tools/check-servers.sh%s/program config "\$REPO" "\$REVISION" "\$T"/program config "$REPO" HEAD "$T"/%AG-283.1%caught
+server-check-scheme-unlisted%tools/servercheck.py%s/|mongodb|rediss?/|rediss?/%AG-283.2%caught
+server-check-driver-suffix-unread%tools/servercheck.py%s/r"(?:\\+\[A-Za-z0-9_\.-\]{1,40})?/r"/%AG-283.2%caught
+server-check-tls-forms-unread%tools/servercheck.py%s/rediss?|amqps?)/redis|amqp)/%AG-283.2%caught
+server-check-scheme-case-sensitive%tools/servercheck.py%/^SCHEME = /,/IGNORECASE/s/re\.IGNORECASE)$/0)/%AG-283.2%caught
+server-check-replication-form-unread%tools/servercheck.py%s/loadbalance|replication|/loadbalance|/%AG-283.2%caught
+server-check-query-host-unread%tools/servercheck.py%s/for match in QUERY_HOST\.finditer(token):/for match in ():/%AG-283.2%caught
+server-check-split-password-unread%tools/servercheck.py%s/out\.append(up_to_end(token, token\.rfind("@")))/pass/%AG-283.2%caught
+server-check-default-value-unread%tools/servercheck.py%s/line = DEFAULTED\.sub(r"\\1", line)/pass/%AG-283.2%caught
+server-check-escaped-slash-unread%tools/servercheck.py%s/line = line\.replace("\\\\\/", "\/")/pass/%AG-283.2%caught
+server-check-private-address-passes%tools/servercheck.py%s/if address\.is_loopback or any(/if address.is_loopback or address.is_private or any(/%AG-283.2%caught
+server-check-any-slot-excuses-a-server%tools/servercheck.py%s/if is_hole(labels\[0\]) or all(/if True or all(/%AG-283.2%caught
+server-check-planetscale-unlisted%tools/servercheck.py%s/Provider(r"psdb\\\.cloud"),//%AG-283.3%caught
+server-check-atlas-unlisted%tools/servercheck.py%s/Provider(r"mongodb\\\.net", who=TWO, own=SITE),//%AG-283.3%caught
+server-check-qdrant-unlisted%tools/servercheck.py%s/Provider(r"cloud\\\.qdrant\\\.io", own=SITE + r"|login|grpc"),//%AG-283.3%caught
+server-check-redis-cloud-unlisted%tools/servercheck.py%s/Provider(r"db\\\.redis\\\.io"),//%AG-283.3%caught
+server-check-file-ending-hides-a-name%tools/servercheck.py%s/if not dot or ending not in envcompare\.FILE_ENDINGS:/if True:/%AG-283.3%caught
+server-check-first-part-unread%tools/servercheck.py%s/out\.append((FIRST_PART, match\.group()\.lower()))/pass/%AG-283.3%caught
+server-check-neon-endpoint-unread%tools/servercheck.py%s/r"ep-\[a-z\]+-\[a-z\]+-(?:\[a-z0-9\]{8}|\[0-9\]{6})(?:-pooler)?"/r"(?!)"/%AG-283.3%caught
+server-check-render-instance-unread%tools/servercheck.py%s/r"|(?:dpg|red)-(?=\[a-z\]\*\[0-9\])\[a-z0-9\]{20}(?:-a)?"/r"|(?!)"/%AG-283.3%caught
+server-check-pooler-first-part-unread%tools/servercheck.py%s/r"|aws-\[0-9\]{1,2}-\[a-z\]{2}(?:-gov)?-\[a-z\]+-\[0-9\]{1,2}"/r"|(?!)"/%AG-283.3%caught
+server-check-project-id-unread%tools/servercheck.py%s/out\.append((PROJECT, match\.group(1)))/pass/%AG-283.3%caught
+server-check-slot-behind-hides-a-name%tools/servercheck.py%s/under = under_provider(SLOT_BEHIND\.sub("", run\.strip("\.-_\*"))\.lower())/under = under_provider(run.strip(".-_*").lower())/%AG-283.3%caught
+server-check-any-slot-excuses-a-hosted-name%tools/servercheck.py%s/if any(is_hole(label) for label in labels\[provider\.who\]):/if any(is_hole(label) for label in labels):/%AG-283.3%caught
+server-check-invalid-not-reserved%tools/servercheck.py%s/RESERVED_ENDINGS = ("\.invalid", "\.example",/RESERVED_ENDINGS = (".example",/%AG-283.4%caught
+server-check-example-domains-not-reserved%tools/servercheck.py%s/RESERVED_DOMAINS = ("example\.com", "example\.net", "example\.org")/RESERVED_DOMAINS = ()/%AG-283.4%caught
+server-check-docker-host-not-reserved%tools/servercheck.py%s/RESERVED_HOSTS = ("localhost", "host\.docker\.internal")/RESERVED_HOSTS = ("localhost",)/%AG-283.4%caught
+server-check-loopback-fails%tools/servercheck.py%s/if address\.is_loopback or any(/if any(/%AG-283.4%caught
+server-check-ipv6-documentation-fails%tools/servercheck.py%s/"2001:db8::\/32", "3fff::\/20"))/))/%AG-283.4%caught
+server-check-dotless-name-fails%tools/servercheck.py%s/if len(labels) < 2 or is_reserved(host):/if is_reserved(host):/%AG-283.4%caught
+server-check-x-run-is-a-name%tools/servercheck.py%s/or bool(X_RUN\.search(label)) //%AG-283.4%caught
+server-check-your-is-a-name%tools/servercheck.py%s/ or bool(YOUR\.match(label))//%AG-283.4%caught
+server-check-slots-not-marked%tools/servercheck.py%s/return MARKED\.sub(HOLE, line)/return line/%AG-283.4%caught
+server-check-slot-openers-stripped%tools/servercheck.py%s/\.rstrip("}\]" + punctuation)/.strip("{}[]" + punctuation)/%AG-283.4%caught
+server-check-closing-bracket-kept%tools/servercheck.py%s/\.rstrip("}\]" + punctuation)//%AG-283.7%caught
+server-check-providers-own-hosts-fail%tools/servercheck.py%s/if not self\.own or not any(/if True or not any(/%AG-283.4%caught
+server-check-reserved-first-part-fails%tools/servercheck.py%s/if hosted(around) is None and not is_reserved(around):/if hosted(around) is None:/%AG-283.4%caught
+server-check-placeholder-instance-fails%tools/servercheck.py%s/if any(is_hole(label) for label in labels\[provider\.who\]):/if False:/%AG-283.4%caught
+server-check-path-unmasked%tools/servercheck.py%s/text = re\.sub(pattern, "\*\*\*", text, flags=re\.IGNORECASE)/pass/%AG-283.5%caught
+server-check-path-parts-unmasked%tools/servercheck.py%s/for text, _, _ in envcompare\.server_parts(name):/for text, _, _ in ():/%AG-283.5%caught
+server-check-path-command-not-broken%tools/servercheck.py%s/return text\.replace("::", ":\\\\x3a")\.replace("##\[", "#\\\\x23\[")/return text/%AG-283.5%caught
+server-check-path-newline-kept%tools/servercheck.py%s/text = ""\.join(c if c\.isprintable() and c not in "`\\\\" else/text = "".join(c if True else/%AG-283.5%caught
+server-check-trace-left-on%tools/check-servers.sh%s/{ set +xv; } 2>\/dev\/null/:/%AG-283.5%caught
+server-check-error-message-shown%tools/servercheck.py%s/print("server check: cannot check: unexpected .s" . type(error)\.__name__)/print("server check: cannot check: unexpected", error)/%AG-283.5%caught
+server-check-findings-uncapped%tools/servercheck.py%s/for line in lines\[:MOST_PRINTED\]:/for line in lines:/%AG-283.5%caught
+server-check-object-content-not-checked%tools/servercheck.py%s/if data is None or digest(b"blob .d\\0" . size + data)\.hexdigest() != name:/if data is None:/%AG-283.6%caught
+server-check-unreadable-object-passes%tools/servercheck.py%s/if unreadable:/if False:/%AG-283.6%caught
+server-check-unread-list-passes%tools/servercheck.py%s/raise CannotCheck("the list of the commit's files cannot be read")/out = b""/%AG-283.6%caught
+server-check-folder-below-the-top-read%tools/servercheck.py%s/if bare is None or (bare\.strip() != b"true" and (up is None or up\.strip())):/if bare is None:/%AG-283.6%caught
+server-check-no-verdict-passes%tools/check-servers.sh%s/\*) cannot 'the program ended without a verdict' ;;/*) exit 0 ;;/%AG-283.6%caught
+server-check-git-environment-kept%tools/servercheck.py%s/ if not key\.startswith("GIT_")}/}/%AG-283.6%caught
+server-check-refused-config-passes%tools/check-servers.sh%s/cannot "the commit's configuration is refused: \${refusal\/\/"\$T\/config\/"\/}"/:/%AG-283.7%caught
+server-check-exceptions-not-applied%tools/servercheck.py%s/findings = \[f for f in findings if f\[3\] not in excepted\]/findings = list(findings)/%AG-283.7%caught
+server-check-exception-case-matters%tools/servercheck.py%s/excepted = {line\.rstrip("\\n")\.lower() for line in handle}/excepted = {line.rstrip("\\n") for line in handle}/%AG-283.7%caught
+server-check-config-link-not-followed%tools/servercheck.py%s/elif entry\[0\] == b"120000":/elif False:/%AG-283.7%caught
+config-exception-pattern-accepted%lib/command-scan.sh%s/type == "string" and test("\\\\A\[A-Za-z0-9_:-\](\[A-Za-z0-9_\.:-\]\*\[A-Za-z0-9_:-\])?\\\\z");/type == "string";/%AG-283.7%caught
+config-exception-empty-reason-accepted%lib/command-scan.sh%s/elif (\$e\.reason | type == "string" and test("\\\\S") | not)/elif ($e.reason | type == "string" | not)/%AG-283.7%caught
+config-exception-unknown-key-accepted%lib/command-scan.sh%s/keep(any(\.\[\]; \. != "name" and \. != "reason"))/keep(false)/%AG-283.7%caught
+config-exception-twice-accepted%lib/command-scan.sh%s/| \[ \.\[\] | keep(length > 1)/| [ .[] | keep(false)/%AG-283.7%caught
+config-exception-key-shown%lib/command-scan.sh%s/| "server_exceptions\[\\(\$i)\] has an unknown key" ),/| "server_exceptions[\\($i)] has an unknown key \\(.)" ),/%AG-283.7%caught
+config-exceptions-not-answered%lib/command-scan.sh%s/"OK", (\$c\.server_exceptions \/\/ \[\] | \.\[\] | \.name)/"OK"/%AG-283.7%caught
+opt-in-server-job-unwritten%tools/opt-in.sh%/^jobs:$/,/^EOF$/{/SERVER_CALL/d}%AG-283.9%caught
+opt-in-server-notice-silent%tools/opt-in.sh%s/\[ -n "\$calls_server" \] || cat <<EOF/true || cat <<EOF/%AG-283.9%caught
+opt-in-ignored-server-caller-counts%tools/opt-in.sh%s/\[ \$? -ne 1 \] || calls_server=1/calls_server=1/%AG-283.9%caught
+opt-in-commented-server-call-counts%tools/opt-in.sh%s/calls_in "\$file" "\$SERVER_CALL" >\/dev\/null 2>&1/grep -qF -- "$SERVER_CALL" "$file"/%AG-283.9%caught
+opt-in-server-check-not-advised%tools/opt-in.sh%/^  - After server-check has run once/d%AG-283.9%caught
 selftest-anchor-that-matches-nothing%lib/command-scan.sh%s/CS_NO_SUCH_VARIABLE_IS_DEFINED_HERE/x/%FR-4%did-not-apply
 selftest-registered-against-the-wrong-requirement%lib/command-scan.sh%/^CS_WRAP_OPTION_WORDS=/s/nohup|//%GH-100%survived
 MUTATIONS
