@@ -495,7 +495,7 @@ ag283_case 1 'a password that holds an @ and then a quote' "redis://u:pa@\"ss@$A
 ag283_case 1 'and an @ and then a bracket' "redis://u:12@)3@$AG283_P"
 ag283_case 1 'a password that holds </' "redis://u:pa</ss@$AG283_P"
 ag283_case 1 'a password that holds <!' "redis://u:pa<!ss@$AG283_P"
-ag283_case 1 'an interface behind an IPv6 address' 'redis://[fe80::1%$IFACE]:6379'
+ag283_case 1 'an interface behind an IPv6 address' "redis://[fe80$c${c}1%\$IFACE]:6379"
 ag283_batch cut 'a password of any characters'
 
 req AG-283.3
