@@ -374,6 +374,12 @@ cs_tool_input() {  # cs_tool_input <field> -- stdin: the tool call; stdout: tool
 #   a server_exceptions entry without one    refuse, giving the entry's position
 #     exact name and a reason, or with an    and never the name, nor a key of the
 #     unknown key, or a name given twice     entry, which may be the name
+#
+# A KEY IS NAMED ONLY WHEN IT READS AS ONE (AG-283): the config check and the
+# server check print these messages into a public log, and a server name written
+# at the wrong level is an unknown key. Letters, at most 19 of them, or words
+# joined by `_`: a full name holds a dot, a first part a hyphen or a digit, and a
+# project id is 20 letters.
 #   a folder entry with no path or kind, a   refuse, naming each
 #     path that is not relative plain
 #     segments, a kind that is neither
@@ -419,6 +425,9 @@ cs_config() {  # cs_config folders | uv_group <name> | server_exceptions -- stdo
     def seg_ok: test("\\A[A-Za-z0-9_.-]+\\z") and . != "." and . != "..";
     def path_ok: type == "string" and . != "" and (split("/") | all(.[]; seg_ok));
     def name_ok: type == "string" and test("\\A[A-Za-z0-9_.-]+\\z");
+    def a_key:
+      if test("\\A([A-Za-z]{1,19}|[A-Za-z]+(_[A-Za-z]+)+)\\z") then .
+      else "(not shown, as it does not read as a key)" end;
     def folder_problems:
       if has("protected_folders") | not then []
       elif (.protected_folders | type) != "array" then ["protected_folders is not a list"]
@@ -428,7 +437,7 @@ cs_config() {  # cs_config folders | uv_group <name> | server_exceptions -- stdo
             | if ($e | type) != "object" then "protected_folders[\($i)] is not an object"
               else
                 ( $e | keys[] | keep(. != "path" and . != "kind")
-                  | "protected_folders[\($i)] has the unknown key \(.)" ),
+                  | "protected_folders[\($i)] has the unknown key \(a_key)" ),
                 ( if ($e | has("path") | not) then "protected_folders[\($i)] has no path"
                   elif ($e.path | path_ok | not) then "protected_folders[\($i)].path is not a relative path of plain segments"
                   else empty end ),
@@ -446,7 +455,7 @@ cs_config() {  # cs_config folders | uv_group <name> | server_exceptions -- stdo
       elif (.uv_groups | type) != "object" then ["uv_groups is not an object"]
       else
         [ .uv_groups | to_entries[]
-          | if (.key | IN("test", "migrations") | not) then "uv_groups has the unknown key \(.key)"
+          | if (.key | IN("test", "migrations") | not) then "uv_groups has the unknown key \(.key | a_key)"
             elif (.value | name_ok | not) then "uv_groups.\(.key) is not a group name"
             else empty end ]
       end;
@@ -479,7 +488,7 @@ cs_config() {  # cs_config folders | uv_group <name> | server_exceptions -- stdo
     elif (.[0] | type) != "object" then "BAD", "it is not a JSON object"
     else
       .[0] as $c
-      | ( [ $c | keys[] | keep(. != "protected_folders" and . != "uv_groups" and . != "server_exceptions") | "the unknown key \(.)" ]
+      | ( [ $c | keys[] | keep(. != "protected_folders" and . != "uv_groups" and . != "server_exceptions") | "the unknown key \(a_key)" ]
           + ($c | folder_problems) + ($c | group_problems) + ($c | exception_problems) ) as $p
       | if ($p | length) > 0 then "BAD", $p[]
         elif $q == "folders" then "OK", ($c.protected_folders // [] | .[] | "\(.kind)\t\(.path)")

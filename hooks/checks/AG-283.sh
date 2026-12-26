@@ -386,6 +386,91 @@ ag283_batch part 'a bare first part'
 holds 'the rule says it is the first part' "$AG283_OUT" \
   "rule 2: the first part of a hosted database's server name"
 
+# --- what the two rules get to see -------------------------------------------
+# Each case here was missed by the first version, and measured (review of PR
+# #293): a slot that swallowed the name, a name whose edge was a code and no
+# character, an address cut before its server.
+
+req AG-283.2 AG-283.3
+AG283_N=$AG283_RDS
+AG283_E=$AG283_NEON_ID
+AG283_A=redis://$AG283_HOST:6379
+q='\'
+# Something that is not a slot is not read as one.
+ag283_case 2 'a name between tags' "<host>$AG283_N</host>" "$AG283_N"
+ag283_case 2 'a name in a table cell' "<td>$AG283_N</td>"
+ag283_case 2 'a name behind a break tag' "a<br>$AG283_N"
+ag283_case 2 'a name behind a list tag' "<li>$AG283_N"
+ag283_case 2 'a name behind a bracketed label' "[x]$AG283_N"
+ag283_case 2 'a name in a command substitution' "\$(dig +short $AG283_N)"
+ag283_case 2 'a name handed to a program' "\$(psql -h $AG283_N -c x)"
+ag283_case 2 'a name as an Actions default' "\${{ inputs.host || '$AG283_N' }}"
+ag283_case 1 'an address as an Actions default' "\${{ env.U || '$AG283_A' }}"
+ag283_case 2 'a name in double braces' "{{ $AG283_N }}"
+ag283_case 2 'a name behind a byte a slot could be' $'\x01'"$AG283_N"
+# A name behind a code, or in front of one, is a name.
+ag283_case 1 'behind a JSON newline' "\"a${q}n$AG283_A\""
+ag283_case 2 'a first part behind a JSON newline' "\"a${q}n$AG283_E\""
+ag283_case 2 'a project id behind a JSON newline' "\"a${q}npostgres$o$AG283_REF\""
+ag283_case 1 'behind a JSON return' "\"a${q}r$AG283_A\""
+ag283_case 2 'behind a coded newline' "\"a${q}u000a$AG283_E\""
+ag283_case 2 'behind a percent-encoded newline' "a%0A$AG283_E"
+ag283_case 1 'an address behind a colour code' $'\e[32m'"$AG283_A"
+ag283_case 2 'a first part behind a colour code' $'\e[32m'"$AG283_E"
+ag283_case 1 'behind a written colour code' "${q}x1b[32m$AG283_A"
+ag283_case 2 'behind a colour code written in octal' "${q}033[1;32m$AG283_E"
+ag283_case 2 'behind a newline encoded twice over' "\"a${q}${q}n$AG283_E\""
+ag283_case 1 'an address encoded twice over' "?r=redis%253A%252F%252F$AG283_HOST"
+ag283_case 2 'a date behind a name' "$AG283_N-2026-01-01${o}sql"
+ag283_case 2 'a word joined by _ behind it' "${AG283_N}_backup${o}sql"
+for AG283_END in bak dump cer old local Then; do
+  ag283_case 2 "a .$AG283_END behind a name" "see $AG283_N$o$AG283_END go"
+done
+ag283_case 2 'a name at the front of a very long run' "$AG283_N$(printf '.x%.0s' {1..400})"
+ag283_case 2 'a first part with a word behind it' "$AG283_E-old"
+ag283_case 2 'and joined by _' "${AG283_E}_old"
+ag283_case 2 'a first part with a word in front' "dump-$AG283_E"
+ag283_case 2 'a Render instance behind _' "dump_$AG283_RENDER_ID"
+ag283_case 2 'a project id in a file name' "postgres$o$AG283_REF-backup${o}sql"
+ag283_case 2 'and behind _' "dump_postgres$o$AG283_REF"
+# An address is not cut before its server is read.
+ag283_case 1 'a password with a letter whose second byte is 0xA0' "redis://u:p"$'\xc3\xa0'"ss@$AG283_HOST/0"
+ag283_case 1 'a password of a digit, then &' "redis://u:9&Kx2@$AG283_HOST"
+ag283_case 1 'of digits, then a bracket' "redis://u:12)3@$AG283_HOST"
+ag283_case 1 'of digits, then a quote' "redis://u:12'3@$AG283_HOST"
+ag283_case 1 'a password of symbols in a row' "redis://u:k)}9;q&@$AG283_HOST"
+ag283_case 1 'a password with a quote and a symbol' "redis://u:a'&9@$AG283_HOST"
+ag283_case 1 'a user name with a quote and no password' "redis://na\"me@$AG283_HOST"
+ag283_case 1 'a very long password' "redis://u:$(printf 'x%.0s' {1..5000})@$AG283_HOST"
+ag283_case 1 'an & of a query written as a code' "\"postgres:///d?a=1${q}u0026host=$AG283_HOST\""
+ag283_case 1 'slashes written as codes' "\"redis:${q}u002F${q}u002F$AG283_HOST\""
+ag283_case 1 'an @ written as a code' "\"redis://u:p${q}u0040$AG283_HOST\""
+ag283_case 1 'an @ written as an HTML entity' "redis://u:p&#64;$AG283_HOST"
+ag283_case 1 'a server in angle brackets' "redis://<$AG283_HOST>:6379"
+ag283_case 1 'a password that holds a subscript of code' "f\"postgresql://u:{os.environ['PW']}@$AG283_HOST/d\""
+ag283_case 1 'a password with the quote, escaped in its string' "\"redis://u:pa${q}\"ss@$AG283_HOST\""
+ag283_case 1 'a server a brace follows' "{url: redis://$AG283_HOST}"
+ag283_case 1 'a server as (host=) of an address' "jdbc:mysql://address=(host=$AG283_HOST)(port=3306)/d"
+ag283_batch seen 'what the rules get to see'
+
+# What is found in none of these is as much the rule's.
+req AG-283.4
+ag283_case - 'a documentation address at the end of a sentence' 'redis://192.0.2.1.'
+ag283_case - 'a documentation address in bold' '**redis://192.0.2.1**'
+ag283_case - 'a documentation address a brace closes' '{url: redis://198.51.100.7}'
+ag283_case - 'a CSS class that opens with ep-' '.ep-button-group-disabled and ep-dark-mode-switcher'
+ag283_case - 'a bare endpoint with no digit, a limit the README states' 'ep-quiet-made-abcdefgh'
+ag283_case - "a pooler's first part with a word joined to it" "$AG283_POOLER-backup and x_$AG283_POOLER"
+ag283_case - 'your- in an encoded link' '?r=https%3A%2F%2Fyour-project.supabase.co'
+ag283_case - 'a later value of minified JSON' '"redis://${HOST}:${PORT}","r":"git@github.com:a/b"'
+ag283_case - 'a ?host= of a later value' "\"redis://\${HOST}:\${PORT}\",\"r\":\"https://x${o}example${o}com/?host=$AG283_HOST\""
+ag283_case - 'a cell of a table behind an address' '<td>redis://localhost</td><td>a@gmail.com</td>'
+ag283_case - 'code that joins strings behind an address' '"redis://localhost"+"a@gmail.com"'
+ag283_case - 'an address in a JSON string inside a JSON string' '{\"u\":\"redis://localhost:1\",\"m\":\"a@gmail.com\"}'
+ag283_case - 'a line break closes an address' "\"redis://localhost:6379${q}nUSER=a@gmail.com\""
+ag283_case - 'an @ in the query of server:port' 'postgresql://db:5432/app?user=svc@proj.example-iam'
+ag283_batch unseen 'nothing'
+
 # --- what is read -----------------------------------------------------------
 
 requirement AG-283.1 <<'REQ'
@@ -497,7 +582,7 @@ req AG-283.5
 
 ag283_repo mask
 # Each of these has a finding of its own, so that its path is printed.
-ag283_file mask "backup/$AG283_NEON_ID-dump.txt" "$AG283_PRIVATE"
+ag283_file mask "dumps/$AG283_NEON_ID-dump.txt" "$AG283_PRIVATE"
 ag283_file mask "x/${AG283_REF^^}/a.txt" "$AG283_PRIVATE"
 ag283_file mask names.txt "$AG283_NEON" "db$o$AG283_REF${o}supabase${o}co"
 ag283_file mask "backup/$AG283_NEON.txt" "$AG283_PRIVATE"
@@ -505,9 +590,27 @@ ag283_commit mask
 ag283_run mask
 tok 'the fixture is found' 'exit 1' "exit $AG283_ST"
 ag283_finds 'a path that holds a name is shown with it masked' 'backup/***.txt:1' 1
-ag283_finds 'and one that holds the first part of a name' 'backup/***-dump.txt:1' 1
+ag283_finds 'and one that holds the first part of a name' 'dumps/***.txt:1' 1
 ag283_finds 'and one that holds the project id, in capitals' 'x/***/a.txt:1' 1
 ag283_leak 'names that stand in other paths' "$AG283_NEON" "$AG283_REF"
+
+# A NAME IN A PATH IS MASKED HOWEVER IT IS WRITTEN. Each path has a finding of
+# its own, so that it is printed.
+ag283_repo paths
+AG283_U=b$'\xc3\xbc'cher${h}made${h}up
+ag283_file paths "dumps/$AG283_RDS-2026${o}sql" "$AG283_PRIVATE"
+ag283_file paths "x/$AG283_U/a.txt" "redis://db$o$AG283_U${o}io"
+ag283_file paths "conf/acme${h}made${h}up/a.txt" "redis://db$o$AG283_IO"
+ag283_file paths "enc/ep%2Dquiet%2Dmade%2Da1b2c3d4.txt" "$AG283_PRIVATE"
+ag283_file paths names.txt "$AG283_NEON_ID"
+ag283_commit paths
+ag283_run paths
+ag283_finds 'a name a date follows, in a path' 'dumps/***.sql:1' 1
+ag283_finds 'a name outside ASCII, in a path' 'x/***/a.txt:1' 1
+ag283_finds "the company's domain of a server, in a path" 'conf/***/a.txt:1' 1
+ag283_finds 'a name a path writes by a code: the path is not shown' '<a path that holds a name>:1' 1
+ag283_leak 'every one of these paths' "$AG283_RDS" "$AG283_U" "$AG283_HOST" "acme${h}made${h}up" \
+  "ep%2Dquiet" "$AG283_NEON_ID" "cher${h}made"
 
 # A path that would be a command. The newline and `::` are the path's own.
 ag283_repo command
@@ -560,6 +663,29 @@ tok 'the forced error fails the check as one it could not make' \
   "$(printf '%s' "$AG283_OUT" | tail -n 1)|exit $AG283_ST"
 ag283_leak 'an error forced inside the program' "$AG283_NEON"
 
+ag283_objects() {  # ag283_objects <name> -- a clean repository, its objects loose
+  ag283_repo "$1"
+  ag283_file "$1" a.txt 'alpha'
+  ag283_file "$1" sub/b.txt 'beta'
+  ag283_commit "$1"
+}
+ag283_object() {  # ag283_object <name> <path in HEAD> -- the loose object's file
+  local oid
+  oid=$(ag283_git "$1" rev-parse "HEAD:$2")
+  printf '%s' "$AG283/$1/.git/objects/${oid:0:2}/${oid:2}"
+}
+requirement AG-283.10 <<'REQ'
+- text: The check finishes well within its job's time whatever a tracked file
+  holds: a very long line, very many addresses or names, a long run of one
+  character. It lists no more than 100 submodules and 100 unreadable files.
+- from: AG-283
+- kind: defect-permitting
+- status: active
+- direction: static: it drives the check over such files under a time limit
+REQ
+shape_pin 'AG-283.10:static'
+req AG-283.10
+
 # A LONG LINE IS READ AS FAST AS A SHORT ONE, so that no file, a minified or a
 # binary one, holds the check past its job's time. Each of these lines took
 # minutes while a run of characters was searched once for each part of it.
@@ -571,6 +697,38 @@ with open(sys.argv[1], "w") as f:
 ag283_commit long
 AG283_OUT=$(timeout 60 bash "$HOOKS/tools/check-servers.sh" "$AG283/long" 2>&1); AG283_ST=$?
 tok 'very long runs are read within a minute' 'exit 1' "exit $AG283_ST"
+
+ag283_repo crowded
+python3 -I -c 'import sys
+with open(sys.argv[1] + "/addresses", "w") as f:
+    f.write("redis://a," * 20000 + "\n")
+with open(sys.argv[1] + "/backslashes", "w") as f:
+    f.write("\\" * 1000000 + " x://\n")
+base = "acme-made-up" + chr(46) + "io"
+for n in range(100):
+    with open(sys.argv[1] + "/file-%03d" % n, "w") as f:
+        for i in range(200):
+            f.write("redis://h%d-%d." % (n, i) + base + "\n")' "$AG283/crowded"
+ag283_commit crowded
+AG283_OUT=$(timeout 60 bash "$HOOKS/tools/check-servers.sh" "$AG283/crowded" 2>&1); AG283_ST=$?
+tok 'thousands of names, addresses and backslashes are read within a minute' 'exit 1' "exit $AG283_ST"
+tok 'and it says how many places it found' \
+  'server check: 102 files read, 20000 found, 0 could not be read' "$(printf '%s' "$AG283_OUT" | tail -n 1)"
+
+# A SUBMODULE AND AN UNREADABLE FILE HAVE A LINE EACH, and no more than 100.
+ag283_repo lines
+for ((i = 0; i < 101; i++)); do ag283_file lines "f/$i" "$i"; done
+ag283_commit lines
+for ((i = 0; i < 101; i++)); do
+  ag283_git lines update-index --add --cacheinfo "160000,$(ag283_git lines rev-parse HEAD),sub/$i"
+done
+ag250_commit "$AG283/lines"
+# Each blob's loose object is taken away, and no tree's or commit's.
+for ((i = 0; i < 101; i++)); do rm -f -- "$(ag283_object lines "f/$i")"; done
+ag283_run lines
+tok 'no more than 100 submodules are listed' '100' "$(printf '%s\n' "$AG283_OUT" | grep -c '^note ')"
+tok 'nor more than 100 unreadable files' '100' "$(printf '%s\n' "$AG283_OUT" | grep -c '^cannot ')"
+holds 'and all of them are counted' "$AG283_OUT" '0 found, 101 could not be read'
 
 # However much is found, the log stays short enough for a step summary.
 ag283_repo many
@@ -598,17 +756,6 @@ REQ
 shape_pin 'AG-283.6'
 req AG-283.6
 
-ag283_objects() {  # ag283_objects <name> -- a clean repository, its objects loose
-  ag283_repo "$1"
-  ag283_file "$1" a.txt 'alpha'
-  ag283_file "$1" sub/b.txt 'beta'
-  ag283_commit "$1"
-}
-ag283_object() {  # ag283_object <name> <path in HEAD> -- the loose object's file
-  local oid
-  oid=$(ag283_git "$1" rev-parse "HEAD:$2")
-  printf '%s' "$AG283/$1/.git/objects/${oid:0:2}/${oid:2}"
-}
 ag283_cannot() {  # ag283_cannot <label> <what it says> -- of the last run
   if [ "$AG283_ST" = 2 ] && [[ $AG283_OUT == *"$2"* ]]; then
     pass refuse 'cannot   %s' "$1"
@@ -724,6 +871,18 @@ ag283_run partly
 ag283_silent 'an excepted first part' 'part.txt'
 ag283_finds 'does not cover the full name' 'full.txt:1' 2
 
+# A name written with a slot is excepted by the name without the slot's label,
+# and one written by a code by the name the code spells.
+ag283_repo slotted
+ag283_file slotted a.txt "redis://db$o\$REGION$o$AG283_IO" "?r=https%3A%2F%2F$AG283_REF${o}supabase${o}co"
+ag283_commit slotted
+ag283_run slotted
+ag283_finds 'a name with a slot in it' 'a.txt:1' 1
+ag283_finds 'a name behind a code' 'a.txt:2' 2
+ag283_config slotted "$(ag283_except "db$o$AG283_IO" "$AG283_REF${o}supabase${o}co")"
+ag283_run slotted
+tok 'both are excepted by the names they spell' 'exit 0' "exit $AG283_ST"
+
 # The file as a checkout reads it, through a linked .claude.
 ag283_repo linked
 ag283_file linked a.txt "$AG283_NEON"
@@ -806,6 +965,22 @@ ag283_refusal 'an entry that is the name' 'server_exceptions[0] is not an object
   "{\"server_exceptions\": [\"$AG283_HOST\"]}"
 ag283_refusal 'an object in the place of the list' 'server_exceptions is not a list' \
   "{\"server_exceptions\": {\"$AG283_HOST\": \"r\"}}"
+# A NAME WRITTEN AT THE WRONG LEVEL IS A KEY NOBODY KNOWS, and these logs are
+# public. A key is named only when it reads as one.
+AG283_HIDDEN='(not shown, as it does not read as a key)'
+ag283_refusal 'a name as a key at the top' "the unknown key $AG283_HIDDEN" \
+  "{\"$AG283_HOST\": \"made up\"}"
+ag283_refusal 'a name as a key of uv_groups' "uv_groups has the unknown key $AG283_HIDDEN" \
+  "{\"uv_groups\": {\"$AG283_HOST\": \"made up\"}}"
+ag283_refusal 'a name as a key of a folder entry' "protected_folders[0] has the unknown key $AG283_HIDDEN" \
+  "{\"protected_folders\": [{\"path\": \"docs\", \"kind\": \"dev-log\", \"$AG283_HOST\": 1}]}"
+AG283_M=$AG283_REF
+AG283_HOST=$AG283_REF
+ag283_refusal 'a project id as a key' "the unknown key $AG283_HIDDEN" "{\"$AG283_REF\": 1}"
+ag283_repo typo
+ag283_config typo '{"server_exception": []}'
+ag283_run typo
+ag283_cannot 'a mistyped key is still named' 'the unknown key server_exception'
 AG283_HOST=db${o}$AG283_IO
 AG283_M=made${h}up
 
