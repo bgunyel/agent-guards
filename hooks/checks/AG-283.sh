@@ -467,7 +467,7 @@ ag283_case - 'a ?host= of a later value' "\"redis://\${HOST}:\${PORT}\",\"r\":\"
 ag283_case - 'a cell of a table behind an address' '<td>redis://localhost</td><td>a@gmail.com</td>'
 ag283_case - 'code that joins strings behind an address' '"redis://localhost"+"a@gmail.com"'
 ag283_case - 'an address in a JSON string inside a JSON string' '{\"u\":\"redis://localhost:1\",\"m\":\"a@gmail.com\"}'
-ag283_case - 'a line break closes an address' "\"redis://localhost:6379${q}nUSER=a@gmail.com\""
+ag283_case - 'a line break closes an address' "\"redis://localhost:6379${q}nUSER=a@gmail${o}com\""
 ag283_case - 'an @ in the query of server:port' 'postgresql://db:5432/app?user=svc@proj.example-iam'
 ag283_batch unseen 'nothing'
 
@@ -601,7 +601,7 @@ AG283_U=b$'\xc3\xbc'cher${h}made${h}up
 ag283_file paths "dumps/$AG283_RDS-2026${o}sql" "$AG283_PRIVATE"
 ag283_file paths "x/$AG283_U/a.txt" "redis://db$o$AG283_U${o}io"
 ag283_file paths "conf/acme${h}made${h}up/a.txt" "redis://db$o$AG283_IO"
-ag283_file paths "enc/ep%2Dquiet%2Dmade%2Da1b2c3d4.txt" "$AG283_PRIVATE"
+ag283_file paths "enc/ep%2Dquiet%2Dmade%2D""a1b2c3d4.txt" "$AG283_PRIVATE"
 ag283_file paths names.txt "$AG283_NEON_ID"
 ag283_commit paths
 ag283_run paths
