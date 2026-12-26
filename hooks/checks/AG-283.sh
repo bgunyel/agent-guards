@@ -542,7 +542,7 @@ ag283_case - 'and by a class of characters' "[a-z0-9-]+${q}.${AG283_NT//./$q.}"
 ag283_case - 'and by a group' "(.+)${q}.${AG283_NT//./$q.}"
 ag283_case - 'a pattern of an address' "redis://.+${q}.${AG283_IO//./$q.}"
 ag283_case - 'an @ in the query of a port no database has' "redis://h:1?a=1&u=x@$AG283_IO"
-ag283_case - 'a reserved name written by codes' 'redis://quokka.example%2Einvalid:6379'
+ag283_case - 'a reserved name written by codes' 'redis://quokka.acme%2Einvalid:6379'
 ag283_batch joined 'the address behind a whole server'
 
 # WHEN AN ADDRESS IS WHOLE, WHERE A NAME ENDS AND WHAT A PATTERN IN FRONT MAY
@@ -778,12 +778,12 @@ ag283_repo glued
 ag283_file glued "dump$AG283_REF.sql" "db$o$AG283_REF${o}supabase${o}co"
 ag283_file glued "d/old$AG283_NEON_ID.txt" "$AG283_NEON_ID"
 ag283_file glued "backup20260101northwind.sql" "northwind${o}c1a2b3d4e5f6$o$AG283_R${o}rds${o}amazonaws${o}com"
-ag283_file glued deploy/cluster/postgres.yaml "redis://postgres${o}default${o}svc${o}cluster${o}local"
+ag283_file glued deploy/default/postgres.yaml "redis://postgres${o}default${o}svc${o}cluster${o}local"
 ag283_commit glued
 ag283_run glued
 ag283_finds 'a project id glued to a word' '***.sql:1' 2
 ag283_finds 'an endpoint glued to one' 'd/***.txt:1' 2
-ag283_finds 'generic words of a path are shown' 'deploy/cluster/postgres.yaml:1' 1
+ag283_finds 'generic words of a path are shown' 'deploy/default/postgres.yaml:1' 1
 ag283_leak 'glued names' "$AG283_REF" "$AG283_NEON_ID" northwind
 
 # A path that would be a command. The newline and `::` are the path's own.
@@ -1085,10 +1085,10 @@ ag283_repo ended
 AG283_H=db${o}$AG283_IO
 ag283_file ended a.txt "redis://$AG283_H<br>text" "redis://$AG283_H{path}" "redis://$AG283_H\${SUFFIX}" \
   "https://x${o}invalid/?u=redis://$AG283_H%3A6379%2F0" "postgresql:///d?host=$AG283_H${q}u0026port=5432" \
-  "redis://$AG283_H</p>"
+  "redis://$AG283_H</p>" "redis://first.last:12)3@$AG283_H"
 ag283_commit ended
 ag283_run ended
-tok 'the six lines are found' '6' "$(printf '%s\\n' "$AG283_OUT" | grep -c '^found  a')"
+tok 'the seven lines are found' '7' "$(printf '%s\\n' "$AG283_OUT" | grep -c '^found  a')"
 ag283_config ended "$(ag283_except "$AG283_H")"
 ag283_run ended
 tok 'and one exception for the name covers them' 'exit 0' "exit $AG283_ST"
