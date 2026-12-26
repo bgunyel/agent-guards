@@ -334,12 +334,15 @@ def marked(line, slot):
 # A server name is at most 253 characters: no more than this is read in front
 # of a provider's domain, so that no line is searched more than once over.
 LONGEST = 400
-# A slot written straight behind a name, as in f"redis://<name>{path}".
-SLOT_BEHIND = re.compile(r"(?<=[^.\ue000])\ue000+\Z")
+# THE END OF A SERVER NAME, wherever a host is read: the first character a name
+# cannot hold, and a slot written behind one, as in f"redis://<name>{path}".
+# A slot with a dot behind it is a label, or part of one, and ends nothing.
+NAME = re.compile(r"[A-Za-z0-9_.*\x80-\uffff-]*")
+SLOT_END = re.compile(r"(?<=[^.\ue000])\ue000+(?![.\ue000]).*", re.DOTALL)
 
 
 def is_hole(label):
-    return (not label or HOLE in label or any(mark in label for mark in "*${}<>%[+^()|?")
+    return (not label or HOLE in label or "*" in label
             or bool(X_RUN.search(label)) or bool(YOUR.match(label)))
 
 
@@ -441,11 +444,11 @@ PROVIDERS = (
     Provider(r"cloud\.qdrant\.io", own=SITE + r"|login|grpc"),
 )
 # The letters that stand behind a backslash in an escape.
-ESCAPE_LETTERS = "nrtfve"
+ESCAPE_LETTERS = "nrtfveb"
 # The first label alone, where the provider gives it a shape of its own. In
 # front of it: no letter or digit, or the letter of an escape.
 FIRST = re.compile(
-    r"(?:(?<![A-Za-z0-9])|(?<=\\[nrtfve]))(?:"
+    r"(?:(?<![A-Za-z0-9])|(?<=\\[nrtfveb]))(?:"
     # A Neon endpoint. Its last part holds a digit, as `ep-dark-mode-switcher`,
     # a word of a stylesheet, does not.
     r"ep-[a-z]+-[a-z]+-(?:(?=[a-z]{0,7}[0-9])[a-z0-9]{8}|[0-9]{6})(?:-pooler)?"
@@ -457,7 +460,7 @@ FIRST = re.compile(
     r")(?![A-Za-z0-9])", re.IGNORECASE)
 # A Supabase project id in a pooler's user name.
 AFTER_POSTGRES = re.compile(
-    r"(?:(?<![A-Za-z0-9.])|(?<=\\[nrtfve]))(?i:postgres)\.([a-z]{20})(?![A-Za-z0-9])")
+    r"(?:(?<![A-Za-z0-9.])|(?<=\\[nrtfveb]))(?i:postgres)\.([a-z]{20})(?![A-Za-z0-9])")
 # A run of what a server name is written with.
 RUN = re.compile(r"[A-Za-z0-9_\ue000*.-]+")
 
@@ -475,22 +478,24 @@ def under_providers(name):
 
 
 def hosted(run, before):
-    """The hosted names a run holds, without regard to case: each as (name,), or
-    (None,) where a placeholder stands for the instance or project. `before` is
-    the character in front of the run."""
+    """What a run holds under a provider's domain, or a reserved one, without
+    regard to case: each as (name,), or (None,) where it names nobody. `before`
+    is the character in front of the run."""
     body = run.lstrip(".-_*")
     front = run[:len(run) - len(body)]
     body = body.rstrip(".-_*").translate(ASCII_LOWER)
-    # *.name, and what a pattern allows any server by, such as [a-z]+.name.
-    if "*." in front or front.startswith(".") and before and before in "+?)]}":
-        body = HOLE + "." + body
     if is_reserved(body):
-        return []
+        return [(None,)]
+    # *.name, and what a pattern allows any server by, such as [a-z]+.name. It
+    # adds no label, and in front of a region alone it names nobody.
+    any_server = "*." in front or front.startswith(".") and before and before in "+?)]}"
     out = []
     for labels, provider, name in under_providers(body):
-        if len(labels) < provider.fewest or provider.is_own(labels):
+        if len(labels) < provider.fewest:
             continue
-        out.append((None if any(is_hole(label) for label in labels[provider.who]) else named(name),))
+        nobody = (provider.is_own(labels) or any(is_hole(label) for label in labels[provider.who])
+                  or any_server and all(is_region(label) for label in labels))
+        out.append((None if nobody else named(name),))
     return out
 
 
@@ -512,8 +517,7 @@ def answered(line):
     spans = []
     for match in RUN.finditer(line):
         run = match.group()
-        if "." in run and (judged(run, line[match.start() - 1:match.start()])
-                           or is_reserved(run.strip(".-_*").translate(ASCII_LOWER))):
+        if "." in run and judged(run, line[match.start() - 1:match.start()]):
             spans.append(match.span())
     return spans
 
@@ -546,32 +550,47 @@ SCHEME = re.compile(
 # What an address is written with. Only ASCII's blanks end it: the byte 0xA0 is
 # half of a letter in a UTF-8 password, and a token's password is long.
 TOKEN = re.compile(r"[^\x00\t\n\x0b\x0c\r ]{0,16384}")
-# Where an address that stands in a text may end.
+# The marks a text puts around or behind an address, which a password may hold
+# as well.
 END = re.compile(r"[\"'`<>()|;&\\]")
+# What opened the address closes it: the quote of its string, a bracket right in
+# front of its scheme, or an HTML tag.
+PARTNERS = {"(": ")", "[": "]", "{": "}", "<": ">"}
+MARKS = re.compile(r"[\"'`<>()\[\]{}]")
+# What the scheme and its prefixes, such as jdbc:, are written with.
+PREFIX = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+.:_-")
 # The quote that opens a string, which no apostrophe in a word does, and how far
 # in front of an address it is looked for.
 OPENS = re.compile(r"(?<![A-Za-z0-9])[rRbBfFuU]{0,2}[\"'`]")
 FAR = 200
-# What stands behind a quote that ends its string. Behind anything else the
-# string goes on, joined to another: "u:"+pw+"@host", 'u:'"$PW"'@host'.
+# What stands behind a mark that does close. Behind anything else a string goes
+# on, joined to another: "u:"+pw+"@host", 'u:'"$PW"'@host'.
 CLOSERS = frozenset(",)]}>:;|\\ \t")
+BRACKET_CLOSERS = CLOSERS | frozenset(".!\"'`")
+# An end tag or a comment of HTML.
+TAG = re.compile(r"</[A-Za-z][A-Za-z0-9-]*>|<!--")
+# A user name that goes on past a quote, such as o'neil, to its : or @.
+QUOTED_NAME = re.compile(r"[\"'`][A-Za-z0-9_.-]*[:@]")
 QUERY_HOST = re.compile(r"(?:[?&;]|\()(?:host|hostaddr)=([^&;#()\"'`<>\t\n\x0b\x0c\r ]{0,512})",
                         re.IGNORECASE)
-# The ports databases listen on, and the word a document writes for one.
-PORTS = (r"5432|5433|6432|6543|3306|33060|6379|6380|16379|27017|27018|27019|5671|5672|10000|10255"
-         r"|26257|25060|port|\ue000")
-# What is a whole server already, so that an @ somewhere behind it is the text's
-# and not the end of a password: localhost, an address in brackets or a dotted
-# name, with a port or not; a plain name with a database's port; a slot.
-COMPLETE = re.compile(
-    r"(?:localhost|\[[0-9A-Fa-f:.%\ue000]*\]|[\w-]+(?:\.[\w-]+)+)(?::(?:[0-9]{1,5}|port|\ue000))?"
-    r"|[\w-]+:(?:" + PORTS + r")|\ue000(?::[\w\ue000]*)?", re.IGNORECASE)
+# A server as an address writes it: a name, a slot or an address in brackets,
+# and a port of digits, the word `port` or a slot.
+SERVER = re.compile(r"(?:\[[0-9A-Fa-f:.%\ue000]*\]|[\w.%*\ue000-]+)(?::(?:[0-9]+|port|\ue000))?",
+                    re.IGNORECASE)
+# What is surely a whole server even where only a mark with no partner follows
+# it: localhost or an address in brackets; a dotted name, which a user name may
+# be too, with no port or one as long as a database's; a plain name with the
+# port of a database. Not one with a slot: `${USER}:12` is a user and the
+# start of a password as much as a host and a port.
+PORTS = r"5432|5433|6432|6543|3306|33060|6379|6380|16379|27017|27018|27019|5671|5672|10000|10255|26257|25060"
+SURELY = re.compile(
+    r"(?:localhost|\[[0-9A-Fa-f:.%\ue000]*\])(?::(?:[0-9]{1,5}|port))?"
+    r"|[\w-]+(?:\.[\w-]+)+(?::(?:[0-9]{4,5}|port))?|[\w-]+:(?:" + PORTS + r")", re.IGNORECASE)
 
 
-# An end tag or a comment of HTML, which closes an address as a quote does.
-TAG = re.compile(r"</[A-Za-z][A-Za-z0-9-]*>|<!--")
-# What may stand between a user name and its @ where the text cut the name in two.
-QUOTED_NAME = re.compile(r"[\"'`][A-Za-z0-9_.-]+")
+# A host and a port that are both a slot, or the words for them. Whole, unless a
+# quote follows: %s:%s"@host is a password that holds one.
+UNFILLED = re.compile(r"(?:\ue000|host):(?:\ue000|port)", re.IGNORECASE)
 
 
 def up_to_end(text):
@@ -580,25 +599,37 @@ def up_to_end(text):
 
 
 def opening(text, start):
-    """(the quote that opens the string the address at `start` stands in, or
-    None, whether that quote was written behind a backslash)."""
+    """What opened the address at `start`: (the quote of its string or None,
+    whether that quote was written behind a backslash, the bracket right in
+    front of its scheme or None)."""
+    at = start
+    while at and start - at < FAR and text[at - 1] in PREFIX:
+        at -= 1
+    bracket = text[at - 1] if at and text[at - 1] in PARTNERS else None
     last = None
     for last in OPENS.finditer(text, max(0, start - FAR), start):
         pass
     if not last:
-        return None, False
-    return last.group()[-1], text[last.end() - 2:last.end() - 1] == "\\"
+        return None, False, bracket
+    return last.group()[-1], text[last.end() - 2:last.end() - 1] == "\\", bracket
 
 
-def closed(token, quote, behind_backslash):
-    """The address as far as the text around it closes it: at the quote that
-    opened its string, where that ends the string, or at an HTML end tag."""
-    for found in END.finditer(token):
-        start, behind = found.start(), token[found.end():found.end() + 1]
-        if (found.group() == quote and (not behind or behind in CLOSERS)
+def closed(token, quote, behind_backslash, bracket):
+    """The address as far as what opened it closes it."""
+    depth = 0
+    for found in MARKS.finditer(token):
+        mark, start = found.group(), found.start()
+        behind = token[found.end():found.end() + 1]
+        if (mark == quote and (not behind or behind in CLOSERS)
                 and (behind_backslash or token[start - 1:start] != "\\")
                 or TAG.match(token, start)):
             return token[:start]
+        if mark == bracket:
+            depth += 1
+        elif mark == PARTNERS.get(bracket):
+            if not depth and (not behind or behind in BRACKET_CLOSERS):
+                return token[:start]
+            depth -= 1
     return token
 
 
@@ -610,37 +641,43 @@ def authority_of(text):
     return re.split(r"[/?#]", up_to_end(text), maxsplit=1)[0]
 
 
-def is_complete(servers_written):
-    """Whether every server of a list is a whole one already."""
-    parts = [part for part in servers_written.rstrip(",.:!]}").split(",") if part]
-    return bool(parts) and all(COMPLETE.fullmatch(part) for part in parts)
+def is_whole(head):
+    """Whether this is [user[:password]@]host[:port], several hosts included: a
+    colon with nothing behind it, or with what is no port, is not."""
+    written = head.rpartition("@")[2]
+    return bool(written) and all(SERVER.fullmatch(part) for part in written.split(","))
 
 
-def cut_password(address, authority, at):
-    """Whether the authority was cut inside a password or a user name, so that
-    the server stands behind the last @, at `at`."""
-    if at < len(authority) or is_complete(authority.rpartition("@")[2]):
-        return False
-    # With no : and no @ there is no password, and only a name such as o'neil
-    # goes on past a quote; anything else there is the text's.
-    if ":" not in authority and "@" not in authority:
-        return authority[-1:].isalnum() and bool(QUOTED_NAME.fullmatch(address, len(authority), at))
-    # server:1/db?user=name@project: the @ is a parameter's.
-    port = authority.rpartition(":")[2]
-    query = address.find("?")
-    return not (0 <= query < at and "=" in address[query:at] and port.isdigit())
+def is_done(early, head):
+    """Whether `early`, the head up to its first mark, is all of it: the mark has
+    no partner, and may as well be a password's."""
+    if ":" in early or "@" in early:
+        written = early.rpartition("@")[2].rstrip(",.]}")
+        if UNFILLED.fullmatch(written):
+            return head[len(early)] not in "\"'`"
+        return all(SURELY.fullmatch(part) for part in written.split(","))
+    # With no : there is no password, only a name, and only one such as o'neil
+    # goes on past a quote.
+    return not (early[-1:].isalnum() and QUOTED_NAME.match(head, len(early)))
 
 
-def hosts(token, quote, behind_backslash):
-    """Every server an address names: in its authority, several included, behind
-    the last @ where that was a password's, and as ?host=."""
-    address = closed(token.lstrip("<(\"'`"), quote, behind_backslash)
-    authority = authority_of(address)
-    out = servers(authority)
-    at = address.rfind("@")
-    if cut_password(address, authority, at):
-        out.extend(servers(authority_of(address[at + 1:])))
-    for match in QUERY_HOST.finditer(address):
+def hosts(token, *opened):
+    """Every server an address names: in its authority, or behind the last @
+    where the authority is not whole, and as ?host=."""
+    written = closed(token.lstrip("<\"'`"), *opened)
+    address = written.lstrip("(")
+    head = re.split(r"[/?#]", address, maxsplit=1)[0]
+    early = up_to_end(head)
+    if early != head and is_done(early, head):
+        chosen = early
+    elif is_whole(head):
+        chosen = head
+    elif "@" in address:
+        chosen = authority_of(address[address.rfind("@") + 1:])
+    else:
+        chosen = early
+    out = servers(chosen)
+    for match in QUERY_HOST.finditer(written):
         for host in match.group(1).split(","):
             # A path is a socket's, and no server.
             if not host.startswith("/"):
@@ -648,27 +685,32 @@ def hosts(token, quote, behind_backslash):
     return out
 
 
-def real_server(host):
-    """The name of the real-looking server `host` is, or None when it passes."""
-    trimmed = host.lstrip("*_~").rstrip(".,!?*_~;}")
-    # An interface behind % is no part of the address.
-    bare = trimmed.strip("[]").partition("%")[0]
+def ip_address(text):
+    """(the address as written, whether it names nobody), or None for no IP
+    address. An interface behind % is no part of it."""
+    bare = text.strip("[]").partition("%")[0]
     try:
         address = ipaddress.ip_address(bare)
     except ValueError:
-        pass
-    else:
-        address = getattr(address, "ipv4_mapped", None) or address
-        if address.is_loopback or any(address in network for network in DOCUMENTATION
-                                      if network.version == address.version):
-            return None
-        return bare.translate(ASCII_LOWER)
-    if "%" in host:
-        host = re.split(r"[/?#]", urllib.parse.unquote(host, encoding="latin-1"), maxsplit=1)[0]
-    # A closing bracket behind a name is the text's. An opening one stays: it
-    # says that a slot, such as {settings.db.host}, is no name.
-    host = host.strip(PUNCTUATION).rstrip("}]" + PUNCTUATION).translate(ASCII_LOWER)
-    host = SLOT_BEHIND.sub("", host)
+        return None
+    address = getattr(address, "ipv4_mapped", None) or address
+    return bare.translate(ASCII_LOWER), address.is_loopback or any(
+        address in network for network in DOCUMENTATION if network.version == address.version)
+
+
+def real_server(host):
+    """The name of the real-looking server `host` is, or None when it passes."""
+    host = SLOT_END.sub("", host)
+    # An IPv6 address holds colons, which end a name.
+    found = ip_address(host.lstrip("*_~").rstrip(".,!?*_~;}"))
+    if not found:
+        if "%" in host:
+            host = urllib.parse.unquote(host, encoding="latin-1")
+        host = NAME.match(host.lstrip(PUNCTUATION)).group()
+        host = SLOT_END.sub("", host).rstrip(PUNCTUATION).translate(ASCII_LOWER)
+        found = ip_address(host)
+    if found:
+        return None if found[1] else found[0]
     labels = host.split(".")
     if len(labels) < 2 or is_reserved(host):
         return None
@@ -757,7 +799,8 @@ HIDDEN_PATH = envcompare.HIDDEN_PATH.replace("value", "name")
 
 # Words that stand in any path, and so say nothing of whose a server is.
 GENERIC = envcompare.GENERIC_LABELS | frozenset((
-    "app", "apps", "backup", "data", "dev", "host", "local", "main", "prod", "staging", "test"))
+    "app", "apps", "backup", "data", "default", "dev", "host", "local", "main", "primary", "prod",
+    "production", "replica", "staging", "test"))
 
 
 def masks(names):
@@ -777,10 +820,12 @@ def masks(names):
 
 
 def found_in(text, names, parts):
-    """(start, end) of each hidden text in `text`: a name wherever it stands, a
-    part of one as a whole word only."""
-    for wanted, whole in ((names, False), (parts, True)):
+    """(start, end) of each hidden text in `text`: a name wherever it stands, and
+    so a part of one that is long; a short part as a whole word only."""
+    for wanted, is_part in ((names, False), (parts, True)):
         for length in sorted({len(one) for one in wanted}):
+            # The env guard's line between a word and part of one.
+            whole = is_part and length < envcompare.ANYWHERE_FROM
             for start in range(len(text) - length + 1):
                 end = start + length
                 if text[start:end] in wanted and not (

@@ -146,13 +146,21 @@ requirement AG-283.2 <<'REQ'
   commas, each given as `?host=` or `&host=`, and the one behind a password
   that holds a quote, a bracket, a `#`, a slash, a letter outside ASCII, a
   placeholder or a default, however long. A private address and a public one
-  outside the documentation ranges are real. A line is read as written and as
-  its codes spell it, a backslash escape, an HTML entity, percent-encoding once
+  outside the documentation ranges are real. An authority is whole when, up to
+  its first `/`, `?`, `#` or closing mark, it reads as
+  `[user[:password]@]host[:port]`, a host being a name, a slot or an address in
+  brackets and a port digits, `port` or a slot: whole, the reading stops there,
+  and not whole, the server is the one behind the last @. A closing mark is the
+  partner of one that opened the address, the quote of its string where the
+  string ends there, a bracket right in front of the scheme or an HTML tag. A
+  mark with no partner stops the reading only behind what is surely a whole
+  server. A name ends at the first character a server name cannot hold, in the
+  authority, in `?host=` and behind a decoded `%3A`, and at a slot with no dot
+  behind it. A line is read as written and as its codes spell it, a backslash escape, an HTML entity, percent-encoding once
   or twice or a terminal's colour code, so that a code hides no address and
   cuts none: in the line as written, a quote or a blank that a code would give
-  ends nothing. What closes an address in a text is a blank, the quote that
-  opened its string where the string ends there, or an HTML end tag. A quote
-  with the string going on behind it, joined to another, closes nothing.
+  ends nothing. A quote with the string going on behind it, joined to another,
+  closes nothing.
 - from: AG-283
 - kind: defect-permitting
 - status: active
@@ -226,7 +234,9 @@ requirement AG-283.4 <<'REQ'
   endpoint alone needs a digit in its last part, and a Supabase pooler alone
   has nothing joined to it. An @ behind a whole server, such as `localhost`, a
   dotted name or a name with a database's port, is the text's and no password's,
-  and what a pattern allows any server by is a placeholder.
+  and what a pattern allows any server by is a placeholder. A reserved name, or
+  a provider's own host, is one whatever is written behind it, or in front of it
+  as the letter of an escape.
 - from: AG-283
 - kind: defect-permitting
 - status: active
@@ -313,7 +323,9 @@ requirement AG-283.3 <<'REQ'
   name, anything but a letter or a digit ends it, so a file's ending, a date or
   a word hides nothing, and a code in front of it hides nothing either. A form
   that looks like a placeholder and holds what a rule would find is no
-  placeholder, and a tag or a label in front of a name is none. A backslash
+  placeholder, and a tag or a label in front of a name is none. A `*.` or a
+  pattern's quantifier in front of a name adds no label, and names nobody only
+  in front of a region alone. A backslash
   and a letter are not decoded: a name behind them is read with the letter and
   without it.
 - from: AG-283
@@ -533,6 +545,55 @@ ag283_case - 'an @ in the query of a port no database has' "redis://h:1?a=1&u=x@
 ag283_case - 'a reserved name written by codes' 'redis://quokka.example%2Einvalid:6379'
 ag283_batch joined 'the address behind a whole server'
 
+# WHEN AN ADDRESS IS WHOLE, WHERE A NAME ENDS AND WHAT A PATTERN IN FRONT MAY
+# TAKE (review round 3 of PR #293): three rules in the place of special cases.
+req AG-283.2
+ag283_case 1 'a slot for the user, a password with #' "postgres://\${DB_USER}:pa#ss@$AG283_P"
+ag283_case 1 'a slot for the user, a password with a quote' "redis://{user}:pa\"ss@$AG283_P"
+ag283_case 1 'a slot for the user, a password joined to it' "postgres://\$U:\"\$P\"@$AG283_P/d"
+ag283_case 1 'a slot for user and password, and a quote' "postgres://%s:%s\"@$AG283_P"
+ag283_case 1 'a user that holds a quote, with a password' "postgres://o'neil:pw@$AG283_P"
+ag283_case 1 'a slot for the user, digits and a bracket' "redis://\${DB_USER}:12)3@$AG283_P"
+ag283_case 1 'a dotted user, digits and a bracket' "redis://first.last:12)3@$AG283_P"
+ag283_case 1 'digits and a comma before a #' "redis://u:12,#3@$AG283_P"
+ag283_case 1 'a bracket of its own inside a bracketed address' "(redis://u:p(a),b@$AG283_P)"
+ag283_batch whole 'an address that is not whole'
+
+req AG-283.4
+ag283_case - 'an @ in the query behind user and server' "postgres://u:p@db/app?application_name=svc@$AG283_IO"
+ag283_case - 'an address behind a path' "\"A=postgres://u:p@db/app${q}nMAIL=$ag283_m\""
+ag283_case - 'a link to a server with a user' "[x](postgres://u:p@db/app),$ag283_m"
+ag283_case - 'a list of servers with a query' "mongodb://u:p@mongo1,mongo2/db?x=$ag283_m"
+ag283_case - 'brackets close an address' "(redis://u:pw@cache),$ag283_m"
+ag283_case - 'angle brackets close one' "<redis://u:pw@cache>,$ag283_m"
+ag283_case - 'braces close one' "{redis://u:pw@cache},$ag283_m"
+ag283_case - 'a whole server with a user and a port, and a |' "redis://u:p@db:5432|$ag283_m"
+ag283_case - 'a host and a port not filled in, and a |' "redis://\${HOST}:\${PORT}|$ag283_m"
+ag283_case - 'the words for them, and a |' "redis://host:port|$ag283_m"
+# A reserved name is reserved whatever is written behind it.
+AG283_EX=db${o}example${o}com
+ag283_case - 'a reserved name, a tag behind it' "redis://$AG283_EX<br>Next"
+ag283_case - 'a documentation address, a tag behind it' 'redis://192.0.2.1<br>Next'
+ag283_case - 'a reserved name, a coded port behind it' "redis://$AG283_EX%3A5432"
+ag283_case - 'a reserved name, a coded newline behind it' "redis://$AG283_EX%0Anext"
+ag283_case - 'a reserved ?host=, a coded & behind it' "postgresql:///app?host=$AG283_EX${q}u0026port=1"
+ag283_case - 'a reserved ?host=, a written newline behind it' "postgresql:///app?host=$AG283_EX${q}nX=1"
+# Behind a letter of an escape, a provider's own host is the answer.
+ag283_case - "a provider's API behind a written newline" "see${q}napi${o}supabase${o}co"
+ag283_case - "a provider's website behind one" "see${q}nwww${o}mongodb${o}net"
+ag283_case - "a provider's console behind one" "see${q}nconsole${o}upstash${o}io"
+ag283_case - 'a pattern in front of a region alone' "NO_PROXY=*${o}eu${h}fake${h}1${o}aws${o}neon${o}tech"
+ag283_batch ended 'a whole address, and a reserved name'
+
+req AG-283.3
+AG283_W=northwind${o}database${o}windows${o}net
+ag283_case 2 'a wildcard in front of a server of Azure' "NO_PROXY=*.$AG283_W" "$AG283_W"
+ag283_case 2 'a wildcard in front of an RDS name' "*.$AG283_RDS"
+ag283_case 2 'a wildcard in front of an Atlas name' "*.northwind${o}mongodb${o}net"
+ag283_case 2 'a first part behind \b' "${q}b$AG283_NEON_ID"
+ag283_case 2 'a Render instance behind \b' "${q}b$AG283_RENDER_ID"
+ag283_batch wild 'a name a pattern stands in front of'
+
 # What is found in none of these is as much the rule's.
 req AG-283.4
 ag283_case - 'a documentation address at the end of a sentence' 'redis://192.0.2.1.'
@@ -648,8 +709,9 @@ requirement AG-283.5 <<'REQ'
 - text: A finding is a path, a line and the rule. The output shows no server
   name and no part that says whose it is: a path is printed with every word
   that holds a name found anywhere in the commit masked, and every word that a
-  label of one, or the company's domain, stands whole in, a word any path holds
-  aside, one that writes a name by a code is not shown, and no error, no
+  label of one, or the company's domain, stands whole in, or stands in at all
+  when it is as long as the env guard looks for inside other words, a word any
+  path holds aside, one that writes a name by a code is not shown, and no error, no
   trace of the shell and no refusal of the configuration shows one. A path is
   untrusted text: nothing in it reaches the output as a line of its own or as a
   workflow command.
@@ -705,6 +767,20 @@ ag283_run words
 ag283_finds 'a path of generic words is shown as it is' 'app/application/mapper.py:1' 1
 ag283_finds 'and one that holds a generic label' 'src/cache_utils/test_cache.py:1' 1
 ag283_finds 'a label inside a longer word hides nothing' 'tools/acmeish.py:1' 1
+
+# A part as long as the env guard looks for inside other words is hidden there
+# too; a word any path holds, however long, never.
+ag283_repo glued
+ag283_file glued "dump$AG283_REF.sql" "db$o$AG283_REF${o}supabase${o}co"
+ag283_file glued "d/old$AG283_NEON_ID.txt" "$AG283_NEON_ID"
+ag283_file glued "backup20260101northwind.sql" "northwind${o}c1a2b3d4e5f6$o$AG283_R${o}rds${o}amazonaws${o}com"
+ag283_file glued deploy/cluster/postgres.yaml "redis://postgres${o}default${o}svc${o}cluster${o}local"
+ag283_commit glued
+ag283_run glued
+ag283_finds 'a project id glued to a word' '***.sql:1' 2
+ag283_finds 'an endpoint glued to one' 'd/***.txt:1' 2
+ag283_finds 'generic words of a path are shown' 'deploy/cluster/postgres.yaml:1' 1
+ag283_leak 'glued names' "$AG283_REF" "$AG283_NEON_ID" northwind
 
 # A path that would be a command. The newline and `::` are the path's own.
 ag283_repo command
@@ -996,6 +1072,21 @@ ag283_finds 'and one behind a written newline' 'json.txt:1' 2
 ag283_config twice "$(ag283_except "$AG283_WIN" "$AG283_RDS")"
 ag283_run twice
 tok 'each is excepted by its name' 'exit 0' "exit $AG283_ST"
+
+# WHAT IS FOUND IS THE NAME, whatever stands behind it: an exception for the
+# server's name covers each of these lines.
+req AG-283.7
+ag283_repo ended
+AG283_H=db${o}$AG283_IO
+ag283_file ended a.txt "redis://$AG283_H<br>text" "redis://$AG283_H{path}" "redis://$AG283_H\${SUFFIX}" \
+  "https://x${o}invalid/?u=redis://$AG283_H%3A6379%2F0" "postgresql:///d?host=$AG283_H${q}u0026port=5432" \
+  "redis://$AG283_H</p>"
+ag283_commit ended
+ag283_run ended
+tok 'the six lines are found' '6' "$(printf '%s\\n' "$AG283_OUT" | grep -c '^found  a')"
+ag283_config ended "$(ag283_except "$AG283_H")"
+ag283_run ended
+tok 'and one exception for the name covers them' 'exit 0' "exit $AG283_ST"
 
 # The file as a checkout reads it, through a linked .claude.
 ag283_repo linked
