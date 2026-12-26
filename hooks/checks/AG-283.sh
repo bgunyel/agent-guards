@@ -599,6 +599,7 @@ ag283_case 2 'a wildcard in front of an RDS name' "*.$AG283_RDS"
 ag283_case 2 'a wildcard in front of an Atlas name' "*.northwind${o}mongodb${o}net"
 ag283_case 2 'a first part behind \b' "${q}b$AG283_NEON_ID"
 ag283_case 2 'a Render instance behind \b' "${q}b$AG283_RENDER_ID"
+ag283_case 2 'a wildcard in front of a name that only opens like a cloud' "*.aws-northwind${o}mongodb${o}net"
 ag283_batch wild 'a name a pattern stands in front of'
 
 # WHERE IT IS NOT SURE WHERE THE AUTHORITY ENDS, BOTH READINGS ARE TAKEN
@@ -623,6 +624,9 @@ for AG283_SLOT in '{settings.db.region}' '{region!r}' '${local.regions[0]}' "{{a
 done
 ag283_case 1 'a password that holds ${ and an @ behind it' "{\"u\":\"redis://u:pa\${ss@$AG283_P\"}"
 ag283_case 1 'a password that holds a } in JSON' "{\"u\":\"redis://u:pa}ss@$AG283_P\"}"
+ag283_case 1 'a password that holds ), and an @ in the query' "redis://u:a),b@$AG283_P/0?x=me@localhost"
+ag283_case 1 'a server a mark of no address follows' "redis://$AG283_P=1"
+ag283_case 1 'a port that is no port, and no @' "redis://$AG283_P:http"
 ag283_batch both 'a server in either reading'
 
 req AG-283.4
@@ -633,6 +637,10 @@ ag283_case - 'a plain name and a slot for the port' "\"redis://db:\$PORT${q}nM=$
 ag283_case - 'a user and a slot for the host' "redis://u:p@\$HOST;M=$ag283_M"
 AG283_SL='${N}'
 ag283_case - 'a slot inside a label of a reserved name' "redis://prod.cache-$AG283_SL-ro.example.com:6379|$ag283_M"
+ag283_case - 'half a user and password is no server' "redis://first${o}last:pa/ss@localhost"
+ag283_case - 'a slot inside a label and one for the port' "redis://prod.cache-$AG283_SL-ro.example.com:\$PORT|$ag283_M"
+ag283_case - 'a reserved name with a letter outside ASCII, a path and an @' "redis://u:p@stra"$'\xc3\x9f'"e.example.com/0?x=$ag283_M"
+ag283_case - 'an empty item behind a list, a path and an @' "redis://u:p@localhost,/?x=$ag283_M"
 for AG283_CELL in "c-2${o}us-east-2${o}aws${o}neon${o}tech" "gcp-us-central1${o}cockroachlabs${o}cloud" \
                   "j${o}db${o}ondigitalocean${o}com" "connect${o}psdb${o}cloud" "us-east${o}connect${o}psdb${o}cloud" \
                   "eu-central${o}aws${o}cloud${o}qdrant${o}io" "us-east4-0${o}gcp${o}cloud${o}qdrant${o}io" \

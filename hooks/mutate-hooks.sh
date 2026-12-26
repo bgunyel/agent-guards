@@ -1555,9 +1555,7 @@ server-check-pooler-first-part-unread%tools/servercheck.py%s/r"|(?<!\[_-\])aws-\
 server-check-pooler-joined-word-found%tools/servercheck.py%s/r"|(?<!\[_-\])aws-\[0-9\]{1,2}-\[a-z\]{2}(?:-gov)?-\[a-z\]+-\[0-9\]{1,2}(?!\[_-\])"/r"|aws-[0-9]{1,2}-[a-z]{2}(?:-gov)?-[a-z]+-[0-9]{1,2}"/%AG-283.4%caught
 server-check-slots-not-marked%tools/servercheck.py%s/return MARKED\.sub(slot, line)/return line/%AG-283.4%caught
 server-check-slot-label-kept-in-a-name%tools/servercheck.py%s/return "\."\.join(label for label in name\.split("\.") if not is_hole(label))/return name/%AG-283.7%caught
-server-check-path-unmasked%tools/servercheck.py%s/text = masker\.masked(path\.decode("utf-8", "surrogateescape"))/text = path.decode("utf-8", "surrogateescape")/%AG-283.5%caught
 server-check-part-of-a-word-left%tools/servercheck.py%s/if covered\[n + step\] and of_a_word(text\[n\]) and of_a_word(text\[n + step\]):/if False:/%AG-283.5%caught
-server-check-coded-path-shown%tools/servercheck.py%s/if masker\.left(text):/if False:/%AG-283.5%caught
 server-check-findings-uncapped%tools/servercheck.py%s/for path, number, rule in places\[:MOST_PRINTED\]:/for path, number, rule in places:/%AG-283.10%caught
 config-unknown-key-shown%lib/command-scan.sh%s/else "(not shown, as it does not read as a key)" end;/else . end;/%AG-283.7%caught
 config-long-key-shown%lib/command-scan.sh%s/(\[A-Za-z\]{1,19}|/([A-Za-z]{1,}|/%AG-283.7%caught
@@ -1591,20 +1589,13 @@ server-check-inner-slot-not-marked%tools/servercheck.py%s/read = MARKED\.sub(how
 server-check-colour-code-run-searched-again%tools/servercheck.py%s/|(?<!\\\\)\\\\+e)/|\\\\+e)/%AG-283.10%caught
 server-check-private-address-passes%tools/servercheck.py%s/return bare\.translate(ASCII_LOWER), address\.is_loopback or any(/return bare.translate(ASCII_LOWER), address.is_private or address.is_loopback or any(/%AG-283.2%caught
 server-check-loopback-fails%tools/servercheck.py%s/return bare\.translate(ASCII_LOWER), address\.is_loopback or any(/return bare.translate(ASCII_LOWER), any(/%AG-283.4%caught
-server-check-query-host-unread%tools/servercheck.py%s/for match in QUERY_HOST\.finditer(written):/for match in ():/%AG-283.2%caught
-server-check-query-host-of-a-later-value-read%tools/servercheck.py%s/for match in QUERY_HOST\.finditer(written):/for match in QUERY_HOST.finditer(token):/%AG-283.4%caught
 server-check-quoted-address-runs-on%tools/servercheck.py%s/if (mark == quote/if (False and mark == quote/%AG-283.4%caught
 server-check-any-quote-closes-an-address%tools/servercheck.py%s/if (mark == quote/if (mark in "\\"'`"/%AG-283.2%caught
-server-check-leading-bracket-ends-an-address%tools/servercheck.py%s/written = closed(token\.lstrip("<\\"'`"), \*opened)/written = closed(token, *opened)/%AG-283.2%caught
-server-check-round-bracket-kept-on-a-server%tools/servercheck.py%s/address = written\.lstrip("(")/address = written/%AG-283.2%caught
-server-check-slot-behind-a-server-kept%tools/servercheck.py%s/SLOT_END = re\.compile(r"(?<=\[\^\.\\ue000\])\\ue000+(?!\[\.\\ue000\])\.\*", re\.DOTALL)/SLOT_END = re.compile(r"(?!)")/%AG-283.7%caught
 server-check-placeholder-instance-fails%tools/servercheck.py%s/out\.append((None if nobody else named(name),))/out.append((named(name),))/%AG-283.4%caught
 server-check-any-slot-excuses-a-hosted-name%tools/servercheck.py%s/any(is_hole(label) for label in labels\[provider\.who\])/any(is_hole(label) for label in labels)/%AG-283.4%caught
 server-check-documentation-address-punctuated%tools/servercheck.py%s/found = ip_address(host\.lstrip("\*_~")\.rstrip("\.,!?\*_~;}"))/found = ip_address(host)/%AG-283.2%caught
 server-check-non-ascii-server-lowered%tools/servercheck.py%s/host = SLOT_END\.sub("", host)\.rstrip(PUNCTUATION)\.translate(ASCII_LOWER)/host = SLOT_END.sub("", host).rstrip(PUNCTUATION).lower()/%AG-283.5%caught
-server-check-split-password-unread%tools/servercheck.py%s/chosen = authority_of(address\[address\.rfind("@") + 1:\])/chosen = early/%AG-283.2%caught
 server-check-authority-with-no-port-is-whole%tools/servercheck.py%s/return bool(written) and all(SERVER\.fullmatch(part) for part in written\.split(","))/return bool(written)/%AG-283.2%caught
-server-check-authority-never-whole%tools/servercheck.py%s/elif is_whole(head):/elif False:/%AG-283.4%caught
 server-check-first-part-word-in-front%tools/servercheck.py%s/r"(?:(?<!\[A-Za-z0-9\])|(?<=\\\\\[nrtfveb\]))(?:"/r"(?:(?<![A-Za-z0-9_-])|(?<=\\\\[nrtfveb]))(?:"/%AG-283.3%caught
 server-check-first-part-behind-an-escape-unread%tools/servercheck.py%s/r"(?:(?<!\[A-Za-z0-9\])|(?<=\\\\\[nrtfveb\]))(?:"/r"(?:(?<![A-Za-z0-9]))(?:"/%AG-283.3%caught
 server-check-project-id-word-joined%tools/servercheck.py%s/r"(?:(?<!\[A-Za-z0-9\.\])|(?<=\\\\\[nrtfveb\]))(?i:postgres)\\\.(\[a-z\]{20})(?!\[A-Za-z0-9\])")/r"(?:(?<![A-Za-z0-9_.-])|(?<=\\\\[nrtfveb]))(?i:postgres)\\.([a-z]{20})(?![A-Za-z0-9_-])")/%AG-283.3%caught
@@ -1613,23 +1604,57 @@ server-check-b-is-no-escape-letter%tools/servercheck.py%s/ESCAPE_LETTERS = "nrtf
 server-check-reserved-first-part-fails%tools/servercheck.py%s/return \[(None,)\]/return []/%AG-283.4%caught
 server-check-providers-own-host-skipped-behind-a-letter%tools/servercheck.py%s/if len(labels) < provider\.fewest:/if len(labels) < provider.fewest or provider.is_own(labels):/%AG-283.4%caught
 server-check-whole-server-read-past%tools/servercheck.py%s/if early != head and is_done(early, head):/if False:/%AG-283.4%caught
-server-check-userinfo-tested-as-a-server%tools/servercheck.py%s/written = early\.rpartition("@")\[2\]\.rstrip(",\.")/written = early.rstrip(",.")/%AG-283.4%caught
-server-check-punctuated-server-not-whole%tools/servercheck.py%s/written = early\.rpartition("@")\[2\]\.rstrip(",\.")/written = early.rpartition("@")[2]/%AG-283.4%caught
-server-check-database-port-not-read%tools/servercheck.py%s/|\[\\w-\]+:(?:" + PORTS + r")", re\.IGNORECASE)/", re.IGNORECASE)/%AG-283.4%caught
 server-check-short-port-after-a-dotted-name%tools/servercheck.py%s/(?::(?:\[0-9\]{4,5}|port))?|/(?::(?:[0-9]{1,5}|port))?|/%AG-283.7%caught
 server-check-name-without-password-read-on%tools/servercheck.py%s/return not (early\[-1:\]\.isalnum() and QUOTED_NAME\.match(head, len(early)))/return False/%AG-283.4%caught
 server-check-quoted-user-name-cut%tools/servercheck.py%s/return not (early\[-1:\]\.isalnum() and QUOTED_NAME\.match(head, len(early)))/return True/%AG-283.2%caught
-server-check-slotted-password-with-a-quote-cut%tools/servercheck.py%s/return head\[len(early)\] not in "\\"'`"/return True/%AG-283.2%caught
-server-check-unfilled-host-and-port-read-on%tools/servercheck.py%s/if UNFILLED\.fullmatch(written):/if False:/%AG-283.4%caught
 server-check-pattern-front-is-a-name%tools/servercheck.py%s/any_server = "\*\." in front/any_server = False and "*." in front/%AG-283.4%caught
-server-check-wildcard-takes-the-instance%tools/servercheck.py%s/or any_server and all(is_region(label) for label in labels))/or any_server)/%AG-283.3%caught
 server-check-wildcard-in-a-label-is-a-name%tools/servercheck.py%s/or "\*" in label//%AG-283.4%caught
 server-check-name-not-cut-at-its-end%tools/servercheck.py%s/host = NAME\.match(host\.lstrip(PUNCTUATION))\.group()/host = host.lstrip(PUNCTUATION)/%AG-283.7%caught
-server-check-bracket-partner-closes-nothing%tools/servercheck.py%s/if not depth and (not behind or behind in BRACKET_CLOSERS):/if False:/%AG-283.4%caught
-server-check-bracket-depth-not-counted%tools/servercheck.py%s/depth += 1/pass/%AG-283.2%caught
 server-check-bracket-not-seen%tools/servercheck.py%s/bracket = text\[at - 1\] if at and text\[at - 1\] in PARTNERS else None/bracket = None/%AG-283.4%caught
 server-check-generic-long-word-hidden%tools/servercheck.py%s/"default", "dev",/"dev",/%AG-283.5%caught
 server-check-long-part-hidden-as-a-word-only%tools/servercheck.py%s/whole = is_part and length < envcompare\.ANYWHERE_FROM/whole = is_part/%AG-283.5%caught
+server-check-path-unmasked%tools/servercheck.py%s/for c in masker\.masked(text))/for c in text)/%AG-283.5%caught
+server-check-coded-path-shown%tools/servercheck.py%s/if masker\.coded(text):/if False:/%AG-283.5%caught
+server-check-coded-path-asked-after-masking%tools/servercheck.py%s/if masker\.coded(text):/if masker.coded(masker.masked(text)):/%AG-283.5%caught
+server-check-literal-path-hidden-as-coded%tools/servercheck.py%s/return spelled != written and next(/return next(/%AG-283.5%caught
+server-check-query-host-unread%tools/servercheck.py%s/for match in QUERY_HOST\.finditer(framed):/for match in ():/%AG-283.2%caught
+server-check-query-host-of-a-later-value-read%tools/servercheck.py%s/for match in QUERY_HOST\.finditer(framed):/for match in QUERY_HOST.finditer(token):/%AG-283.4%caught
+server-check-leading-bracket-ends-an-address%tools/servercheck.py%s/token = token\.lstrip("<\\"'`")/token = token/%AG-283.2%caught
+server-check-round-bracket-kept-on-a-server%tools/servercheck.py%s/address = framed\.lstrip("(")/address = framed/%AG-283.2%caught
+server-check-slot-behind-a-server-kept%tools/servercheck.py%s/SLOT_END = re\.compile(r"(?<=\[\^\.\\ue000\])\\ue000\[\^\.\]\*\\Z")/SLOT_END = re.compile(r"(?!)")/%AG-283.7%caught
+server-check-slot-inside-a-label-cuts-the-name%tools/servercheck.py%s/SLOT_END = re\.compile(r"(?<=\[\^\.\\ue000\])\\ue000\[\^\.\]\*\\Z")/SLOT_END = re.compile(r"(?<=[^.\\ue000])\\ue000+(?![.\\ue000]).*")/%AG-283.7%caught
+server-check-split-password-unread%tools/servercheck.py%s/out\.extend(servers(authority_of(written\[written\.rfind("@") + 1:\])))/pass/%AG-283.2%caught
+server-check-front-reading-dropped%tools/servercheck.py%s/out = \[part for reading in (early, head) if is_whole(reading) for part in servers(reading)\]/out = [part for reading in (head,) if is_whole(reading) for part in servers(reading)]/%AG-283.2%caught
+server-check-head-reading-dropped%tools/servercheck.py%s/out = \[part for reading in (early, head) if is_whole(reading) for part in servers(reading)\]/out = [part for reading in (early,) if is_whole(reading) for part in servers(reading)]/%AG-283.2%caught
+server-check-no-reading-of-what-is-no-whole-server%tools/servercheck.py%s/            out = servers(early)/            pass/%AG-283.2%caught
+server-check-half-a-user-and-password-is-a-server%tools/servercheck.py%s/if not out and not half:/if not out:/%AG-283.4%caught
+server-check-list-comma-reads-as-half%tools/servercheck.py%s/not is_whole(early\.rstrip(","))/True/%AG-283.2%caught
+server-check-junk-port-alone-unread%tools/servercheck.py%s/and "@" in written)/and True)/%AG-283.2%caught
+server-check-authority-never-whole%tools/servercheck.py%s/elif early == head and is_whole(head):/elif False:/%AG-283.4%caught
+server-check-empty-list-item-not-allowed%tools/servercheck.py%s/written = written\.rstrip(",")/pass/%AG-283.4%caught
+server-check-userinfo-tested-as-a-server%tools/servercheck.py%s/for part in early\.rpartition("@")\[2\]\.rstrip(",\.")\.split(","))/for part in early.rstrip(",.").split(","))/%AG-283.4%caught
+server-check-punctuated-server-not-whole%tools/servercheck.py%s/for part in early\.rpartition("@")\[2\]\.rstrip(",\.")\.split(","))/for part in early.rpartition("@")[2].split(","))/%AG-283.4%caught
+server-check-database-port-not-read%tools/servercheck.py%s/|\[\\w-\]+:(?:" + PORTS + r")",/",/%AG-283.4%caught
+server-check-slotted-password-with-a-quote-cut%tools/servercheck.py%s/bool(SLOTTED\.fullmatch(part)) and not quoted/bool(SLOTTED.fullmatch(part))/%AG-283.2%caught
+server-check-unfilled-host-and-port-read-on%tools/servercheck.py%s/bool(SLOTTED\.fullmatch(part)) and not quoted/False/%AG-283.4%caught
+server-check-plain-name-with-a-slot-port-read-on%tools/servercheck.py%s/|\[\\w\.\\x80-\\xff\\ue000-\]+:\\ue000|/|/%AG-283.4%caught
+server-check-slot-in-a-dotted-label-not-whole%tools/servercheck.py%s/\[\\w\\x80-\\xff\\ue000-\]+(?:\\\.\[\\w\\x80-\\xff\\ue000-\]+)+/[\\w\\x80-\\xff-]+(?:\\.[\\w\\x80-\\xff-]+)+/%AG-283.4%caught
+server-check-non-ascii-name-not-a-server%tools/servercheck.py%s/\*\\x80-\\xff\\ue000-\]+)(?::/*\\ue000-]+)(?::/%AG-283.4%caught
+server-check-bracket-partner-closes-nothing%tools/servercheck.py%s/or mark == PARTNERS\.get(bracket) and (not behind or behind in BRACKET_CLOSERS)/or False/%AG-283.4%caught
+server-check-wildcard-takes-the-instance%tools/servercheck.py%s/or any_server and all(is_shared(label) for label in labels))/or any_server)/%AG-283.3%caught
+server-check-template-brace-with-a-quote-unread%tools/servercheck.py%s/\[\^{}\\n@\]{0,60}\\}/[^{}\\n\\"'\/@]{0,60}\\}/%AG-283.2%caught
+server-check-percent-brace-unread%tools/servercheck.py%s/\[.#\]?\\{/\\{/%AG-283.2%caught
+server-check-double-bracket-unread%tools/servercheck.py%s/|\\\[\\\[\[\^\\\[\\\]\\n\]{0,60}\\\]\\\]//%AG-283.2%caught
+server-check-brace-slot-takes-an-address%tools/servercheck.py%s/(?!\[\^{}\\n\]{0,60}:\/\/)//%AG-283.2%caught
+server-check-brace-slot-takes-an-at%tools/servercheck.py%s/|\\\$\\{\[\^{}\\n@\]{0,80}\\}/|\\$\\{[^{}\\n]{0,80}\\}/%AG-283.2%caught
+server-check-shared-cell-not-read%tools/servercheck.py%s/c-?\[0-9\]+|//%AG-283.4%caught
+server-check-shared-letter-not-read%tools/servercheck.py%s/\[a-z\]|connect/connect/%AG-283.4%caught
+server-check-shared-service-word-not-read%tools/servercheck.py%s/|connect|/|/%AG-283.4%caught
+server-check-shared-short-region-not-read%tools/servercheck.py%s/|(?:use|usw|euw|euc|apne|apse|aps|sae|cac)\[0-9\]//%AG-283.4%caught
+server-check-shared-direction-region-not-read%tools/servercheck.py%s/|(?:us|eu|ap|sa|ca|me|af)-(?:/|(?:no)-(?:/%AG-283.4%caught
+server-check-shared-redns-not-read%tools/servercheck.py%s/|redns//%AG-283.4%caught
+server-check-shared-cloud-region-not-read%tools/servercheck.py%s/"|(?:aws|gcp|azure)-(\.+)")/"")/%AG-283.4%caught
+server-check-any-cloud-word-is-shared%tools/servercheck.py%s/return is_region(label) or bool(found) and (not found\.group(1) or is_region(found\.group(1)))/return is_region(label) or bool(found)/%AG-283.3%caught
 selftest-anchor-that-matches-nothing%lib/command-scan.sh%s/CS_NO_SUCH_VARIABLE_IS_DEFINED_HERE/x/%FR-4%did-not-apply
 selftest-registered-against-the-wrong-requirement%lib/command-scan.sh%/^CS_WRAP_OPTION_WORDS=/s/nohup|//%GH-100%survived
 MUTATIONS
