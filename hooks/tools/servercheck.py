@@ -276,8 +276,8 @@ DEFAULTED = re.compile(r"\$\{[A-Za-z_]\w{0,80}:?[-=+?]([^{}]{0,200})\}")
 # A reference or a template's slot. One that holds what a rule would find is no
 # slot, and stays: a `$( )`, `${{ }}` or `{{ }}` can hold a name.
 MARKED = re.compile(
-    r"\$\{\{[^{}\n]{0,200}\}\}|\$\{[A-Za-z_][\w.]{0,80}\}|\$\([^()\n]{0,200}\)|\$[A-Za-z_]\w{0,80}"
-    r"|\{\{ {0,4}[A-Za-z_.][\w.-]{0,60} {0,4}\}\}|\{[A-Za-z_]\w{0,60}(?:[.-][A-Za-z_]\w{0,60})?\}|\{\}"
+    r"\$\{\{[^{}\n]{0,200}\}\}|\$\{[^{}\n@]{0,80}\}|\$\([^()\n]{0,200}\)|\$[A-Za-z_]\w{0,80}"
+    r"|\{\{[^{}\n@]{0,80}\}\}|[%#]?\{(?![^{}\n]{0,60}://)[^{}\n@]{0,60}\}|\[\[[^\[\]\n]{0,60}\]\]"
     r"|<[^<>@/\"'=:,.\n]{1,60}>|\[[A-Za-z_][\w -]{0,60}\]"
     r"|%\([A-Za-z_]\w{0,60}\)s|%[sd](?![0-9A-Za-z])|%[A-Za-z_]\w{0,60}%")
 # Runs of x's and `your-` are how documents write a slot with no brackets.
@@ -336,9 +336,9 @@ def marked(line, slot):
 LONGEST = 400
 # THE END OF A SERVER NAME, wherever a host is read: the first character a name
 # cannot hold, and a slot written behind one, as in f"redis://<name>{path}".
-# A slot with a dot behind it is a label, or part of one, and ends nothing.
+# A slot with a dot anywhere behind it is inside a label, and ends nothing.
 NAME = re.compile(r"[A-Za-z0-9_.*\x80-\uffff-]*")
-SLOT_END = re.compile(r"(?<=[^.\ue000])\ue000+(?![.\ue000]).*", re.DOTALL)
+SLOT_END = re.compile(r"(?<=[^.\ue000])\ue000[^.]*\Z")
 
 
 def is_hole(label):
@@ -477,6 +477,19 @@ def under_providers(name):
     return out
 
 
+# What stands between a customer's name and a provider's domain and is nobody's:
+# a cell, a region of a named cloud, a single letter, a word of the service.
+SHARED = re.compile(r"c-?[0-9]+|[a-z]|connect|private-connect|pg|horizon|ec2|redns|serverless"
+                    r"|(?:use|usw|euw|euc|apne|apse|aps|sae|cac)[0-9]"
+                    r"|(?:us|eu|ap|sa|ca|me|af)-(?:north|south|east|west|central|northeast|southeast)[0-9]*(?:-[0-9]+){0,2}"
+                    r"|(?:aws|gcp|azure)-(.+)")
+
+
+def is_shared(label):
+    found = SHARED.fullmatch(label)
+    return is_region(label) or bool(found) and (not found.group(1) or is_region(found.group(1)))
+
+
 def hosted(run, before):
     """What a run holds under a provider's domain, or a reserved one, without
     regard to case: each as (name,), or (None,) where it names nobody. `before`
@@ -487,14 +500,14 @@ def hosted(run, before):
     if is_reserved(body):
         return [(None,)]
     # *.name, and what a pattern allows any server by, such as [a-z]+.name. It
-    # adds no label, and in front of a region alone it names nobody.
+    # adds no label, and in front of what is nobody's alone it names nobody.
     any_server = "*." in front or front.startswith(".") and before and before in "+?)]}"
     out = []
     for labels, provider, name in under_providers(body):
         if len(labels) < provider.fewest:
             continue
         nobody = (provider.is_own(labels) or any(is_hole(label) for label in labels[provider.who])
-                  or any_server and all(is_region(label) for label in labels))
+                  or any_server and all(is_shared(label) for label in labels))
         out.append((None if nobody else named(name),))
     return out
 
@@ -559,6 +572,7 @@ PARTNERS = {"(": ")", "[": "]", "{": "}", "<": ">"}
 MARKS = re.compile(r"[\"'`<>()\[\]{}]")
 # What the scheme and its prefixes, such as jdbc:, are written with.
 PREFIX = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+.:_-")
+QUOTES = frozenset("\"'`")
 # The quote that opens a string, which no apostrophe in a word does, and how far
 # in front of an address it is looked for.
 OPENS = re.compile(r"(?<![A-Za-z0-9])[rRbBfFuU]{0,2}[\"'`]")
@@ -574,23 +588,23 @@ QUOTED_NAME = re.compile(r"[\"'`][A-Za-z0-9_.-]*[:@]")
 QUERY_HOST = re.compile(r"(?:[?&;]|\()(?:host|hostaddr)=([^&;#()\"'`<>\t\n\x0b\x0c\r ]{0,512})",
                         re.IGNORECASE)
 # A server as an address writes it: a name, a slot or an address in brackets,
-# and a port of digits, the word `port` or a slot.
-SERVER = re.compile(r"(?:\[[0-9A-Fa-f:.%\ue000]*\]|[\w.%*\ue000-]+)(?::(?:[0-9]+|port|\ue000))?",
+# and a port of digits, the word `port` or a slot. A byte of a letter outside
+# ASCII is a letter of a name.
+SERVER = re.compile(r"(?:\[[0-9A-Fa-f:.%\ue000]*\]|[\w.%*\x80-\xff\ue000-]+)(?::(?:[0-9]+|port|\ue000))?",
                     re.IGNORECASE)
 # What is surely a whole server even where only a mark with no partner follows
 # it: localhost or an address in brackets; a dotted name, which a user name may
 # be too, with no port or one as long as a database's; a plain name with the
-# port of a database. Not one with a slot: `${USER}:12` is a user and the
-# start of a password as much as a host and a port.
+# port of a database.
 PORTS = r"5432|5433|6432|6543|3306|33060|6379|6380|16379|27017|27018|27019|5671|5672|10000|10255|26257|25060"
 SURELY = re.compile(
     r"(?:localhost|\[[0-9A-Fa-f:.%\ue000]*\])(?::(?:[0-9]{1,5}|port))?"
-    r"|[\w-]+(?:\.[\w-]+)+(?::(?:[0-9]{4,5}|port))?|[\w-]+:(?:" + PORTS + r")", re.IGNORECASE)
-
-
-# A host and a port that are both a slot, or the words for them. Whole, unless a
-# quote follows: %s:%s"@host is a password that holds one.
-UNFILLED = re.compile(r"(?:\ue000|host):(?:\ue000|port)", re.IGNORECASE)
+    r"|[\w\x80-\xff\ue000-]+(?:\.[\w\x80-\xff\ue000-]+)+(?::(?:[0-9]{4,5}|port))?|[\w-]+:(?:" + PORTS + r")",
+    re.IGNORECASE)
+# And with a slot, where no quote follows: a slot for the host or the port, or
+# the words for them. u:$P"x@host and %s:%s"@host are passwords with a quote.
+SLOTTED = re.compile(
+    r"\ue000(?::(?:" + PORTS + r"|\ue000))?|[\w.\x80-\xff\ue000-]+:\ue000|host:port", re.IGNORECASE)
 
 
 def up_to_end(text):
@@ -616,20 +630,14 @@ def opening(text, start):
 
 def closed(token, quote, behind_backslash, bracket):
     """The address as far as what opened it closes it."""
-    depth = 0
     for found in MARKS.finditer(token):
         mark, start = found.group(), found.start()
         behind = token[found.end():found.end() + 1]
         if (mark == quote and (not behind or behind in CLOSERS)
                 and (behind_backslash or token[start - 1:start] != "\\")
+                or mark == PARTNERS.get(bracket) and (not behind or behind in BRACKET_CLOSERS)
                 or TAG.match(token, start)):
             return token[:start]
-        if mark == bracket:
-            depth += 1
-        elif mark == PARTNERS.get(bracket):
-            if not depth and (not behind or behind in BRACKET_CLOSERS):
-                return token[:start]
-            depth -= 1
     return token
 
 
@@ -644,40 +652,53 @@ def authority_of(text):
 def is_whole(head):
     """Whether this is [user[:password]@]host[:port], several hosts included: a
     colon with nothing behind it, or with what is no port, is not."""
-    written = head.rpartition("@")[2]
+    userinfo, at, written = head.rpartition("@")
+    # Behind a userinfo an empty item of a list is nothing; without one, "12,"
+    # may be the start of a password.
+    if at:
+        written = written.rstrip(",")
     return bool(written) and all(SERVER.fullmatch(part) for part in written.split(","))
 
 
 def is_done(early, head):
-    """Whether `early`, the head up to its first mark, is all of it: the mark has
-    no partner, and may as well be a password's."""
-    if ":" in early or "@" in early:
-        written = early.rpartition("@")[2].rstrip(",.")
-        if UNFILLED.fullmatch(written):
-            return head[len(early)] not in "\"'`"
-        return all(SURELY.fullmatch(part) for part in written.split(","))
-    # With no : there is no password, only a name, and only one such as o'neil
-    # goes on past a quote.
-    return not (early[-1:].isalnum() and QUOTED_NAME.match(head, len(early)))
+    """Whether `early`, the head up to its first mark, is surely all of it: the
+    mark has no partner, and may as well be a password's."""
+    if ":" not in early and "@" not in early:
+        # With no : there is no password, only a name, and only one such as
+        # o'neil goes on past a quote.
+        return not (early[-1:].isalnum() and QUOTED_NAME.match(head, len(early)))
+    quoted = head[len(early)] in QUOTES
+    return all(SURELY.fullmatch(part) or bool(SLOTTED.fullmatch(part)) and not quoted
+               for part in early.rpartition("@")[2].rstrip(",.").split(","))
 
 
-def hosts(token, *opened):
-    """Every server an address names: in its authority, or behind the last @
-    where the authority is not whole, and as ?host=."""
-    written = closed(token.lstrip("<\"'`"), *opened)
-    address = written.lstrip("(")
+def hosts(token, quote, behind_backslash, bracket):
+    """Every server an address names. WHERE IT IS NOT SURE WHERE THE AUTHORITY
+    ENDS, BOTH READINGS ARE TAKEN: a server missed is worse than a second name
+    on a line that is found anyway."""
+    token = token.lstrip("<\"'`")
+    # A quote with its partner ends the address; a bracket's may be a password's.
+    written = closed(token, quote, behind_backslash, None)
+    framed = closed(written, None, False, bracket)
+    address = framed.lstrip("(")
     head = re.split(r"[/?#]", address, maxsplit=1)[0]
     early = up_to_end(head)
+    sure = True
     if early != head and is_done(early, head):
-        chosen = early
-    elif is_whole(head):
-        chosen = head
-    elif "@" in address:
-        chosen = authority_of(address[address.rfind("@") + 1:])
+        out = servers(early)
+    elif early == head and is_whole(head):
+        out = servers(head)
     else:
-        chosen = early
-    out = servers(chosen)
-    for match in QUERY_HOST.finditer(written):
+        sure = False
+        out = [part for reading in (early, head) if is_whole(reading) for part in servers(reading)]
+        # user:pass, cut off before its @, is no reading of a server.
+        half = ("@" not in early and early.partition(":")[2] and not is_whole(early.rstrip(","))
+                and "@" in written)
+        if not out and not half:
+            out = servers(early)
+    if not sure and "@" in written:
+        out.extend(servers(authority_of(written[written.rfind("@") + 1:])))
+    for match in QUERY_HOST.finditer(framed):
         for host in match.group(1).split(","):
             # A path is a socket's, and no server.
             if not host.startswith("/"):
@@ -866,22 +887,24 @@ class Masker:
                 out.append("***")
         return "".join(out)
 
-    def left(self, text):
-        """Whether a hidden text is still there once what `text` encodes is read."""
-        spelled = reading(text.encode("utf-8", "surrogateescape").decode("latin-1"))
-        return next(found_in(spelled.translate(ASCII_LOWER), *self.read), None) is not None
+    def coded(self, text):
+        """Whether `text` writes a hidden one by a code."""
+        written = text.encode("utf-8", "surrogateescape").decode("latin-1")
+        spelled = reading(written)
+        return spelled != written and next(found_in(spelled.translate(ASCII_LOWER), *self.read), None) is not None
 
 
 def shown(path, masker):
     """A path as it may be printed: names masked, and nothing in it that a
     terminal or a workflow log would act on."""
-    text = masker.masked(path.decode("utf-8", "surrogateescape"))
-    # One that writes a name by a code is not shown at all.
-    if masker.left(text):
+    text = path.decode("utf-8", "surrogateescape")
+    # One that writes a name by a code is not shown at all: masked in part, it
+    # would still say where the server stands.
+    if masker.coded(text):
         return HIDDEN_PATH
     text = "".join(c if c.isprintable() and c not in "`\\" else
                    c.encode("unicode_escape").decode("ascii") if c != "`" else "\\x60"
-                   for c in text)
+                   for c in masker.masked(text))
     return text.replace("::", ":\\x3a").replace("##[", "#\\x23[")
 
 

@@ -554,7 +554,7 @@ ag283_case 1 'a slot for the user, a password joined to it' "postgres://\$U:\"\$
 ag283_case 1 'a slot for user and password, and a quote' "postgres://%s:%s\"@$AG283_P"
 ag283_case 1 'a user that holds a quote, with a password' "postgres://o'neil:pw@$AG283_P"
 ag283_case 1 'a slot for the user, digits and a bracket' "redis://\${DB_USER}:12)3@$AG283_P"
-ag283_case 1 'a dotted user, digits and a bracket' "redis://first.last:12)3@$AG283_P"
+ag283_case 1 'a dotted user, digits and a bracket' "redis://first${o}last:12)3@$AG283_P"
 ag283_case 1 'digits and a comma before a #' "redis://u:12,#3@$AG283_P"
 ag283_case 1 'a bracket of its own inside a bracketed address' "(redis://u:p(a),b@$AG283_P)"
 ag283_case 1 'a server in round brackets' "redis://($AG283_P):6379"
@@ -1085,13 +1085,25 @@ ag283_repo ended
 AG283_H=db${o}$AG283_IO
 ag283_file ended a.txt "redis://$AG283_H<br>text" "redis://$AG283_H{path}" "redis://$AG283_H\${SUFFIX}" \
   "https://x${o}invalid/?u=redis://$AG283_H%3A6379%2F0" "postgresql:///d?host=$AG283_H${q}u0026port=5432" \
-  "redis://$AG283_H</p>" "redis://first.last:12)3@$AG283_H"
+  "redis://$AG283_H</p>"
 ag283_commit ended
 ag283_run ended
-tok 'the seven lines are found' '7' "$(printf '%s\\n' "$AG283_OUT" | grep -c '^found  a')"
+tok 'the six lines are found' '6' "$(printf '%s\\n' "$AG283_OUT" | grep -c '^found  a')"
 ag283_config ended "$(ag283_except "$AG283_H")"
 ag283_run ended
 tok 'and one exception for the name covers them' 'exit 0' "exit $AG283_ST"
+
+# WHERE IT IS NOT SURE, BOTH READINGS ARE TAKEN: first.last:12 may be a server
+# with its port, or a user and the start of a password. Excepting the one leaves
+# the server behind the @ found.
+ag283_repo both
+ag283_file both a.txt "redis://first${o}last:12)3@$AG283_IO"
+ag283_config both "$(ag283_except "first${o}last")"
+ag283_run both
+ag283_finds 'the server behind a user read as a server too' 'a.txt:1' 1
+ag283_config both "$(ag283_except "first${o}last" "$AG283_IO")"
+ag283_run both
+tok 'and excepting both passes the line' 'exit 0' "exit $AG283_ST"
 
 # The file as a checkout reads it, through a linked .claude.
 ag283_repo linked
