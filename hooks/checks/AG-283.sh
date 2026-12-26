@@ -631,7 +631,8 @@ ag283_case - 'a slot for the host, then somebody' "\"A=redis://\$HOST:6379${q}nM
 ag283_case - 'and a |' "redis://\$HOST:6379|$ag283_M"
 ag283_case - 'a plain name and a slot for the port' "\"redis://db:\$PORT${q}nM=$ag283_M\""
 ag283_case - 'a user and a slot for the host' "redis://u:p@\$HOST;M=$ag283_M"
-ag283_case - 'a slot inside a label of a reserved name' "redis://prod.cache-\${N}-ro${o}example${o}com:6379|$ag283_M"
+AG283_SL='${N}'
+ag283_case - 'a slot inside a label of a reserved name' "redis://prod.cache-$AG283_SL-ro${o}example${o}com:6379|$ag283_M"
 for AG283_CELL in "c-2${o}us-east-2${o}aws${o}neon${o}tech" "gcp-us-central1${o}cockroachlabs${o}cloud" \
                   "j${o}db${o}ondigitalocean${o}com" "connect${o}psdb${o}cloud" "us-east${o}connect${o}psdb${o}cloud" \
                   "eu-central${o}aws${o}cloud${o}qdrant${o}io" "us-east4-0${o}gcp${o}cloud${o}qdrant${o}io" \
@@ -793,7 +794,7 @@ ag283_file paths "dumps/$AG283_RDS-2026${o}sql" "$AG283_PRIVATE"
 ag283_file paths "x/$AG283_U/a.txt" "redis://db$o$AG283_U${o}io"
 ag283_file paths "conf/acme${h}made${h}up/a.txt" "redis://db$o$AG283_IO"
 ag283_file paths "enc/ep%2Dquiet%2Dmade%2D""a1b2c3d4.txt" "$AG283_PRIVATE"
-ag283_file paths "enc2/northwind%2Ec1a2b3d4e5f6%2E$AG283_R%2Erds%2Eamazonaws%2Ecom" "$AG283_PRIVATE"
+ag283_file paths "enc2/northwind%2Ec1a2b3d4e5f6%2E$AG283_R%2Erds%2E""amazonaws%2Ecom" "$AG283_PRIVATE"
 ag283_file paths names.txt "$AG283_NEON_ID"
 ag283_commit paths
 ag283_run paths
@@ -1130,7 +1131,7 @@ ag283_repo ended
 AG283_H=db${o}$AG283_IO
 ag283_file ended a.txt "redis://$AG283_H<br>text" "redis://$AG283_H{path}" "redis://$AG283_H\${SUFFIX}" \
   "https://x${o}invalid/?u=redis://$AG283_H%3A6379%2F0" "postgresql:///d?host=$AG283_H${q}u0026port=5432" \
-  "redis://$AG283_H</p>" "redis://db.prod-\${N}-ro${o}$AG283_IO"
+  "redis://$AG283_H</p>" "redis://db.prod-$AG283_SL-ro${o}$AG283_IO"
 ag283_commit ended
 ag283_run ended
 tok 'the seven lines are found' '7' "$(printf '%s\\n' "$AG283_OUT" | grep -c '^found  a')"
