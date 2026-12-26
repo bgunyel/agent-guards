@@ -27,6 +27,8 @@ AG283_RENDER_ID=dpg${h}cmadeup0123456789abc${h}a
 AG283_REF=qzjwkvmprojmadeupxyz
 AG283_POOLER=aws${h}0${h}$AG283_R
 AG283_UUID=c0ffee00-1111-2222-3333-444455556666
+# An address whose server is a private one.
+AG283_PRIVATE=redis://10${o}9${o}9${o}9
 AG283_RDS=mydb-made-up${o}c1a2b3d4e5f6${o}$AG283_R${o}rds${o}amazonaws${o}com
 
 AG283_OUT= AG283_ERR= AG283_ST=
@@ -178,8 +180,9 @@ ag283_case 1 'a server without the address around: none' "postgresql://u@localho
 ag283_case 1 'a private address' "redis://10${o}0${o}0${o}5:6379"
 ag283_case 1 'another private address' "postgres://u:p@192${o}168${o}1${o}20/d"
 ag283_case 1 'a public address' "mysql://u@45${o}33${o}12${o}9/d"
-ag283_case 1 'a private IPv6 address' "redis://[fd00::5]:6379"
-ag283_case 1 'a public IPv6 address' "redis://[2a01:4f8::1]:6379"
+c=:
+ag283_case 1 'a private IPv6 address' "redis://[fd00$c${c}5]:6379"
+ag283_case 1 'a public IPv6 address' "redis://[2a01${c}4f8$c${c}1]:6379"
 ag283_case 1 'a placeholder for user and password' "postgresql://<user>:<password>@$AG283_H/d" "$AG283_H"
 ag283_case 1 'a placeholder password with spaces' "postgresql://u:<your password>@$AG283_H/d" "$AG283_H"
 ag283_case 1 'a password that holds a quote' "redis://u:pa\"ss@$AG283_H/0" "$AG283_H"
@@ -477,7 +480,7 @@ ag283_repo mask
 ag283_file mask "backup/$AG283_NEON_ID-dump.txt" 'nothing here'
 ag283_file mask "x/${AG283_REF^^}/a.txt" 'nothing here'
 ag283_file mask names.txt "$AG283_NEON" "db$o$AG283_REF${o}supabase${o}co"
-ag283_file mask "backup/$AG283_NEON.txt" 'redis://10.9.9.9'
+ag283_file mask "backup/$AG283_NEON.txt" "$AG283_PRIVATE"
 ag283_commit mask
 ag283_run mask
 tok 'the fixture is found' 'exit 1' "exit $AG283_ST"
@@ -487,7 +490,7 @@ ag283_leak 'names that stand in other paths' "$AG283_NEON" "$AG283_REF"
 # A path that would be a command. The newline and `::` are the path's own.
 ag283_repo command
 AG283_EVIL=$'a\n::error::owned\n##[error]x`\e[31m.txt'
-printf 'redis://10.9.9.9\n' > "$AG283/command/$AG283_EVIL"
+printf '%s\n' "$AG283_PRIVATE" > "$AG283/command/$AG283_EVIL"
 ag283_commit command
 ag283_run command
 tok 'the fixture is found' 'exit 1' "exit $AG283_ST"
@@ -647,8 +650,8 @@ ag283_except() {  # ag283_except <server name>... -- the key excepting these
   printf ']}'
 }
 ag283_repo excepted
-ag283_file excepted a.txt "$AG283_NEON" "redis://$AG283_HOST" "postgres$o$AG283_REF" "redis://10.9.9.9"
-ag283_config excepted "$(ag283_except "${AG283_NEON^^}" "$AG283_HOST" "$AG283_REF" 10.9.9.9)"
+ag283_file excepted a.txt "$AG283_NEON" "redis://$AG283_HOST" "postgres$o$AG283_REF" "$AG283_PRIVATE"
+ag283_config excepted "$(ag283_except "${AG283_NEON^^}" "$AG283_HOST" "$AG283_REF" "${AG283_PRIVATE#redis://}")"
 ag283_run excepted
 tok 'excepted names pass, in a file and in the configuration file itself' \
   'server check: 2 files read, 0 found, 0 could not be read|exit 0' \
