@@ -495,6 +495,7 @@ ag283_case 1 'a password that holds an @ and then a quote' "redis://u:pa@\"ss@$A
 ag283_case 1 'and an @ and then a bracket' "redis://u:12@)3@$AG283_P"
 ag283_case 1 'a password that holds </' "redis://u:pa</ss@$AG283_P"
 ag283_case 1 'a password that holds <!' "redis://u:pa<!ss@$AG283_P"
+ag283_case 1 'an apostrophe of a word opens no string' "it's redis://u:pa')ss@$AG283_P"
 ag283_case 1 'an interface behind an IPv6 address' "redis://[fe80$c${c}1%\$IFACE]:6379"
 ag283_batch cut 'a password of any characters'
 
@@ -526,6 +527,8 @@ ag283_case - 'a pattern that allows any server, .*' "^.*${q}.${AG283_NT//./$q.}\
 ag283_case - 'and by a class of characters' "[a-z0-9-]+${q}.${AG283_NT//./$q.}"
 ag283_case - 'and by a group' "(.+)${q}.${AG283_NT//./$q.}"
 ag283_case - 'a pattern of an address' "redis://.+${q}.${AG283_IO//./$q.}"
+ag283_case - 'an @ in the query of a port no database has' "redis://h:1?a=1&u=x@$AG283_IO"
+ag283_case - 'a reserved name written by codes' 'redis://db%2Eexample%2Einvalid:6379'
 ag283_batch joined 'the address behind a whole server'
 
 # What is found in none of these is as much the rule's.

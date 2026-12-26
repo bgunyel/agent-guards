@@ -643,7 +643,7 @@ def hosts(token, quote, behind_backslash):
     for match in QUERY_HOST.finditer(address):
         for host in match.group(1).split(","):
             # A path is a socket's, and no server.
-            if not host.startswith(("/", "%2F", "%2f")):
+            if not host.startswith("/"):
                 out.extend(servers(host))
     return out
 
@@ -719,7 +719,7 @@ def line_findings(line):
     for view in dict.fromkeys((line, read)):
         out.extend(address_findings(marked(view, address_slot)))
     out.extend(hosted_findings(read, marked(read, name_slot)))
-    return list(dict.fromkeys(out))
+    return out
 
 
 def scan_commit(repository, commit):
