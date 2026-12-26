@@ -144,9 +144,12 @@ requirement AG-283.2 <<'REQ'
   without, in any letter case and behind a prefix such as `jdbc:`, fails when a
   server it names looks real. Every server counts: each of a list separated by
   commas, each given as `?host=` or `&host=`, and the one behind a password
-  that holds a quote, a bracket, a `#`, a slash, a placeholder or a default.
-  A private address and a public one outside the documentation ranges are real.
-  A slash written `\/`, as JSON does, is a slash.
+  that holds a quote, a bracket, a `#`, a slash, a letter outside ASCII, a
+  placeholder or a default, however long. A private address and a public one
+  outside the documentation ranges are real. What closes an address in a text
+  is a blank, the quote that opened it or an HTML end tag. What a line writes
+  by a code, a backslash escape, an HTML entity, percent-encoding once or twice
+  or a terminal's colour code, is read as what the code means.
 - from: AG-283
 - kind: defect-permitting
 - status: active
@@ -216,7 +219,9 @@ requirement AG-283.4 <<'REQ'
   name that opens with `your-`, in the place of the server, the instance or
   the project; an address with no server in it; a provider's website, console
   and documentation; a bare 20-letter word and a bare UUID. A placeholder
-  elsewhere, in the region, the user or the password, excuses nothing.
+  elsewhere, in the region, the user or the password, excuses nothing. A Neon
+  endpoint alone needs a digit in its last part, and a Supabase pooler alone
+  has nothing joined to it.
 - from: AG-283
 - kind: defect-permitting
 - status: active
@@ -299,8 +304,11 @@ requirement AG-283.3 <<'REQ'
   PlanetScale, Render, Railway, Upstash, Redis Cloud, Aiven, DigitalOcean,
   Timescale, CloudAMQP or Qdrant Cloud. The first part alone fails where the
   provider gives it a fixed shape: a Neon endpoint, a Render instance and a
-  Supabase pooler. A Supabase project id fails after `postgres.`. A file's
-  ending behind a name hides nothing.
+  Supabase pooler. A Supabase project id fails after `postgres.`. Behind a
+  name, anything but a letter or a digit ends it, so a file's ending, a date or
+  a word hides nothing, and a code in front of it hides nothing either. A form
+  that looks like a placeholder and holds what a rule would find is no
+  placeholder, and a tag or a label in front of a name is none.
 - from: AG-283
 - kind: defect-permitting
 - status: active
@@ -464,7 +472,7 @@ ag283_case - "a pooler's first part with a word joined to it" "$AG283_POOLER-bac
 ag283_case - 'your- in an encoded link' '?r=https%3A%2F%2Fyour-project.supabase.co'
 ag283_case - 'a later value of minified JSON' '"redis://${HOST}:${PORT}","r":"git@github.com:a/b"'
 ag283_case - 'a ?host= of a later value' "\"redis://\${HOST}:\${PORT}\",\"r\":\"https://x${o}example${o}com/?host=$AG283_HOST\""
-ag283_case - 'a cell of a table behind an address' '<td>redis://localhost</td><td>a@gmail.com</td>'
+ag283_case - 'an HTML end tag closes an address' '<b>redis://localhost:6379</b>,a@gmail.com'
 ag283_case - 'code that joins strings behind an address' '"redis://localhost"+"a@gmail.com"'
 ag283_case - 'an address in a JSON string inside a JSON string' '{\"u\":\"redis://localhost:1\",\"m\":\"a@gmail.com\"}'
 ag283_case - 'a line break closes an address' "\"redis://localhost:6379${q}nUSER=a@gmail${o}com\""
@@ -566,11 +574,12 @@ tok 'no commit named is HEAD' 'exit 0' "exit $AG283_ST"
 
 requirement AG-283.5 <<'REQ'
 - text: A finding is a path, a line and the rule. The output shows no server
-  name and no part that says whose it is, and lists no more than 100 findings,
-  counting the rest: a path is printed with every name
-  found anywhere in the commit masked, and no error, no trace of the shell and
-  no refusal of the configuration shows one. A path is untrusted text: nothing
-  in it reaches the output as a line of its own or as a workflow command.
+  name and no part that says whose it is: a path is printed with every word
+  that holds a name found anywhere in the commit, or the company's domain of
+  one, masked, one that writes a name by a code is not shown, and no error, no
+  trace of the shell and no refusal of the configuration shows one. A path is
+  untrusted text: nothing in it reaches the output as a line of its own or as a
+  workflow command.
 - from: AG-283
 - kind: defect-permitting
 - status: active
@@ -677,7 +686,8 @@ ag283_object() {  # ag283_object <name> <path in HEAD> -- the loose object's fil
 requirement AG-283.10 <<'REQ'
 - text: The check finishes well within its job's time whatever a tracked file
   holds: a very long line, very many addresses or names, a long run of one
-  character. It lists no more than 100 submodules and 100 unreadable files.
+  character. It lists no more than 100 findings, 100 submodules and 100
+  unreadable files, and counts every finding and unreadable file.
 - from: AG-283
 - kind: defect-permitting
 - status: active
@@ -706,7 +716,7 @@ with open(sys.argv[1] + "/backslashes", "w") as f:
     f.write("\\" * 1000000 + " x://\n")
 base = "acme-made-up" + chr(46) + "io"
 for n in range(100):
-    with open(sys.argv[1] + "/file-%03d" % n, "w") as f:
+    with open(sys.argv[1] + "/" + "p" * 200 + "-%03d" % n, "w") as f:
         for i in range(200):
             f.write("redis://h%d-%d." % (n, i) + base + "\n")' "$AG283/crowded"
 ag283_commit crowded
@@ -827,10 +837,12 @@ requirement AG-283.7 <<'REQ'
 - text: `server_exceptions` in the checked commit's `.claude/agent-guards.json`,
   read by `cs_config`, lists exact server names, each with a reason. An
   excepted name passes, in the configuration file too, without regard to letter
-  case, and covers that name alone: neither its first part nor another name. An
+  case, and covers that name alone: neither its first part nor another name. A
+  name written with a slot in it is the name without the slot's label. An
   entry with no name or reason, an empty reason, a name that is not one exact
   server name, an unknown key or a name given twice refuses the whole file, and
-  the message gives the entry's position and never its name.
+  the message gives the entry's position and never its name. An unknown key
+  anywhere in the file is named only when it reads as a key.
 - from: AG-283
 - kind: defect-permitting
 - status: active

@@ -107,6 +107,8 @@ check found.)
 - `name`: letters, digits, `_`, `.`, `-` and `:`, neither opening nor ending
   with a dot. It is one exact server name, or one IP address without brackets:
   no pattern, no suffix, no port. Letter case is ignored, as in any server name.
+  Where a file writes a name with a slot in it, such as `db.$REGION.` in front
+  of a domain, write the name without the slot's label.
 - `reason`: text that is not blank.
 
 An excepted name passes everywhere in the repository, in this file too. It
@@ -137,6 +139,10 @@ refused whole: every call a guard sees is blocked, with a message naming the
 file and what is wrong with it, and the SessionStart report says the same.
 Nothing falls back to "nothing protected", because a typo such as
 `protected_folder` would otherwise switch the guards off without a word.
+
+An unknown key is named in the message only when it reads as a key: letters, at
+most 19 of them, or words joined by `_`. CI prints these messages into a public
+log, and a server name written at the wrong level is an unknown key.
 
 ## The file guards itself
 

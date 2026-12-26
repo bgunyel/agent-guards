@@ -396,6 +396,9 @@ when clean, 1 when it found a name and 2 when it could not check.
   endpoint, a Render instance and a Supabase pooler fail by their first part
   alone, and a Supabase project id fails after `postgres.`.
 
+A name is read through the codes a file writes it with: backslash escapes such
+as `\n` and `\u0040`, HTML entities, percent-encoding and terminal colour codes.
+
 **These pass:** names under `.invalid`, `.example`, `.test` and `.localhost`,
 and `example.com`, `.net` and `.org`; `localhost`, loopback addresses, the
 documentation address ranges and `host.docker.internal`; a server name without
@@ -416,8 +419,14 @@ each with a reason. Read the order for using it there first.
 - A bare Qdrant cluster id, a UUID, alone passes.
 - A name of an unknown provider outside an address passes, such as in `PGHOST=`
   or `host=`.
-- Names inside compressed content, in text encodings such as UTF-16, and in Git
-  LFS files are not found.
+- A Neon endpoint alone whose last part holds no digit passes, since a word such
+  as `ep-dark-mode-switcher` has the same shape. Its full name fails.
+- A Supabase pooler's first part with a word joined by `-` or `_` passes, since
+  other cloud resources are named the same way. Its full name fails.
+- Braces around a dotted word in an address, `{like.this}`, are read as a
+  placeholder. A hosted database's name inside them still fails.
+- Names inside compressed content, in base64 or quoted-printable, in text
+  encodings such as UTF-16, and in Git LFS files are not found.
 - A submodule's content belongs to its own repository and is not read.
 - The git history and the text of pull requests, issues and comments are not
   read.

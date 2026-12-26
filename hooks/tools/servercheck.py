@@ -609,12 +609,9 @@ def real_server(host):
 
 def address_findings(slotted):
     out = []
-    starts = list(SCHEME.finditer(slotted))
-    for match, after in zip(starts, starts[1:] + [None]):
+    # Each address of a list is matched for itself.
+    for match in SCHEME.finditer(slotted):
         token = TOKEN.match(slotted, match.end()).group()
-        # The next address of a list is read for itself, and only once.
-        if after:
-            token = token[:after.start() - match.end()]
         for host in hosts(token, *opening(slotted, match.start())):
             name = real_server(host)
             if name:
