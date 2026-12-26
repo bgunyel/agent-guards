@@ -276,8 +276,8 @@ DEFAULTED = re.compile(r"\$\{[A-Za-z_]\w{0,80}:?[-=+?]([^{}]{0,200})\}")
 # A reference or a template's slot. One that holds what a rule would find is no
 # slot, and stays: a `$( )`, `${{ }}` or `{{ }}` can hold a name.
 MARKED = re.compile(
-    r"\$\{\{[^{}\n]{0,200}\}\}|\$\{[^{}\n@]{0,80}\}|\$\([^()\n]{0,200}\)|\$[A-Za-z_]\w{0,80}"
-    r"|\{\{[^{}\n@]{0,80}\}\}|[%#]?\{(?![^{}\n]{0,60}://)[^{}\n@]{0,60}\}|\[\[[^\[\]\n]{0,60}\]\]"
+    r"\$\{\{[^{}\n]{0,200}\}\}|\$\{[^{}\n@]{0,200}\}|\$\([^()\n]{0,200}\)|\$[A-Za-z_]\w{0,80}"
+    r"|\{\{[^{}\n@]{0,200}\}\}|[%#]?\{(?![^{}\n]{0,200}://)[^{}\n@]{0,200}\}|\[\[[^\[\]\n]{0,60}\]\]"
     r"|<[^<>@/\"'=:,.\n]{1,60}>|\[[A-Za-z_][\w -]{0,60}\]"
     r"|%\([A-Za-z_]\w{0,60}\)s|%[sd](?![0-9A-Za-z])|%[A-Za-z_]\w{0,60}%")
 # Runs of x's and `your-` are how documents write a slot with no brackets.
@@ -293,6 +293,51 @@ DOCUMENTATION = tuple(ipaddress.ip_network(network) for network in
 PUNCTUATION = ".,:;!?*_~-"
 # Lower case for ASCII alone: the other bytes are UTF-8's.
 ASCII_LOWER = envcompare.ASCII_LOWER
+
+
+# A brace form, and what it holds.
+BRACED = re.compile(r"\$?[%#]?\{+")
+# What a slot holds: a name or a path, indexed, called, formatted or piped
+# through a filter. A tag of a template, {% if %} or {{ end }}, a JSON object
+# and a pattern's {1,20} are none, and take nothing from a name behind them.
+# The keyword test is asked in front of the sign and the blank: behind them,
+# either can be given back, and the test is then asked in the wrong place.
+# The words are written out, since `end\w*` would be an endpoint too.
+KEYWORDS = r"if|else|elif|with|range|for|define|block|end(?:if|for|with|block|macro|call|filter|raw|set|unless|each)?"
+REFERENCE = re.compile(
+    r"(?![-~]?\s*(?:" + KEYWORDS + r")(?![\w.\[(:!|/-]))[-~]?\s*"
+    r"[.$@]?(?:[A-Za-z_][\w-]*|[0-9]+(?![,\w]))?"
+    r"(?:\.[\w-]*|\[[^\[\]\n]{0,60}\]|\([^()\n]{0,120}\)|![rsa]\b|:[^\s{}]{0,40}|/[\w.-]*)*"
+    r"(?:\s+(?:\"[^\"\n]{0,60}\"|'[^'\n]{0,60}'|[.$]?[\w.-]+))*"
+    r"(?:\s*\|\s*[A-Za-z_]\w*(?:\([^()\n]{0,120}\)|\s+(?:\"[^\"\n]{0,60}\"|'[^'\n]{0,60}'|[\w.-]+))*)*"
+    r"\s*[-~]?")
+# A dotted name a slot gives for when it is not filled, which is what stands
+# there. In code it is written in quotes; in ${NAME:name} and ${env:N,name} it
+# need not be. In ${self:a.b} the colon names where a reference is read from.
+FALLBACK = r"((?:[\w-]+\.)+[\w-]+)(?![\w.\[(-])"
+QUOTED_FALLBACK = re.compile(r"(?::[-=?]?|,|\|\||\?\?|\bor\b|\belse\b|\bdefault\b)\s*\(?\s*[\"'`]" + FALLBACK)
+BARE_FALLBACK = re.compile(r"(?::[-=?]?|,|\|\||\?\?)\s*" + FALLBACK)
+NAMESPACE = re.compile(r"\$\{(?:self|opt|ssm|file|cf|sls|aws|sys|var|param):")
+# {one.name,another.name}, as a shell expands it.
+LISTED = re.compile(r"\{\s*(?:[\w-]+\.)+[\w-]+(?:\s*,\s*(?:[\w-]+\.)+[\w-]+)+\s*\}")
+# A slot in a port's place is the port where its name says so; $ummer is not.
+PORT_NAMED = re.compile(r"port", re.IGNORECASE)
+
+
+def fallbacks(text):
+    """The names a brace form gives for what stands there."""
+    if LISTED.fullmatch(text):
+        return [name.strip() for name in text[1:-1].split(",")]
+    out = QUOTED_FALLBACK.findall(text)
+    if text.startswith("${") and not NAMESPACE.match(text):
+        out += BARE_FALLBACK.findall(text)
+    return out
+
+
+def is_tag(text):
+    """Whether a brace form is a tag, or anything else that is no reference."""
+    opened = BRACED.match(text)
+    return bool(opened) and not REFERENCE.fullmatch(text[opened.end():].rstrip("}"))
 
 
 def kept(match, how):
@@ -311,7 +356,19 @@ def kept(match, how):
 def address_slot(match):
     """A slot as the address rule reads it: never a blank, which would cut a
     password short."""
-    return kept(match, address_slot) or HOLE
+    text = match.group()
+    read = kept(match, address_slot)
+    if read:
+        return read
+    names = fallbacks(text) if BRACED.match(text) else []
+    if names:
+        return ",".join(names)
+    # What stands on each side of a tag is a server of its own, as in a list.
+    if is_tag(text):
+        return ","
+    if match.string[match.start() - 1:match.start()] == ":" and PORT_NAMED.search(text):
+        return "port"
+    return HOLE
 
 
 def name_slot(match):
@@ -319,6 +376,8 @@ def name_slot(match):
     text = kept(match, name_slot)
     if text:
         return text
+    if is_tag(match.group()):
+        return match.group()
     # <host>name and [x]name are a tag and a label, with the name behind them.
     first = match.group()[0]
     return " " if first in "<[" and match.string[match.end():match.end() + 1].isalnum() else HOLE
@@ -590,7 +649,7 @@ QUERY_HOST = re.compile(r"(?:[?&;]|\()(?:host|hostaddr)=([^&;#()\"'`<>\t\n\x0b\x
 # A server as an address writes it: a name, a slot or an address in brackets,
 # and a port of digits, the word `port` or a slot. A byte of a letter outside
 # ASCII is a letter of a name.
-SERVER = re.compile(r"(?:\[[0-9A-Fa-f:.%\ue000]*\]|[\w.%*\x80-\xff\ue000-]+)(?::(?:[0-9]+|port|\ue000))?",
+SERVER = re.compile(r"(?:\[[0-9A-Fa-f:.%\ue000]*\]|[\w.%*\x80-\xff\ue000-]+)(?::(?:(?:[0-9]+|port)\ue000*|\ue000+))?",
                     re.IGNORECASE)
 # What is surely a whole server even where only a mark with no partner follows
 # it: localhost or an address in brackets; a dotted name, which a user name may
@@ -598,13 +657,15 @@ SERVER = re.compile(r"(?:\[[0-9A-Fa-f:.%\ue000]*\]|[\w.%*\x80-\xff\ue000-]+)(?::
 # port of a database.
 PORTS = r"5432|5433|6432|6543|3306|33060|6379|6380|16379|27017|27018|27019|5671|5672|10000|10255|26257|25060"
 SURELY = re.compile(
-    r"(?:localhost|\[[0-9A-Fa-f:.%\ue000]*\])(?::(?:[0-9]{1,5}|port))?"
-    r"|[\w\x80-\xff\ue000-]+(?:\.[\w\x80-\xff\ue000-]+)+(?::(?:[0-9]{4,5}|port))?|[\w-]+:(?:" + PORTS + r")",
+    r"(?:localhost|\[[0-9A-Fa-f:.%\ue000]*\])(?::(?:[0-9]{1,5}|port)\ue000*)?"
+    r"|[\w\x80-\xff\ue000-]+(?:\.[\w\x80-\xff\ue000-]+)+(?::(?:[0-9]{4,5}|port)\ue000*)?"
+    r"|[\w-]+:(?:" + PORTS + r")\ue000*",
     re.IGNORECASE)
-# And with a slot, where no quote follows: a slot for the host or the port, or
-# the words for them. u:$P"x@host and %s:%s"@host are passwords with a quote.
+# And with a slot, where no quote follows: a slot for the host, with a port or
+# not, or a port that is one by its name, or the word. u:$P"x@host and
+# %s:%s"@host are passwords with a quote, and $ummer is no port.
 SLOTTED = re.compile(
-    r"\ue000(?::(?:" + PORTS + r"|\ue000))?|[\w.\x80-\xff\ue000-]+:\ue000|host:port", re.IGNORECASE)
+    r"\ue000(?::(?:" + PORTS + r")\ue000*)?|[\w.\x80-\xff\ue000-]+:port\ue000*", re.IGNORECASE)
 
 
 def up_to_end(text):

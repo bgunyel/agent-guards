@@ -425,10 +425,14 @@ each with a reason. Read the order for using it there first.
   other cloud resources are named the same way. Its full name fails.
 - Braces around a dotted word in an address, `{like.this}`, are read as a
   placeholder. A hosted database's name inside them still fails.
+- A server that a slot gives as its default is found in the common forms, such
+  as `${NAME:-server}`, `${NAME:server}` and a quoted name behind `||`, `??`,
+  `or`, `else` or `default`. In other forms it can pass, such as ERB's
+  `<%= %>` or a template function that takes it as an argument.
 - In a password that is not percent-encoded, as an address requires, a few
   shapes hide the server: digits followed by `/`, `?` or `#`, which read as a
-  port; a bracket in a user name; and the quote of a string opened earlier on
-  the line.
+  port; a bracket in a user name, or a `)` in a password inside `$( )`; and the
+  quote of a string opened earlier on the line.
 - Names inside compressed content, in base64 or quoted-printable, in text
   encodings such as UTF-16, and in Git LFS files are not found.
 - A submodule's content belongs to its own repository and is not read.

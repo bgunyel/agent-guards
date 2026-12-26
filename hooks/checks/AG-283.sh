@@ -162,7 +162,13 @@ requirement AG-283.2 <<'REQ'
   or twice or a terminal's colour code, so that a code hides no address and
   cuts none: in the line as written, a quote or a blank that a code would give
   ends nothing. A quote with the string going on behind it, joined to another,
-  closes nothing.
+  closes nothing. A name a slot gives for when it is not filled is what stands
+  there: a dotted name in quotes behind a colon, a comma, `||`, `??`, `or`,
+  `else` or `default`, without quotes only in `${NAME:name}` and
+  `${env:N,name}`, and each name of a list a shell expands. A tag of a template
+  is no slot: what stands on each side of it is a server of its own. A slot
+  joined to a port is part of the port, and a slot alone in a port's place is
+  the port where its name says so: a password may start like a variable.
 - from: AG-283
 - kind: defect-permitting
 - status: active
@@ -236,7 +242,10 @@ requirement AG-283.4 <<'REQ'
   endpoint alone needs a digit in its last part, and a Supabase pooler alone
   has nothing joined to it. An @ behind a whole server, such as `localhost`, a
   dotted name or a name with a database's port, is the text's and no password's,
-  and what a pattern allows any server by is a placeholder. A reserved name, or
+  and what a pattern allows any server by is a placeholder. A dotted word a
+  slot holds behind none of the separators of a default, `{settings.db.host}`,
+  a call given as one and the source a reference is read from, `${self:a.b}`,
+  are no names. A reserved name, or
   a provider's own host, is one whatever is written behind it, or in front of it
   as the letter of an escape.
 - from: AG-283
@@ -325,7 +334,8 @@ requirement AG-283.3 <<'REQ'
   name, anything but a letter or a digit ends it, so a file's ending, a date or
   a word hides nothing, and a code in front of it hides nothing either. A form
   that looks like a placeholder and holds what a rule would find is no
-  placeholder, and a tag or a label in front of a name is none. A `*.` or a
+  placeholder, and a tag or a label in front of a name is none; nor is a tag of
+  a template, a JSON object or a pattern's counter. A `*.` or a
   pattern's quantifier in front of a name adds no label, and names nobody only
   in front of what is nobody's: a region, a cell, a letter or a word of the
   service. A backslash
@@ -667,6 +677,53 @@ ag283_case - 'an address in a JSON string inside a JSON string' '{\"u\":\"redis:
 ag283_case - 'a line break closes an address' "\"redis://localhost:6379${q}nUSER=a@gmail${o}com\""
 ag283_case - 'an @ in the query of server:port' 'postgresql://db:5432/app?user=svc@proj.example-iam'
 ag283_batch unseen 'nothing'
+
+# WHAT A SLOT GIVES AND WHAT IT HIDES (review round 5 of PR #293): a tag of a
+# template is no slot, and a name a slot gives for when it is not filled is
+# what stands there.
+req AG-283.3
+AG283_T=cluster0${o}ab12cde${o}mongodb${o}net
+ag283_case 2 'a name behind a Helm if' "host: \"{{ if .Values.prod }}$AG283_W{{ else }}localhost{{ end }}\"" "$AG283_W"
+ag283_case 2 'a name behind a Helm with that trims' "{{- with .x }}$AG283_W"
+ag283_case 2 'a name behind a Helm end' "{{ end }}$AG283_RDS" "$AG283_RDS"
+ag283_case 2 'a name behind a Jinja if' "{% if prod %}$AG283_T{% endif %}" "$AG283_T"
+ag283_case 2 'a name behind a JSON object' "{\"level\":\"info\"}$AG283_RDS"
+ag283_case 2 'a name behind the counter of a pattern' "[a-z0-9-]{1,20}${q}.$AG283_RDS"
+ag283_batch tags 'a name behind a tag'
+
+req AG-283.2
+ag283_case 1 'a server behind a Helm if' "redis://{{ if .Values.prod }}$AG283_P{{ else }}localhost{{ end }}:6379" "$AG283_P"
+ag283_case 1 'a default of Spring' "jdbc:postgresql://\${DB_HOST:$AG283_P}:\${DB_PORT:5432}/app" "$AG283_P"
+ag283_case 1 'a default of JavaScript' "redis://\${process.env.H || '$AG283_P'}:6379"
+ag283_case 1 'a default of JavaScript, ??' "redis://\${env.H ?? '$AG283_P'}:6379"
+ag283_case 1 'a default of Python' "redis://{os.getenv('H', '$AG283_P')}"
+ag283_case 1 'an or of Python' "redis://{h or '$AG283_P'}"
+ag283_case 1 'an else of Python' "redis://{h if h else '$AG283_P'}"
+ag283_case 1 'a default in backticks' "redis://\${env.H || \`$AG283_P\`}:6379"
+ag283_case 1 'a default of Jinja' "redis://{{ h | default('$AG283_P') }}"
+ag283_case 1 'a default of Helm' "redis://{{ .Values.h | default \"$AG283_P\" }}"
+ag283_case 1 'a default of a variable of the serverless framework' "redis://\${env:H,$AG283_P}"
+ag283_case 1 'a long default' "redis://\${process.env.THE_HOST_OF_THE_CACHE_THAT_THE_SERVICE_READS_AT_START_AND_ON_EVERY_RELOAD || '$AG283_P'}:6379"
+ag283_case 1 'a list that a shell expands' "redis://{$AG283_P,two${o}$AG283_IO}:6379"
+ag283_case 1 'a password that starts like a variable' "redis://app:\$ummer&2024@$AG283_P"
+ag283_case 1 'and one with a ; behind it' "redis://app:\$ecret;x@$AG283_P"
+ag283_case 1 'a slot joined to a port, then an @' "\"A=redis://$AG283_P:6379\${DB}${q}nR=$AG283_AT\""
+ag283_case 1 'two slots for a port, then an @' "\"A=redis://$AG283_P:\$PORT\$PATH${q}nR=$AG283_AT\""
+ag283_case 1 'a slot joined to a port no database has, then an @' "\"A=redis://$AG283_P:443\${DB}${q}nR=$AG283_AT\""
+ag283_batch given 'what a slot gives'
+
+req AG-283.4
+ag283_case - 'a dotted word in a slot with no separator' 'redis://{settings.db.host}:5432 and ${spring.redis.host}'
+ag283_case - 'a key of a map in a slot' "redis://{cfg['db.host']}:6379"
+ag283_case - 'a call as the fallback' "redis://\${process.env.H || config.db.get()}:6379"
+ag283_case - 'where a reference is read from' 'redis://${self:custom.db.host}:6379'
+ag283_case - 'a colon outside ${ } is no default' 'redis://{host:settings.width}:6379'
+ag283_case - 'a name in a slot that is no tag' 'redis://cache.p-{endpoint}-ro.example.com/0'
+ag283_case - 'a default that is reserved' "redis://\${DB_HOST:localhost}:\${DB_PORT:6379} {h or 'db.example.com'}"
+ag283_case - 'a slot for the port by its name, then a mail address' "redis://cache:\${REDIS_PORT}|$ag283_M"
+ag283_case - 'a slot joined to a port, then a mail address' "redis://cache:6379\${DB}|$ag283_M"
+ag283_case - 'a slot joined to a port behind a slot for the host' "redis://\$HOST:6379\${DB}|$ag283_M"
+ag283_batch gives 'what a slot does not give'
 
 # --- what is read -----------------------------------------------------------
 
