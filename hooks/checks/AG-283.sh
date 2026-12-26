@@ -27,6 +27,8 @@ AG283_RENDER_ID=dpg${h}cmadeup0123456789abc${h}a
 AG283_REF=qzjwkvmprojmadeupxyz
 AG283_POOLER=aws${h}0${h}$AG283_R
 AG283_UUID=c0ffee00-1111-2222-3333-444455556666
+# A first label of a made-up name.
+AG283_M=made${h}up
 # An address whose server is a private one.
 AG283_PRIVATE=redis://10${o}9${o}9${o}9
 AG283_RDS=mydb-made-up${o}c1a2b3d4e5f6${o}$AG283_R${o}rds${o}amazonaws${o}com
@@ -148,8 +150,9 @@ requirement AG-283.2 <<'REQ'
 - from: AG-283
 - kind: defect-permitting
 - status: active
+- direction: refuse-only: what passes is AG-283.4's
 REQ
-shape_pin 'AG-283.2'
+shape_pin 'AG-283.2:refuse-only'
 req AG-283.2
 
 AG283_H=$AG283_HOST
@@ -277,6 +280,15 @@ ag283_case - 'a version and a module' 'version 10.0.0.5, python -m http.server, 
 ag283_case - 'another scheme' "https://$AG283_HOST/ git://$AG283_HOST"
 ag283_batch passing 'nothing'
 
+# A placeholder elsewhere excuses nothing.
+req AG-283.4
+ag283_case 2 'a placeholder region does not excuse the instance' \
+  "$AG283_M${o}c1a2b3${o}<region>${o}rds${o}amazonaws${o}com"
+ag283_case 2 'a Neon endpoint under a placeholder region' "$AG283_NEON_ID${o}<region>${o}aws${o}neon${o}tech"
+ag283_case 2 'a placeholder password does not excuse the server' "password=<password> host=$AG283_NEON"
+ag283_case 1 'a placeholder password does not excuse an address' "redis://u:<password>@$AG283_HOST" "$AG283_HOST"
+ag283_batch excuses 'a placeholder elsewhere'
+
 # --- rule 2: a hosted database, no address around it -------------------------
 
 requirement AG-283.3 <<'REQ'
@@ -292,14 +304,14 @@ requirement AG-283.3 <<'REQ'
 - from: AG-283
 - kind: defect-permitting
 - status: active
+- direction: refuse-only: what passes is AG-283.4's
 REQ
-shape_pin 'AG-283.3'
+shape_pin 'AG-283.3:refuse-only'
 req AG-283.3
 
 ag283_hosted() {  # ag283_hosted <label> <name> -- alone in a comment, rule 2
   ag283_case 2 "$1" "# see $2 for this" "$2"
 }
-AG283_M=made${h}up
 AG283_AZ=database${o}azure${o}com
 ag283_hosted 'Neon' "$AG283_NEON"
 ag283_hosted 'Neon, its pooler' "$AG283_NEON_ID${h}pooler${o}c-2$o$AG283_R${o}aws${o}neon${o}tech"
@@ -358,10 +370,6 @@ ag283_case 2 'capital letters' "# ${AG283_NEON^^}"
 ag283_case 2 'the end of a sentence' "It is $AG283_NEON."
 ag283_case 2 'a file name with the server in it' "certs/$AG283_RDS${o}pem"
 ag283_case 2 'two endings behind it' "$AG283_RDS${o}sql${o}gz"
-ag283_case 2 'a placeholder region does not excuse the instance' \
-  "$AG283_M${o}c1a2b3${o}<region>${o}rds${o}amazonaws${o}com"
-ag283_case 2 'a Neon endpoint under a placeholder region' "$AG283_NEON_ID${o}<region>${o}aws${o}neon${o}tech"
-ag283_case 2 'a placeholder password does not excuse the server' "password=<password> host=$AG283_NEON"
 ag283_case 2 'a Neon endpoint alone' "# the $AG283_NEON_ID branch" "$AG283_NEON_ID"
 ag283_case 2 'an older Neon endpoint alone' "ep${h}quiet${h}made${h}123456"
 ag283_case 2 'a Render instance alone' "DB_HOST=$AG283_RENDER_ID" "$AG283_RENDER_ID"
@@ -481,8 +489,10 @@ requirement AG-283.5 <<'REQ'
 - from: AG-283
 - kind: defect-permitting
 - status: active
+- direction: refuse-only: it is about what a finding shows, and there is none
+  where nothing is found
 REQ
-shape_pin 'AG-283.5'
+shape_pin 'AG-283.5:refuse-only'
 req AG-283.5
 
 ag283_repo mask
@@ -610,6 +620,7 @@ ag283_cannot() {  # ag283_cannot <label> <what it says> -- of the last run
 ag283_objects clean
 ag283_run clean
 tok 'a clean repository passes' 'exit 0' "exit $AG283_ST"
+ag283_silent 'a repository that names no server' 'a.txt'
 holds 'and says what it read' "$AG283_OUT" 'server check: 2 files read, 0 found, 0 could not be read'
 
 ag283_objects missing
@@ -809,9 +820,9 @@ tok 'and with nothing for a file without the key' '' \
 tok 'a valid key leaves the hooks their verdicts' 'exit 0' \
   "exit $(printf '{"tool_name":"Write","tool_input":{"file_path":"%s/a.txt","content":"x"}}' "$AG283/answer" \
        | CLAUDE_PROJECT_DIR="$AG283/answer" "$HOOKS/append-only-docs-edit.sh" >/dev/null 2>&1; echo $?)"
-written 'the configuration document gives the key' "$SUITE_DIR/../docs/configuration.md" 'server_exceptions'
-written 'and the order for using it' "$SUITE_DIR/../docs/configuration.md" \
-  'first update the installed plugin'
+AG283_DOC="$SUITE_DIR/../docs/configuration.md"
+written 'the configuration document gives the key' "$AG283_DOC" 'server_exceptions'
+written 'and the order for using it' "$(prose "$AG283_DOC")" 'first update the installed plugin'
 
 # --- the workflow ------------------------------------------------------------
 
@@ -833,6 +844,7 @@ shape_pin 'AG-283.8:static'
 req AG-283.8
 
 AG283_WF="$SUITE_DIR/../.github/workflows/server-check.yml"
+AG283_CALLER="$SUITE_DIR/../.github/workflows/config.yml"
 written 'the job is named server-check' "$AG283_WF" '    name: server-check'
 written 'it is called, not run on its own' "$AG283_WF" '  workflow_call:'
 written 'it reads the head commit of a pull request, not the merge' "$AG283_WF" \
@@ -842,7 +854,7 @@ written 'and hands the check that commit' "$AG283_WF" \
 written 'the token is read-only' "$AG283_WF" 'contents: read'
 tok 'both checkouts leave no credential' '2' "$(grep -c 'persist-credentials: false' "$AG283_WF")"
 written 'agent-guards is checked out at the commit called' "$AG283_WF" 'ref: ${{ job.workflow_sha }}'
-written 'agent-guards calls it by path' "$SUITE_DIR/../.github/workflows/config.yml" \
+written 'agent-guards calls it by path' "$AG283_CALLER" \
   '    uses: ./.github/workflows/server-check.yml'
 
 # The last step's script, run as the runner would, but for sudo, which here

@@ -1514,7 +1514,7 @@ server-check-render-instance-unread%tools/servercheck.py%s/r"|(?:dpg|red)-(?=\[a
 server-check-pooler-first-part-unread%tools/servercheck.py%s/r"|aws-\[0-9\]{1,2}-\[a-z\]{2}(?:-gov)?-\[a-z\]+-\[0-9\]{1,2}"/r"|(?!)"/%AG-283.3%caught
 server-check-project-id-unread%tools/servercheck.py%s/out\.append((PROJECT, match\.group(1)))/pass/%AG-283.3%caught
 server-check-slot-behind-hides-a-name%tools/servercheck.py%s/under = under_provider(SLOT_BEHIND\.sub("", run\.strip("\.-_\*"))\.lower())/under = under_provider(run.strip(".-_*").lower())/%AG-283.3%caught
-server-check-any-slot-excuses-a-hosted-name%tools/servercheck.py%s/if any(is_hole(label) for label in labels\[provider\.who\]):/if any(is_hole(label) for label in labels):/%AG-283.3%caught
+server-check-any-slot-excuses-a-hosted-name%tools/servercheck.py%s/if any(is_hole(label) for label in labels\[provider\.who\]):/if any(is_hole(label) for label in labels):/%AG-283.4%caught
 server-check-invalid-not-reserved%tools/servercheck.py%s/RESERVED_ENDINGS = ("\.invalid", "\.example",/RESERVED_ENDINGS = (".example",/%AG-283.4%caught
 server-check-example-domains-not-reserved%tools/servercheck.py%s/RESERVED_DOMAINS = ("example\.com", "example\.net", "example\.org")/RESERVED_DOMAINS = ()/%AG-283.4%caught
 server-check-docker-host-not-reserved%tools/servercheck.py%s/RESERVED_HOSTS = ("localhost", "host\.docker\.internal")/RESERVED_HOSTS = ("localhost",)/%AG-283.4%caught
