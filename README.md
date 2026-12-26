@@ -45,6 +45,184 @@ part, refusing the commands that commit on `dev-NN`, and what they deliberately
 leave open. A repository's own `CLAUDE.md` can point
 there instead of restating them.
 
+## Keep `.env` values out of commits and pushes
+
+A second guard is installed once per computer, not per repository, because it
+is a git hook: it covers commits and pushes made by a person or an agent, in
+every repository and work tree. It refuses one whose added lines, new paths or
+message hold any part of a value from an `.env` file in the folders you name,
+or in the repository you are committing to. The refusal names the file, the line
+and the setting, never the value. Where the text before an `=` may itself be a
+secret (it looks generated, or it is in a comment and not written as environment
+names are), the `.env` file and line are named instead.
+
+It is for values only the `.env` file says are yours, such as a server name, a
+project id or a user name, which no secret scanner recognises.
+
+### Install it
+
+From a clone of agent-guards, naming the folders that hold your repositories:
+
+```bash
+# a trial run: changes nothing
+python3 hooks/env-guard/install.py --folder ~/source --exclude '*/node_modules' --exclude '*/.venv'
+# install
+python3 hooks/env-guard/install.py --folder ~/source --exclude '*/node_modules' --exclude '*/.venv' --apply
+```
+
+The two exclusions are there for time: the repository you commit to is searched
+at every check, and installed packages are most of the files in many of them.
+Nothing is excluded unless you name it.
+
+`--folder` and `--exclude` (a path or a pattern) may be repeated. Run the trial
+first: it lists
+the `.env` files it found, those left out, those in your home folder outside the
+folders, the settings too short to compare, the settings whose values are already
+in tracked files, and the repositories it will not cover.
+
+Everything lives in `~/.agent-guards/`: the settings, the installed programs and
+the stored list of `.env` paths. The installer sets the computer-wide
+`core.hooksPath` to `~/.agent-guards/hooks`, and refuses if that is already set
+to something else. Every repository's own `.git/hooks` still run, after the
+check. After an update of agent-guards, run `install.py --apply` again.
+
+### Settings and exceptions
+
+`~/.agent-guards/settings.json`:
+
+```json
+{
+  "folders": ["~/source"],
+  "exclude": ["*/node_modules", "*/.venv"],
+  "except_names": ["LOG_LEVEL"],
+  "except_values": ["true", "false", "localhost", "5432"]
+}
+```
+
+`except_names` leaves out a setting and all its parts, `except_values` leaves out
+a value wherever it comes from. Neither list has anything in it until you write
+it. The trial run shows what to put there. Setting names always pass.
+
+Expect to fill them: `localhost`, `postgres` and `admin` out of a local database
+address are values like any other, and so is the first label of every server
+name, `accounts` of `accounts.google.com` among them.
+
+### What is compared
+
+Every value of every file named as an `.env` file is: `.env` itself, and `.env`
+with something before it, after it or both (`prod.env`, `.env.local`,
+`.env_admin`, `prod.env.bak`), commented-out settings included, and the copies an
+editor keeps (`name~`, `#name#`). A file written as a JSON object is read as one.
+Links to folders are followed, in your folders and in the repository committed
+to; what is reached only through a link that leaves the work tree, and cannot be
+read, is named in a notice and refuses nothing. Not read: an example file (`.env.example`, `prod.env_example` and the like),
+an editor's swap, undo and lock files, encrypted ones (`.gpg`, `.asc`, `.age`,
+`.enc`), and a program or a document under a name other than `.env`, `.env.NAME`
+or `NAME.env` (`.env-cmdrc.js`, `process.env.d.ts`). The trial run lists what it
+leaves out, and names such as `.envrc` that begin like these and are none.
+
+`.env`, `.env.NAME` and `NAME.env` are the names that must be readable. A file
+under any other of these names that cannot be read as an `.env` file is left out
+and listed, not refused, and a setting name from it, like a key of a JSON file,
+passes only when written as environment names are.
+
+A value is compared as written and as a tool would read it: with `\n` and other
+escapes read, without the backslashes a shell takes away, percent-decoded, and
+with `$$` as `$`. So a private key written on one line is found on its real
+lines.
+
+Where a comment stands in place of a value (`KEY= # …`), its words are no value;
+an address or a `name=value` pair in it is read. Of a web address with no user in
+it, a link to documentation as a rule, only the query is.
+
+Each value is compared whole, and so is each part it holds: in an address, a
+URL, a list, `key=value` pairs or JSON, the server name, its first label, project
+id, user, password, and what stands under each key or in each item. Where tools
+would cut a value differently, every cut is compared.
+
+The rule under a key is that the value is compared. Left out are only:
+
+- what stands under a harmless key, such as `sslmode`, `application_name`,
+  `database`, `port` or `region`;
+- plain words and small numbers, such as `require`, `verify-full` or `ReadOnly`,
+  unless the key names a secret or an identity (`password`, `token`, `key`,
+  `user`, `id`, `host` and the like), or the setting's name says it holds several
+  secrets (ending in `KEYS`, `TOKENS`, `SECRETS`, `PASSWORDS` or `CREDENTIALS`).
+
+A project, a tenant, an organization and a passphrase count as identities and
+secrets. A key that is not written as a field's name, such as a server name or
+an e-mail address, is compared like a value. Also compared on their own: the
+token behind `Bearer`, `Basic` and the like, the halves of `name:secret` under a
+name that says users, keys or passwords, and the default in
+`${NAME:-default}`.
+
+The trial run lists what is left out. Also not compared: the other labels of a
+server name that name a region or a service, a module path or class name under
+a name ending in `MODULE`, `_APPLICATION`, `CLASS` or `CLASS_NAME`, the tag of
+an image under a name ending in `IMAGE`, the `BEGIN` and `END` lines of a key,
+and `${NAME}` or `$NAME` outside single quotes.
+
+A value or part of 8 or more characters is found anywhere; of 4 to 7, only as a
+whole word; under 4, not at all. It is found also where the text spells it
+otherwise: percent-encoded, with backslash escapes, as HTML entities, with `$$`
+for `$`, or in base64, as a Kubernetes `Secret` holds it.
+
+It refuses when it cannot check: an `.env` file that cannot be read or parsed, a
+configured folder or a folder inside one that cannot be searched, broken
+settings, a missing program, a stored list it cannot refresh.
+
+### Switch it off
+
+A person turns it off for the whole computer with
+`git config --global --unset core.hooksPath`, and removes it by deleting
+`~/.agent-guards` as well. `git commit --no-verify` skips the commit check for
+one commit (the push still checks it), and `git push --no-verify` skips the push
+check. Nothing yet stops an agent from doing any of these (AG-284).
+
+### Its limits
+
+- Text typed on github.com is outside the check, and so for now is the text an
+  agent sends with `gh` (AG-284).
+- A repository that sets its own `core.hooksPath`, as some hook managers do, is
+  not covered. The installer lists them.
+- Cherry-pick, revert, rebase, `am`, and a commit made with `--no-verify` are
+  checked only at the push.
+- A new `.env` file in another repository counts only after the next refresh of
+  the stored list, which a check starts and does not wait for. Those of the
+  repository you commit to always count.
+- A new branch or tag pushed to a URL rather than a remote's name, or to a
+  remote whose push address is not its fetch address, has no record of what is
+  already there, so the whole history behind it is checked.
+- After you change a remote's URL, what was fetched from the old one still counts
+  as there until you fetch from the new one with `--prune`.
+- A tool that installs a git hook asks git where hooks go and is told
+  `~/.agent-guards/hooks`. Do not let it write there: put its hook in the
+  repository's own `.git/hooks`. With git LFS, run `git lfs update --manual` and
+  add the hooks it prints there.
+- A value inside a compressed file is not seen, nor one spelled in hex or any
+  way not named above, or split across lines of base64.
+- A repository's own `pre-commit` runs after the check, so a value it stages is
+  committed; the push check catches it.
+- A server name is compared only as part of the whole value when it stands
+  beside a word that is none (`db.example.invalid prod`), or when it ends as a
+  file does (`status.example.sh`).
+- A key on its own that ends in `=` and is 32 characters or fewer, with its
+  digits together, is read as a setting of that name, and is not compared.
+- A secret that is a segment of an address's path, as in a webhook URL, is
+  compared only as part of the whole address.
+- An all-capitals word written before an `=` in a comment is taken for a
+  setting's name, and passes.
+- A repository whose git folder is elsewhere (`--separate-git-dir`) does not
+  record its main work tree: committing from a linked work tree of it does not
+  look that tree up afresh.
+- A shallow clone does not know the parents of its oldest commit, so a push that
+  includes that commit is compared as if it added everything in it.
+- It does not search the history a remote already has.
+
+It needs Python 3.8 or later and git. The repository being committed to is
+searched for `.env` files at every check, so in a very large work tree exclude
+what never holds one.
+
 ## The branch model it assumes
 
 `main` changes only through pull requests. Work goes on `dev-01`, `dev-02`, …,
@@ -222,6 +400,7 @@ check is named `version-check`.
 - Linux. The hooks need bash 4 or later, GNU coreutils, `git` and `jq`; the
   session report also uses `gh`. macOS ships bash 3.2 and BSD tools, and the
   guards have not been tested there.
+- Python 3.8 or later, for the `.env` guard only.
 - On Windows, run Claude Code inside WSL. On native Windows the PowerShell
   tool is not guarded: a `git push` run through it is never inspected (AG-16).
 - The `dev-NN` branch model above.

@@ -33,6 +33,9 @@
 # establishes, which requirements.md and the requirements/ directory beside this
 # suite define, and a requirement
 # no check reaches points at the section of runbook.md it is verified by (#110).
+# And the env guard, the git hook a person installs once per computer: the
+# comparison program, the git side, the installer and the dispatcher under
+# env-guard/, driven against a made-up computer under the fixtures (AG-282).
 # The section "this suite's header names every file it checks" holds
 # this paragraph to settings.json, to the disk and to what the suite reads.
 #
