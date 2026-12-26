@@ -212,9 +212,10 @@ def write_config(repository, revision, folder):
 HOLE = "\ue000"
 BREAK = "\ue001"
 
-# JSON's and a string's escapes, behind one backslash or several. A run of them
-# is entered at its start alone, or a long one is searched once for each.
-ESCAPE = re.compile(r"(?<!\\)\\+(?:u\{?([0-9A-Fa-f]{4})\}?|x([0-9A-Fa-f]{2})|([0-3][0-7]{2})|([nrtfve])|(/))")
+# JSON's and a string's escapes, and a pattern's before a mark a name or an
+# address is written with, behind one backslash or several. A run of them is
+# entered at its start alone, or a long one is searched once for each.
+ESCAPE = re.compile(r"(?<!\\)\\+(?:u\{?([0-9A-Fa-f]{4})\}?|x([0-9A-Fa-f]{2})|([0-3][0-7]{2})|([nrtfve])|([./:@-]))")
 NAMED = {"n": 10, "r": 13, "t": 9, "f": 12, "v": 11, "e": 27}
 ENTITY = re.compile(r"&(?:#[0-9]{1,7}|#[xX][0-9A-Fa-f]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});")
 PERCENT = re.compile(r"%([0-9A-Fa-f]{2})")
@@ -240,14 +241,14 @@ def character(code, byte):
 
 
 def escaped(match):
-    point, byte, octal, letter, slash = match.groups()
+    point, byte, octal, letter, mark = match.groups()
     if point:
         return character(int(point, 16), False)
     if byte:
         return character(int(byte, 16), True)
     if octal:
         return character(int(octal, 8), True)
-    return slash or character(NAMED[letter], True)
+    return mark or character(NAMED[letter], True)
 
 
 def entity(match):

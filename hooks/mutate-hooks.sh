@@ -1558,7 +1558,8 @@ server-check-long-password-unread%tools/servercheck.py%s/{0,16384}")/{0,2048}")/
 server-check-slot-behind-a-server-kept%tools/servercheck.py%s/host = SLOT_BEHIND\.sub("", host)/pass/%AG-283.7%caught
 server-check-line-not-decoded%tools/servercheck.py%s/line = reading(line)/pass/%AG-283.2 AG-283.3%caught
 server-check-escapes-unread%tools/servercheck.py%s/line = ENTITY\.sub(entity, ESCAPE\.sub(escaped, line))/line = ENTITY.sub(entity, line)/%AG-283.3%caught
-server-check-escaped-slash-unread%tools/servercheck.py%s/return slash or character(NAMED\[letter\], True)/return character(NAMED[letter], True) if letter else match.group()/%AG-283.2%caught
+server-check-escaped-slash-unread%tools/servercheck.py%s/return mark or character(NAMED\[letter\], True)/return character(NAMED[letter], True) if letter else match.group()/%AG-283.2%caught
+server-check-pattern-escape-unread%tools/servercheck.py%s/|(\[\.\/:@-\]))")$/|(\/))")/%AG-283.3%caught
 server-check-entities-unread%tools/servercheck.py%s/line = ENTITY\.sub(entity, ESCAPE\.sub(escaped, line))/line = ESCAPE.sub(escaped, line)/%AG-283.2%caught
 server-check-percent-unread%tools/servercheck.py%s/line = PERCENT\.sub(percent, line)/pass/%AG-283.3%caught
 server-check-percent-read-once%tools/servercheck.py%/# A link inside a link/{n;s/range(2)/range(1)/}%AG-283.2%caught

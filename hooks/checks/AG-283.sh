@@ -429,6 +429,8 @@ ag283_case 1 'behind a written colour code' "${q}x1b[32m$AG283_A"
 ag283_case 2 'behind a colour code written in octal' "${q}033[1;32m$AG283_E"
 ag283_case 2 'behind a newline encoded twice over' "\"a${q}${q}n$AG283_E\""
 ag283_case 1 'an address encoded twice over' "?r=redis%253A%252F%252F$AG283_HOST"
+ag283_case 2 'a name escaped as a pattern writes it' "ALLOWED = r'${AG283_N//./$q.}'"
+ag283_case 1 'an address escaped as a pattern writes it' "r'redis:$q/$q/db$q.$AG283_IO'"
 ag283_case 2 'a date behind a name' "$AG283_N-2026-01-01${o}sql"
 ag283_case 2 'a word joined by _ behind it' "${AG283_N}_backup${o}sql"
 for AG283_END in bak dump cer old local Then; do
