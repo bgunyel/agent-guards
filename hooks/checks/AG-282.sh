@@ -209,7 +209,7 @@ REDIS_HOST=cache-9-madeup.internal.example.invalid
 QUEUE=queue-made-up.example.invalid:5672
 BROKERS=kafka-a-madeup.example.invalid:9092,kafka-b-madeup.example.invalid:9092
 TEMPLATE_URL=postgresql://${DB_USER}:${DB_PASSWORD}@${DB_HOST}/x
-IP_URL=redis://:ip-pw-made-up@192.168.100.200:6379
+IP_URL=redis://:ip-pw-made-up@192.0.2.200:6379
 BUILD=deploy-madeup@build-box-madeup.example.invalid
 ASIDE=postgresql://u:sl/ash-made-up@late-host-madeup.example.invalid/x
 QUERY_URL=jdbc:postgresql://jh.example.invalid/x?user=jdbc-user-mu&password=jdbc-pw-made-up
@@ -271,7 +271,7 @@ ag282_found 'a server with a path alone' REGISTRY 'zebra-registry-mu'
 ag282_found 'the project id in a setting that is a user name' DB_USER 'ref qzkv9made0up7x' qzkv9made0up7x
 ag282_found 'a user name read as encoded, split after decoding' ENCODED_LOGIN 'zebrawarehouse-mu'
 ag282_clean 'a provider'"'"'s own service labels' 'openai, file and search are words'
-ag282_found 'an IP address whole' IP_URL '192.168.100.200'
+ag282_found 'an IP address whole' IP_URL '192.0.2.200'
 ag282_clean 'the labels of an IP address' '192.168 and 100.200'
 ag282_clean 'a bare region' 'xx-north-1'
 ag282_clean 'the pooler label alone' 'the pooler'
@@ -1817,7 +1817,7 @@ lacks 'and no value of them' "$AG282_OUT" 'Reporting9Svc77'
 ag282_machine cuts
 ag282_repo app
 cat > "$AG282_HOME/src/app/.env" <<'ENVFILE'
-REDIS=myredis77-mu.redis.cache.windows.net:6380,password=Zk3abcdefGhijkl9=,ssl=True
+REDIS=myredis77-mu.example.invalid:6380,password=Zk3abcdefGhijkl9=,ssl=True
 SQL=Server=s-mu.corp.invalid;Password="p;wsecret99";Database=x
 ODBC=Driver={ODBC Driver 18};Pwd={br;ace-made-up};
 HOST6=[2001:db8::77aa]:5432

@@ -1,0 +1,894 @@
+#!/bin/bash
+# THE ISSUE FILE OF AG-283: a pull request whose files name a real database
+# server fails a check on GitHub, and the log does not show the name.
+#
+# WHAT IS DRIVEN is tools/check-servers.sh, in fixture repositories, each
+# committed and read back from git's objects; the run step of
+# .github/workflows/server-check.yml, taken out of the file and run with a
+# stand-in sudo; and tools/opt-in.sh, by the fixtures AG-250 wrote for it.
+#
+# EVERY SERVER NAME HERE IS MADE UP AND BUILT FROM PARTS, so that no line of
+# this file holds one whole: `$o` is a dot and `$h` a hyphen, and the check
+# reads a `$` as a placeholder. The check runs on this repository itself, with
+# no exceptions, so a name written out here fails it. The region is made up
+# too, since a pooler's name with a real region can be a real server.
+
+section "=== issue AG-283: no file of a commit names a real database server ==="
+
+AG283="$FIXTURES/ag283"
+mkdir -p "$AG283"
+o=. h=-
+AG283_R=zz${h}north${h}9
+AG283_IO=acme${h}made${h}up${o}io
+AG283_HOST=db${o}$AG283_IO
+AG283_NEON_ID=ep${h}quiet${h}made${h}a1b2c3d4
+AG283_NEON=$AG283_NEON_ID$o$AG283_R${o}aws${o}neon${o}tech
+AG283_RENDER_ID=dpg${h}cmadeup0123456789abc${h}a
+AG283_REF=qzjwkvmprojmadeupxyz
+AG283_POOLER=aws${h}0${h}$AG283_R
+AG283_UUID=c0ffee00-1111-2222-3333-444455556666
+AG283_RDS=mydb-made-up${o}c1a2b3d4e5f6${o}$AG283_R${o}rds${o}amazonaws${o}com
+
+AG283_OUT= AG283_ERR= AG283_ST=
+AG283_BROKEN=
+
+ag283_git() {  # ag283_git <name> <git argument>...
+  local d="$AG283/$1"
+  shift
+  ag250_isolated git -C "$d" "$@"
+}
+ag283_repo() {  # ag283_repo <name> -- an empty repository
+  rm -rf -- "$AG283/$1"
+  mkdir -p "$AG283/$1"
+  ag283_git "$1" init -q -b main || AG283_BROKEN="$AG283_BROKEN|init $1"
+}
+ag283_file() {  # ag283_file <name> <path> <line>...
+  local f="$AG283/$1/$2"
+  mkdir -p "${f%/*}"
+  shift 2
+  printf '%s\n' "$@" > "$f"
+}
+ag283_commit() {  # ag283_commit <name> -- everything, ignored files included
+  ag283_git "$1" add -A -f && ag250_commit "$AG283/$1" --allow-empty \
+    || AG283_BROKEN="$AG283_BROKEN|commit $1"
+}
+# AG283_OUT, AG283_ERR and AG283_ST of the check, run by a person's command.
+ag283_run() {  # ag283_run <name> [commit]
+  AG283_OUT=$(bash "$HOOKS/tools/check-servers.sh" "$AG283/$1" "${@:2}" 2>"$AG283/err" </dev/null)
+  AG283_ST=$?
+  AG283_ERR=$(< "$AG283/err")
+}
+# THE SHARED LEAK CHECK. Neither a name nor its first part is in what was
+# printed, on stdout or stderr, in any case. The workflow's step summary is that
+# text too, which its own run step is asked about further down.
+ag283_leak() {  # ag283_leak <label> <name>...
+  local label=$1 name part bad= text
+  shift
+  text="$AG283_OUT
+$AG283_ERR"
+  for name in "$@"; do
+    part=${name%%.*}
+    for part in "$name" "$part"; do
+      [ "${#part}" -gt 3 ] || continue
+      printf '%s' "$text" | grep -qiF -- "$part" && bad="$bad $part"
+    done
+  done
+  if [ -z "$bad" ]; then
+    pass refuse '%s: the name is nowhere in the output' "$label"
+  else
+    fail refuse '%s: the name is shown:%s\n%s' "$label" "$bad" "$text"
+  fi
+}
+# ag283_finds <label> <where> <rule> -- of the last run: a finding at that place,
+# by that rule, and the run failed as found.
+ag283_finds() {
+  local line="found  $2  rule $3:"
+  if [ "$AG283_ST" = 1 ] && printf '%s\n' "$AG283_OUT" | grep -qF -- "$line"; then
+    pass refuse 'found    %s' "$1"
+  else
+    fail refuse '%s\n         wanted exit 1 and |%s|, got exit=%s\n         it said |%s|' \
+      "$1" "$line" "$AG283_ST" "$AG283_OUT"
+  fi
+}
+# ag283_silent <label> <where> -- of the last run: the run read its files and
+# found nothing there.
+ag283_silent() {
+  if [[ $AG283_ST =~ ^[01]$ && $AG283_OUT == *' files read, '* ]] \
+     && ! printf '%s\n' "$AG283_OUT" | grep -qF -- "found  $2"; then
+    pass permit 'passes   %s' "$1"
+  else
+    fail permit '%s\n         wanted no finding at |%s|, got exit=%s\n         it said |%s|' \
+      "$1" "$2" "$AG283_ST" "$AG283_OUT"
+  fi
+}
+
+# MANY LINES, ONE RUN. Each case is a file of one line in one repository.
+AG283_CASES=() AG283_NAMES=()
+ag283_case() {  # ag283_case <1|2|-> <label> <line> [name]... -- the rule it breaks, or - to pass
+  AG283_CASES+=("$1"$'\t'"$2"$'\t'"$3")
+  shift 3
+  AG283_NAMES+=("$@")
+}
+ag283_batch() {  # ag283_batch <name> <label of the whole> -- commit the cases, run once, judge each
+  local i=0 row rule label line file
+  ag283_repo "$1"
+  for row in "${AG283_CASES[@]}"; do
+    i=$((i + 1))
+    ag283_file "$1" "c/$i" "${row##*$'\t'}"
+  done
+  ag283_commit "$1"
+  ag283_run "$1"
+  i=0
+  for row in "${AG283_CASES[@]}"; do
+    i=$((i + 1))
+    IFS=$'\t' read -r rule label line <<< "$row"
+    if [ "$rule" = - ]; then
+      ag283_silent "$label" "c/$i:"
+    else
+      ag283_finds "$label" "c/$i:1" "$rule"
+    fi
+  done
+  [ "${#AG283_NAMES[@]}" -eq 0 ] || ag283_leak "$2" "${AG283_NAMES[@]}"
+  AG283_CASES=() AG283_NAMES=()
+}
+
+# --- rule 1: an address ------------------------------------------------------
+
+requirement AG-283.2 <<'REQ'
+- text: A connection address of `postgres`, `postgresql`, `mysql`, `mariadb`,
+  `mongodb`, `redis`, `rediss`, `amqp` or `amqps`, with a driver suffix or
+  without, in any letter case and behind a prefix such as `jdbc:`, fails when a
+  server it names looks real. Every server counts: each of a list separated by
+  commas, each given as `?host=` or `&host=`, and the one behind a password
+  that holds a quote, a bracket, a `#`, a slash, a placeholder or a default.
+  A private address and a public one outside the documentation ranges are real.
+  A slash written `\/`, as JSON does, is a slash.
+- from: AG-283
+- kind: defect-permitting
+- status: active
+REQ
+shape_pin 'AG-283.2'
+req AG-283.2
+
+AG283_H=$AG283_HOST
+ag283_case 1 'postgres' "postgres://u:p@$AG283_H/d" "$AG283_H"
+ag283_case 1 'postgresql' "url = postgresql://$AG283_H:5432/d" "$AG283_H"
+ag283_case 1 'postgresql with a driver' "postgresql+asyncpg://u:p@$AG283_H/d"
+ag283_case 1 'mysql' "mysql://u@$AG283_H/d"
+ag283_case 1 'mysql with a driver' "mysql+pymysql://u:p@$AG283_H/d"
+ag283_case 1 'mariadb' "mariadb://u@$AG283_H/d"
+ag283_case 1 'mariadb with a driver' "mariadb+mariadbconnector://u@$AG283_H/d"
+ag283_case 1 'mongodb' "mongodb://u:p@$AG283_H:27017/d"
+ag283_case 1 'mongodb+srv' "mongodb+srv://u:p@$AG283_H/d"
+ag283_case 1 'redis' "redis://$AG283_H:6379/0"
+ag283_case 1 'redis with a driver' "redis+sentinel://$AG283_H"
+ag283_case 1 'rediss' "rediss://:pw@$AG283_H:6380"
+ag283_case 1 'amqp' "amqp://u:p@$AG283_H:5672//"
+ag283_case 1 'amqps' "amqps://u:p@$AG283_H/v"
+ag283_case 1 'amqp with a driver' "amqp+ssl://u:p@$AG283_H/v"
+ag283_case 1 'a jdbc: prefix' "jdbc:postgresql://$AG283_H/d"
+ag283_case 1 'a Connector/J replication form' "jdbc:mysql:replication://$AG283_H,localhost/d"
+ag283_case 1 'a prefix joined with +' "db+postgresql://u@$AG283_H/d"
+ag283_case 1 'capital letters' "POSTGRESQL://u@${AG283_H^^}/d"
+ag283_case 1 'the second server of a list' "mongodb://u:p@localhost:27017,$AG283_H:27017/d" "$AG283_H"
+ag283_case 1 'the second address of a list' "redis://localhost:1,redis://$AG283_H:2" "$AG283_H"
+ag283_case 1 'a server given as ?host=' "postgresql:///d?host=$AG283_H" "$AG283_H"
+ag283_case 1 'the second of two in &host=' "postgresql://u@/d?port=5432&host=localhost,$AG283_H" "$AG283_H"
+ag283_case 1 'a server without the address around: none' "postgresql://u@localhost/d?host=$AG283_H:5432"
+ag283_case 1 'a private address' "redis://10${o}0${o}0${o}5:6379"
+ag283_case 1 'another private address' "postgres://u:p@192${o}168${o}1${o}20/d"
+ag283_case 1 'a public address' "mysql://u@45${o}33${o}12${o}9/d"
+ag283_case 1 'a private IPv6 address' "redis://[fd00::5]:6379"
+ag283_case 1 'a public IPv6 address' "redis://[2a01:4f8::1]:6379"
+ag283_case 1 'a placeholder for user and password' "postgresql://<user>:<password>@$AG283_H/d" "$AG283_H"
+ag283_case 1 'a placeholder password with spaces' "postgresql://u:<your password>@$AG283_H/d" "$AG283_H"
+ag283_case 1 'a password that holds a quote' "redis://u:pa\"ss@$AG283_H/0" "$AG283_H"
+ag283_case 1 'a password that holds a bracket' "redis://u:pa)ss@$AG283_H/0" "$AG283_H"
+ag283_case 1 'a password that holds a #' "postgres://u:pa#ss@$AG283_H/d" "$AG283_H"
+ag283_case 1 'a password that holds a slash' "postgres://u:pa/ss@$AG283_H/d" "$AG283_H"
+ag283_case 1 'a password read from the environment' "f\"postgresql://u:{os.environ['PW']}@$AG283_H/d\"" "$AG283_H"
+ag283_case 1 'a default for the server' "postgres://u@\${DB_HOST:-$AG283_H}:5432/d" "$AG283_H"
+ag283_case 1 'escaped slashes' "{\"url\": \"redis:\\/\\/$AG283_H\"}" "$AG283_H"
+ag283_case 1 'minified JSON with an address in it' "{\"u\":\"redis://$AG283_H\",\"m\":\"a@example.com\"}" "$AG283_H"
+ag283_case 1 'a server followed by a placeholder path' "redis://$AG283_H/{db}" "$AG283_H"
+ag283_case 1 'bold in markdown' "**redis://$AG283_H**" "$AG283_H"
+ag283_case 1 'a placeholder for the port alone' "redis://$AG283_H:{port}/0" "$AG283_H"
+ag283_case 1 'a placeholder elsewhere on the line' "redis://<user>@localhost <x> redis://$AG283_H" "$AG283_H"
+ag283_batch rule1 'every address of rule 1'
+
+# --- what passes ------------------------------------------------------------
+
+requirement AG-283.4 <<'REQ'
+- text: These pass: names under `.invalid`, `.example`, `.test` and
+  `.localhost`, and `example.com`, `.net` and `.org` with what is under them;
+  `localhost`, loopback addresses, the documentation ranges and their IPv6
+  sibling, and `host.docker.internal`; a server name without a dot; a
+  placeholder, `...`, `<server>`, `$DB_HOST`, `{host}`, a run of x's or a
+  name that opens with `your-`, in the place of the server, the instance or
+  the project; an address with no server in it; a provider's website, console
+  and documentation; a bare 20-letter word and a bare UUID. A placeholder
+  elsewhere, in the region, the user or the password, excuses nothing.
+- from: AG-283
+- kind: defect-permitting
+- status: active
+REQ
+shape_pin 'AG-283.4'
+req AG-283.4
+
+ag283_case - 'under .invalid' "postgres://u:p@db${o}prod${o}example${o}invalid/d"
+ag283_case - 'under .example' 'redis://cache.corp.example:6379'
+ag283_case - 'under .test' 'mysql://u@db.corp.test/d'
+ag283_case - 'under .localhost' 'redis://cache.localhost'
+ag283_case - 'example.com' 'amqp://u:p@example.com/v'
+ag283_case - 'under example.org and example.net' 'redis://a.example.org redis://b.example.net'
+ag283_case - 'localhost, in any case' 'redis://LocalHost:6379'
+ag283_case - 'loopback addresses' 'redis://127.0.0.1 redis://127.8.9.1:1 redis://127.1 redis://[::1]:6379'
+ag283_case - 'the documentation ranges' 'redis://192.0.2.1 redis://198.51.100.7 redis://203.0.113.9:6379'
+ag283_case - 'the IPv6 documentation ranges' 'redis://[2001:db8::1]:6379 redis://[3fff::2]'
+ag283_case - 'host.docker.internal' 'postgres://u@host.docker.internal:5432/d'
+ag283_case - 'a server name without a dot' 'postgres://u:p@db:5432/d redis://host:port amqp://rabbitmq'
+ag283_case - '... as the server' 'postgresql://user:password@.../db and redis://...'
+ag283_case - 'angle brackets' 'postgres://u@<server>:5432/d postgres://<user>:<pw>@<host>.<domain>/d'
+ag283_case - 'a shell variable' 'redis://$DB_HOST:6379 postgres://u@${DB_HOST}/d'
+ag283_case - 'a variable and a domain of nothing but generic words' 'redis://$HOST.internal.cloud'
+ag283_case - 'braces' 'f"redis://{host}:{port}" mysql://{{ db_host }}/d'
+ag283_case - 'a format slot' '"postgres://%s:%s@%s/d" % (u, p, host)'
+ag283_case - 'x for the server' 'mongodb+srv://u@cluster0.xxxxx.mongodb.net/d'
+ag283_case - 'a bracketed placeholder' 'redis://[HOST]:6379'
+ag283_case - 'the scheme as a prefix in code' 'if url.startswith("postgresql://"): pass'
+ag283_case - 'a socket path as ?host=' 'postgresql:///d?host=/var/run/postgresql'
+ag283_case - 'a placeholder project of Neon' "<endpoint>$o$AG283_R${o}aws${o}neon${o}tech"
+ag283_case - 'a placeholder project of Supabase' 'db.<ref>.supabase.co and [PROJECT-REF].supabase.co'
+ag283_case - 'your- in the place of the project' 'https://your-project.supabase.co'
+ag283_case - 'a placeholder pooler region' 'aws-0-<region>.pooler.supabase.com'
+ag283_case - 'a placeholder Azure server' '<server>.postgres.database.azure.com {name}.redis.cache.windows.net'
+ag283_case - 'a wildcard' '*.us-east-1.rds.amazonaws.com *.neon.tech'
+ag283_case - 'a domain alone' '".neon.tech", ".rds.amazonaws.com", ".supabase.co", "mongodb.net"'
+ag283_case - 'provider websites and documentation' \
+  'https://neon.tech/docs console.neon.tech pg.neon.tech https://supabase.com/docs www.upstash.io'
+ag283_case - 'AWS documentation and service hosts' \
+  'https://docs.aws.amazon.com/rds.html rds.amazonaws.com monitoring.rds.amazonaws.com rds.us-east-1.amazonaws.com'
+ag283_case - 'the RDS certificate bundle' \
+  'https://truststore.pki.rds.amazonaws.com/global.pem truststore.pki.us-gov-west-1.rds.amazonaws.com'
+ag283_case - 'the Redshift host every account shares' \
+  "express-default${o}express$o$AG283_R${o}redshift-serverless${o}amazonaws${o}com"
+ag283_case - "Azure's private DNS zones" \
+  'privatelink.postgres.database.azure.com privatelink.database.windows.net privatelink.redis.cache.windows.net'
+ag283_case - 'hosts of other providers that are no database' \
+  'qstash.upstash.io qstash-us-east-1.upstash.io customer.cloudamqp.com myapp.up.railway.app x.onrender.com'
+ag283_case - "Qdrant's website, documentation and API" \
+  'https://qdrant.tech/documentation/cloud/cluster-access/ https://cloud.qdrant.io/ api.cloud.qdrant.io'
+ag283_case - 'a provider as an address host' 'redis://console.neon.tech'
+ag283_case - 'a bare UUID' "cluster_id = $AG283_UUID"
+ag283_case - 'a bare word of 20 lowercase letters' 'internationalization and qzjwkvmprojmadeupxyz'
+ag283_case - 'a CSS class that opens with red-' '.red-internationalization { }'
+ag283_case - 'a reserved name whose first part has a fixed shape' "$AG283_RENDER_ID${o}example${o}invalid"
+ag283_case - 'a longer name that only holds a domain' "x${o}neon${o}tech${o}example${o}com"
+ag283_case - 'a version and a module' 'version 10.0.0.5, python -m http.server, import redis.asyncio'
+ag283_case - 'another scheme' "https://$AG283_HOST/ git://$AG283_HOST"
+ag283_batch passing 'nothing'
+
+# --- rule 2: a hosted database, no address around it -------------------------
+
+requirement AG-283.3 <<'REQ'
+- text: The server name of a hosted database fails with no address around it,
+  in a comment or a document: a name with a project, region or instance part
+  under the database domain of Neon, Supabase, Amazon RDS, Redshift or
+  ElastiCache, Azure's databases and caches, MongoDB Atlas, CockroachDB,
+  PlanetScale, Render, Railway, Upstash, Redis Cloud, Aiven, DigitalOcean,
+  Timescale, CloudAMQP or Qdrant Cloud. The first part alone fails where the
+  provider gives it a fixed shape: a Neon endpoint, a Render instance and a
+  Supabase pooler. A Supabase project id fails after `postgres.`. A file's
+  ending behind a name hides nothing.
+- from: AG-283
+- kind: defect-permitting
+- status: active
+REQ
+shape_pin 'AG-283.3'
+req AG-283.3
+
+ag283_hosted() {  # ag283_hosted <label> <name> -- alone in a comment, rule 2
+  ag283_case 2 "$1" "# see $2 for this" "$2"
+}
+AG283_M=made${h}up
+AG283_AZ=database${o}azure${o}com
+ag283_hosted 'Neon' "$AG283_NEON"
+ag283_hosted 'Neon, its pooler' "$AG283_NEON_ID${h}pooler${o}c-2$o$AG283_R${o}aws${o}neon${o}tech"
+ag283_hosted 'Supabase, the database' "db$o$AG283_REF${o}supabase${o}co"
+ag283_hosted 'Supabase, the project API' "$AG283_REF${o}supabase${o}co"
+ag283_hosted 'Supabase, the pooler' "$AG283_POOLER${o}pooler${o}supabase${o}com"
+ag283_hosted 'RDS, an instance' "$AG283_RDS"
+ag283_hosted 'RDS, a cluster' "$AG283_M${o}cluster-c1a2b3$o$AG283_R${o}rds${o}amazonaws${o}com"
+ag283_hosted 'RDS, a proxy' "$AG283_M${o}proxy-c1a2b3$o$AG283_R${o}rds${o}amazonaws${o}com"
+ag283_hosted 'RDS in China' "$AG283_M${o}c1a2b3${o}rds$o$AG283_R${o}amazonaws${o}com${o}cn"
+ag283_hosted 'Redshift' "$AG283_M${o}c1a2b3$o$AG283_R${o}redshift${o}amazonaws${o}com"
+ag283_hosted 'Redshift serverless' "$AG283_M${o}123456789012$o$AG283_R${o}redshift-serverless${o}amazonaws${o}com"
+ag283_hosted 'Redshift in China' "$AG283_M${o}c1a2b3${o}redshift$o$AG283_R${o}amazonaws${o}com${o}cn"
+ag283_hosted 'ElastiCache, a node' "$AG283_M${o}abc123${o}0001${o}zzn9${o}cache${o}amazonaws${o}com"
+ag283_hosted 'ElastiCache, serverless' "$AG283_M${h}abc123${o}serverless${o}zzn9${o}cache${o}amazonaws${o}com"
+ag283_hosted 'Azure PostgreSQL' "$AG283_M${o}postgres${o}$AG283_AZ"
+ag283_hosted 'Azure MySQL' "$AG283_M${o}mysql${o}$AG283_AZ"
+ag283_hosted 'Azure MariaDB' "$AG283_M${o}mariadb${o}$AG283_AZ"
+ag283_hosted 'Azure SQL' "$AG283_M${o}database${o}windows${o}net"
+ag283_hosted 'Azure SQL in the government cloud' "$AG283_M${o}database${o}usgovcloudapi${o}net"
+ag283_hosted 'Cosmos DB' "$AG283_M${o}documents${o}azure${o}com"
+ag283_hosted 'Cosmos DB for MongoDB' "$AG283_M${o}mongo${o}cosmos${o}azure${o}com"
+ag283_hosted 'DocumentDB on Azure' "$AG283_M${o}mongocluster${o}cosmos${o}azure${o}com"
+ag283_hosted 'Cosmos DB for PostgreSQL' "c-$AG283_M${o}abc123def456gh${o}postgres${o}cosmos${o}azure${o}com"
+ag283_hosted 'Azure Cache for Redis' "$AG283_M${o}redis${o}cache${o}windows${o}net"
+ag283_hosted 'Azure Managed Redis' "$AG283_M$o$AG283_R${o}redis${o}azure${o}net"
+ag283_hosted 'Azure Redis Enterprise' "$AG283_M$o$AG283_R${o}redisenterprise${o}cache${o}azure${o}net"
+ag283_hosted 'an Azure server with a generic name' "sql${o}postgres${o}$AG283_AZ"
+ag283_hosted 'MongoDB Atlas' "cluster0${o}ab1cd${o}mongodb${o}net"
+ag283_hosted 'MongoDB Atlas, the older form' "$AG283_M${h}shard-00-00-ab1cd${o}mongodb${o}net"
+ag283_hosted 'CockroachDB' "$AG283_M${h}147${o}6wr${o}cockroachlabs${o}cloud"
+ag283_hosted 'PlanetScale' "aws${o}connect${o}psdb${o}cloud"
+ag283_hosted 'PlanetScale Postgres' "$AG283_M${o}pg${o}psdb${o}cloud"
+ag283_hosted 'Render Postgres' "$AG283_RENDER_ID${o}oregon${h}postgres${o}render${o}com"
+ag283_hosted 'Render, any instance name' "$AG283_M${o}oregon${h}redis${o}render${o}com"
+ag283_hosted 'Railway' "shuttle${o}proxy${o}rlwy${o}net"
+ag283_hosted 'Railway, the older form' "containers-us-west-42${o}railway${o}app"
+ag283_hosted 'Upstash' "us1-merry-cat-32748${o}upstash${o}io"
+ag283_hosted 'Upstash Vector' "$AG283_M${h}vector${o}upstash${o}io"
+ag283_hosted 'Redis Cloud' "$AG283_M${h}cat-12345${o}db${o}redis${o}io"
+ag283_hosted 'Redis Cloud, redns' "redis-12345${o}c99$o$AG283_R${o}ec2${o}redns${o}redis-cloud${o}com"
+ag283_hosted 'Redis Cloud, rlrcp' "redis-12345${o}c99${o}zz-1${o}ec2${o}cloud${o}rlrcp${o}com"
+ag283_hosted 'Redis Cloud, redislabs' "redis-12345${o}c99${o}zz-1${o}ec2${o}cloud${o}redislabs${o}com"
+ag283_hosted 'Aiven' "$AG283_M${h}proj${o}a${o}aivencloud${o}com"
+ag283_hosted 'DigitalOcean' "$AG283_M${h}do-user-19081923-0${o}db${o}ondigitalocean${o}com"
+ag283_hosted 'Timescale' "abc123defg${o}hij456klmn${o}tsdb${o}cloud${o}timescale${o}com"
+ag283_hosted 'Tiger Cloud' "abc123defg${o}hij456klmn${o}tsdb${o}cloud${o}tigerdata${o}com"
+ag283_hosted 'CloudAMQP' "$AG283_M${h}cat${o}rmq2${o}cloudamqp${o}com"
+ag283_hosted 'CloudAMQP, LavinMQ' "$AG283_M${h}cat${o}lmq${o}cloudamqp${o}com"
+ag283_hosted 'CloudAMQP, the internal name' "$AG283_M${h}cat${o}in${o}cloudamqp${o}com"
+ag283_hosted 'Qdrant Cloud' "$AG283_UUID$o$AG283_R${o}aws${o}cloud${o}qdrant${o}io"
+ag283_hosted 'Qdrant Cloud, the cluster id under the domain' "$AG283_UUID${o}cloud${o}qdrant${o}io"
+ag283_case 2 'Qdrant Cloud inside an https:// address' \
+  "url = \"https://$AG283_UUID$o$AG283_R${o}aws${o}cloud${o}qdrant${o}io:6333\""
+ag283_case 2 'capital letters' "# ${AG283_NEON^^}"
+ag283_case 2 'the end of a sentence' "It is $AG283_NEON."
+ag283_case 2 'a file name with the server in it' "certs/$AG283_RDS${o}pem"
+ag283_case 2 'two endings behind it' "$AG283_RDS${o}sql${o}gz"
+ag283_case 2 'a placeholder region does not excuse the instance' \
+  "$AG283_M${o}c1a2b3${o}<region>${o}rds${o}amazonaws${o}com"
+ag283_case 2 'a Neon endpoint under a placeholder region' "$AG283_NEON_ID${o}<region>${o}aws${o}neon${o}tech"
+ag283_case 2 'a placeholder password does not excuse the server' "password=<password> host=$AG283_NEON"
+ag283_case 2 'a Neon endpoint alone' "# the $AG283_NEON_ID branch" "$AG283_NEON_ID"
+ag283_case 2 'an older Neon endpoint alone' "ep${h}quiet${h}made${h}123456"
+ag283_case 2 'a Render instance alone' "DB_HOST=$AG283_RENDER_ID" "$AG283_RENDER_ID"
+ag283_case 2 'a Render Key Value instance alone' "red${h}cmadeup0123456789abc:6379"
+ag283_case 2 'a Supabase pooler alone' "# moved to $AG283_POOLER" "$AG283_POOLER"
+ag283_case 2 'a project id after postgres.' "user: postgres$o$AG283_REF" "$AG283_REF"
+ag283_case 2 'and in capitals' "PGUSER=POSTGRES$o$AG283_REF"
+ag283_batch hosted 'every name of rule 2'
+
+ag283_case 2 'the first part is named as one' "# $AG283_NEON_ID"
+ag283_batch part 'a bare first part'
+holds 'the rule says it is the first part' "$AG283_OUT" \
+  "rule 2: the first part of a hosted database's server name"
+
+# --- what is read -----------------------------------------------------------
+
+requirement AG-283.1 <<'REQ'
+- text: `tools/check-servers.sh <repository> [<commit>]` reads every tracked
+  file of that commit, HEAD when not named, from git's objects and never from
+  the work tree: its bytes, whatever its type, encoding or git attributes, and
+  its path. A symbolic link is read as the text of its target and is not
+  followed. A submodule's path is read and its content is not, which the output
+  says and which does not fail the check.
+- from: AG-283
+- kind: defect-permitting
+- status: active
+REQ
+shape_pin 'AG-283.1'
+req AG-283.1
+
+ag283_repo read
+ag283_file read "docs/$AG283_NEON_ID.md" 'nothing in it'
+printf 'a\0b\0\377\376 %s \0\n' "$AG283_NEON" > "$AG283/read/blob.bin"
+ag283_file read uv.lock "url = \"redis://$AG283_HOST\""
+ag283_file read utf8.txt "naïve café — $AG283_NEON"
+printf 'x\r\n%s\r\n' "$AG283_NEON" > "$AG283/read/crlf.txt"
+ln -s "../$AG283_NEON" "$AG283/read/link"
+ln -s /nowhere/at/all "$AG283/read/dangling"
+ag283_file read .gitattributes 'hidden.txt binary -diff export-ignore filter=none working-tree-encoding=UTF-16'
+ag283_file read plain.txt 'nothing'
+ag283_commit read
+# git add would run the attributes, so the file they name is added without.
+printf '%s\n' "$AG283_NEON" > "$AG283/read/hidden.txt"
+ag283_git read update-index --add --cacheinfo "100644,$(ag283_git read hash-object -w --no-filters hidden.txt),hidden.txt"
+ag250_commit "$AG283/read"
+ag283_git read update-index --add --cacheinfo "160000,$(ag283_git read rev-parse HEAD),vendor/$AG283_POOLER"
+ag283_git read update-index --add --cacheinfo "160000,$(ag283_git read rev-parse HEAD),vendor/sub"
+ag250_commit "$AG283/read"
+# What the work tree holds is not what is read.
+ag283_file read untracked.txt "$AG283_NEON"
+ag283_file read plain.txt "$AG283_NEON"
+ag283_run read
+ag283_finds 'a name in a file path' "docs/***.md (the path itself)" 2
+ag283_finds 'a name in a binary file' 'blob.bin:1' 2
+ag283_finds 'a name in a lock file' 'uv.lock:1' 1
+ag283_finds 'a name in a UTF-8 file' 'utf8.txt:1' 2
+ag283_finds 'a name in a file with CRLF line endings' 'crlf.txt:2' 2
+ag283_finds 'a name in the text of a link' 'link:1' 2
+ag283_finds 'a file git attributes would hide' 'hidden.txt:1' 2
+ag283_finds 'a name in the path of a submodule' 'vendor/*** (the path itself)' 2
+holds 'the submodule is named as not read' "$AG283_OUT" 'note   vendor/sub: a submodule, so its content is not read'
+ag283_silent 'a link to nowhere' 'dangling'
+ag283_silent 'a file changed in the work tree and not committed' 'plain.txt'
+ag283_silent 'an untracked file' 'untracked.txt'
+ag283_leak 'every kind of file' "$AG283_NEON" "$AG283_HOST" "$AG283_POOLER"
+
+ag283_repo sub
+ag283_file sub a.txt 'nothing'
+ag283_commit sub
+ag283_git sub update-index --add --cacheinfo "160000,$(ag283_git sub rev-parse HEAD),vendor"
+ag250_commit "$AG283/sub"
+ln -s /nowhere "$AG283/sub/dangling"
+ag283_commit sub
+ag283_run sub
+tok 'a submodule and a link to nowhere do not fail the check' 'exit 0' "exit $AG283_ST"
+
+# A file that had the name before, and a commit that leaves it be.
+ag283_repo before
+ag283_file before old.txt "$AG283_NEON"
+ag283_commit before
+ag283_file before new.txt 'nothing'
+ag283_commit before
+ag283_run before
+ag283_finds 'a file that had the name before the change' 'old.txt:1' 2
+
+# The head of a pull request, and the merge of it into its base.
+ag283_repo merge
+ag283_file merge old.txt "$AG283_NEON"
+ag283_commit merge
+ag283_git merge checkout -q -b topic
+ag283_file merge topic.txt 'nothing'
+ag283_commit merge
+ag283_git merge checkout -q main
+ag283_git merge rm -q old.txt
+ag283_commit merge
+AG283_MERGE=$(ag283_git merge merge-tree --write-tree main topic)
+AG283_MERGE=$(ag283_git merge -c user.name=fixture -c user.email=fixture@example.invalid \
+  commit-tree "$AG283_MERGE" -p main -p topic -m merge)
+ag283_run merge "$AG283_MERGE"
+tok 'the merge result of the fixture holds no name' 'exit 0' "exit $AG283_ST"
+ag283_run merge topic
+ag283_finds 'a name in the head commit and not in the merge result' 'old.txt:1' 2
+ag283_run merge
+tok 'no commit named is HEAD' 'exit 0' "exit $AG283_ST"
+
+# --- what the output never shows --------------------------------------------
+
+requirement AG-283.5 <<'REQ'
+- text: A finding is a path, a line and the rule. The output shows no server
+  name and no part that says whose it is: a path is printed with every name
+  found anywhere in the commit masked, and no error, no trace of the shell and
+  no refusal of the configuration shows one. A path is untrusted text: nothing
+  in it reaches the output as a line of its own or as a workflow command.
+- from: AG-283
+- kind: defect-permitting
+- status: active
+REQ
+shape_pin 'AG-283.5'
+req AG-283.5
+
+ag283_repo mask
+ag283_file mask "backup/$AG283_NEON_ID-dump.txt" 'nothing here'
+ag283_file mask "x/${AG283_REF^^}/a.txt" 'nothing here'
+ag283_file mask names.txt "$AG283_NEON" "db$o$AG283_REF${o}supabase${o}co"
+ag283_file mask "backup/$AG283_NEON.txt" 'redis://10.9.9.9'
+ag283_commit mask
+ag283_run mask
+tok 'the fixture is found' 'exit 1' "exit $AG283_ST"
+ag283_finds 'a path that holds a name is shown with it masked' 'backup/***.txt:1' 1
+ag283_leak 'names that stand in other paths' "$AG283_NEON" "$AG283_REF"
+
+# A path that would be a command. The newline and `::` are the path's own.
+ag283_repo command
+AG283_EVIL=$'a\n::error::owned\n##[error]x`\e[31m.txt'
+printf 'redis://10.9.9.9\n' > "$AG283/command/$AG283_EVIL"
+ag283_commit command
+ag283_run command
+tok 'the fixture is found' 'exit 1' "exit $AG283_ST"
+tok 'no line of the output opens a workflow command' '0' \
+  "$(printf '%s\n' "$AG283_OUT" | grep -cE '^[[:space:]]*::')"
+lacks 'no :: stands anywhere in it' "$AG283_OUT" '::'
+lacks 'nor the older form of a command' "$AG283_OUT" '##['
+lacks 'no backtick, which would close the summary block' "$AG283_OUT" '`'
+lacks 'no escape character' "$AG283_OUT" $'\e'
+tok 'the finding is one line' '1' "$(printf '%s\n' "$AG283_OUT" | grep -c '^found  ')"
+
+ag283_repo traced
+ag283_file traced a.txt "$AG283_NEON"
+ag283_file traced .claude/agent-guards.json \
+  "{\"server_exceptions\": [{\"name\": \"$AG283_HOST\", \"reason\": \"made up\"}]}"
+ag283_commit traced
+AG283_OUT=$(bash -x "$HOOKS/tools/check-servers.sh" "$AG283/traced" 2>"$AG283/err"); AG283_ST=$?
+AG283_ERR=$(< "$AG283/err")
+tok 'with bash -x it finds the same' 'exit 1' "exit $AG283_ST"
+ag283_leak 'with bash -x' "$AG283_NEON" "$AG283_HOST"
+AG283_OUT=$(env SHELLOPTS=xtrace:verbose bash "$HOOKS/tools/check-servers.sh" "$AG283/traced" 2>"$AG283/err")
+AG283_ERR=$(< "$AG283/err")
+ag283_leak 'with SHELLOPTS set to trace' "$AG283_NEON" "$AG283_HOST"
+
+# AN ERROR FORCED INSIDE THE PROGRAM, in a copy of the tree, at a point where it
+# holds the names: what is raised carries one.
+ag283_copy() {  # ag283_copy <name> -- the hooks tree the check runs from, copied
+  rm -rf -- "$AG283/$1"
+  mkdir -p "$AG283/$1"
+  cp -R "$HOOKS/tools" "$HOOKS/lib" "$HOOKS/env-guard" "$AG283/$1/"
+}
+ag283_copy forced
+sed -i 's/^\( *\)findings = \[f for f in findings if f\[3\] not in excepted\]$/\1raise ValueError(findings[0][3])/' \
+  "$AG283/forced/tools/servercheck.py"
+AG283_OUT=$(bash "$AG283/forced/tools/check-servers.sh" "$AG283/traced" 2>"$AG283/err"); AG283_ST=$?
+AG283_ERR=$(< "$AG283/err")
+tok 'the forced error fails the check as one it could not make' \
+  'server check: cannot check: unexpected ValueError|exit 2' \
+  "$(printf '%s' "$AG283_OUT" | tail -n 1)|exit $AG283_ST"
+ag283_leak 'an error forced inside the program' "$AG283_NEON"
+
+# --- could not check --------------------------------------------------------
+
+requirement AG-283.6 <<'REQ'
+- text: The check has three results: exit 0, clean; exit 1, found; exit 2,
+  could not check. It could not check when a folder is not the top folder of a
+  git repository, the commit is not there, the list of its files cannot be
+  read, an object is missing, damaged or not the content it is named for, its
+  configuration is refused or cannot be followed, or anything else went wrong.
+- from: AG-283
+- kind: defect-permitting
+- status: active
+REQ
+shape_pin 'AG-283.6'
+req AG-283.6
+
+ag283_objects() {  # ag283_objects <name> -- a clean repository, its objects loose
+  ag283_repo "$1"
+  ag283_file "$1" a.txt 'alpha'
+  ag283_file "$1" sub/b.txt 'beta'
+  ag283_commit "$1"
+}
+ag283_object() {  # ag283_object <name> <path in HEAD> -- the loose object's file
+  local oid
+  oid=$(ag283_git "$1" rev-parse "HEAD:$2")
+  printf '%s' "$AG283/$1/.git/objects/${oid:0:2}/${oid:2}"
+}
+ag283_cannot() {  # ag283_cannot <label> <what it says> -- of the last run
+  if [ "$AG283_ST" = 2 ] && [[ $AG283_OUT == *"$2"* ]]; then
+    pass refuse 'cannot   %s' "$1"
+  else
+    fail refuse '%s\n         wanted exit 2 and |%s|, got exit=%s\n         it said |%s|' \
+      "$1" "$2" "$AG283_ST" "$AG283_OUT"
+  fi
+}
+ag283_objects clean
+ag283_run clean
+tok 'a clean repository passes' 'exit 0' "exit $AG283_ST"
+holds 'and says what it read' "$AG283_OUT" 'server check: 2 files read, 0 found, 0 could not be read'
+
+ag283_objects missing
+rm -f -- "$(ag283_object missing a.txt)"
+ag283_run missing
+ag283_cannot 'a missing object' 'cannot a.txt: its content cannot be read from the repository'
+holds 'and the other files are read all the same' "$AG283_OUT" '1 files read, 0 found, 1 could not be read'
+
+ag283_objects damaged
+AG283_OBJ=$(ag283_object damaged a.txt)
+chmod u+w "$AG283_OBJ"
+printf 'not zlib' > "$AG283_OBJ"
+ag283_run damaged
+ag283_cannot 'a damaged object' 'cannot a.txt:'
+
+ag283_objects swapped
+AG283_OBJ=$(ag283_object swapped a.txt)
+chmod u+w "$AG283_OBJ"
+python3 -I -c 'import sys, zlib; open(sys.argv[1], "wb").write(zlib.compress(b"blob 6\0omega\n"))' "$AG283_OBJ"
+ag283_run swapped
+ag283_cannot 'an object that is not the content it is named for' 'cannot a.txt:'
+
+ag283_objects listless
+rm -f -- "$(ag283_object listless sub)"
+ag283_run listless
+ag283_cannot 'a file list that cannot be read' "server check: cannot check: the list of the commit's files cannot be read"
+
+rm -rf -- "$AG283/not-git"
+mkdir -p "$AG283/not-git"
+AG283_OUT=$(GIT_CEILING_DIRECTORIES=$AG283 bash "$HOOKS/tools/check-servers.sh" "$AG283/not-git" 2>&1); AG283_ST=$?
+ag283_cannot 'a folder that is not a git repository' 'cannot check: the folder is not the top folder of a git repository'
+ag283_run clean/sub
+ag283_cannot 'a folder below the top one' 'cannot check: the folder is not the top folder of a git repository'
+ag283_run clean no-such-commit
+ag283_cannot 'a commit that is not there' 'cannot check: the commit to check is not in the repository'
+ag283_run clean ''
+ag283_cannot 'an empty commit name' 'cannot check: the commit to check is not in the repository'
+AG283_OUT=$(GIT_DIR=$AG283/read/.git bash "$HOOKS/tools/check-servers.sh" "$AG283/clean" 2>&1); AG283_ST=$?
+tok 'a GIT_DIR in the environment does not choose what is read' 'exit 0' "exit $AG283_ST"
+
+ag283_copy broken
+printf 'def (\n' >> "$AG283/broken/tools/servercheck.py"
+AG283_OUT=$(bash "$AG283/broken/tools/check-servers.sh" "$AG283/clean" 2>&1); AG283_ST=$?
+ag283_cannot 'a program that does not run' 'cannot check:'
+ag283_copy silent
+printf '%s\n' 'import os, sys' 'if sys.argv[1] == "scan":' '    sys.exit(1)' \
+  'os.makedirs(sys.argv[4] + "/config")' 'open(sys.argv[4] + "/commit", "w").write("x")' \
+  > "$AG283/silent/tools/servercheck.py"
+AG283_OUT=$(bash "$AG283/silent/tools/check-servers.sh" "$AG283/clean" 2>&1); AG283_ST=$?
+ag283_cannot 'a program that ends without a verdict' 'cannot check: the program ended without a verdict'
+AG283_OUT=$(bash "$HOOKS/tools/check-servers.sh" 2>&1); AG283_ST=$?
+tok 'no argument is a usage line and exit 2' 'exit 2' "exit $AG283_ST"
+
+# --- exceptions --------------------------------------------------------------
+
+requirement AG-283.7 <<'REQ'
+- text: `server_exceptions` in the checked commit's `.claude/agent-guards.json`,
+  read by `cs_config`, lists exact server names, each with a reason. An
+  excepted name passes, in the configuration file too, without regard to letter
+  case, and covers that name alone: neither its first part nor another name. An
+  entry with no name or reason, an empty reason, a name that is not one exact
+  server name, an unknown key or a name given twice refuses the whole file, and
+  the message gives the entry's position and never its name.
+- from: AG-283
+- kind: defect-permitting
+- status: active
+REQ
+shape_pin 'AG-283.7'
+req AG-283.7
+
+ag283_config() {  # ag283_config <name> <JSON> [path] -- commit it as the configuration
+  ag283_file "$1" "${3:-.claude/agent-guards.json}" "$2"
+  ag283_commit "$1"
+}
+ag283_except() {  # ag283_except <server name>... -- the key excepting these
+  local name sep=
+  printf '{"server_exceptions": ['
+  for name in "$@"; do printf '%s{"name": "%s", "reason": "made up"}' "$sep" "$name"; sep=', '; done
+  printf ']}'
+}
+ag283_repo excepted
+ag283_file excepted a.txt "$AG283_NEON" "redis://$AG283_HOST" "postgres$o$AG283_REF" "redis://10.9.9.9"
+ag283_config excepted "$(ag283_except "${AG283_NEON^^}" "$AG283_HOST" "$AG283_REF" 10.9.9.9)"
+ag283_run excepted
+tok 'excepted names pass, in a file and in the configuration file itself' \
+  'server check: 2 files read, 0 found, 0 could not be read|exit 0' \
+  "$(printf '%s' "$AG283_OUT" | tail -n 1)|exit $AG283_ST"
+
+ag283_repo partly
+ag283_file partly full.txt "$AG283_NEON"
+ag283_file partly part.txt "$AG283_NEON_ID"
+ag283_file partly other.txt "$AG283_RDS"
+ag283_config partly "$(ag283_except "$AG283_NEON")"
+ag283_run partly
+ag283_silent 'the excepted full name' 'full.txt'
+ag283_finds 'its own first part alone is not excepted' 'part.txt:1' 2
+ag283_finds 'nor is another name' 'other.txt:1' 2
+ag283_config partly "$(ag283_except "$AG283_NEON_ID")"
+ag283_run partly
+ag283_silent 'an excepted first part' 'part.txt'
+ag283_finds 'does not cover the full name' 'full.txt:1' 2
+
+# The file as a checkout reads it, through a linked .claude.
+ag283_repo linked
+ag283_file linked a.txt "$AG283_NEON"
+ag283_file linked shared/cfg/agent-guards.json "$(ag283_except "$AG283_NEON")"
+ln -s shared/cfg "$AG283/linked/.claude"
+ag283_commit linked
+ag283_run linked
+tok 'exceptions behind a linked .claude are read' 'exit 0' "exit $AG283_ST"
+rm "$AG283/linked/.claude"
+ln -s /etc "$AG283/linked/.claude"
+ag283_commit linked
+ag283_run linked
+ag283_cannot 'a configuration behind a link that leaves the repository' \
+  "cannot check: the commit's .claude/agent-guards.json cannot be followed to a file"
+
+ag283_repo uncommitted
+ag283_file uncommitted a.txt "$AG283_NEON"
+ag283_commit uncommitted
+ag283_file uncommitted .claude/agent-guards.json "$(ag283_except "$AG283_NEON")"
+ag283_run uncommitted
+ag283_finds 'an exception that is not committed is none' 'a.txt:1' 2
+
+ag283_repo malformed
+ag283_config malformed '{"server_exceptions": ['
+ag283_run malformed
+ag283_cannot 'a configuration that is not JSON' "cannot check: the commit's configuration is refused"
+
+# EVERY WAY AN ENTRY IS REFUSED, and every place the message is printed: this
+# check, the reader on its own, a hook's refusal, the session report and the
+# config check. The name is in the entry, and once as a key of it.
+# A gh that answers nothing, so that the report does not wait on the network.
+mkdir -p "$AG283/gh"
+printf '#!/bin/sh\nexit 1\n' > "$AG283/gh/gh"
+chmod +x "$AG283/gh/gh"
+ag283_refusal() {  # ag283_refusal <label> <what is wrong> <JSON>
+  local label=$1 wrong=$2 where out
+  ag283_repo refused
+  ag283_file refused .claude/agent-guards.json "$3"
+  ag283_commit refused
+  ag283_run refused
+  ag283_cannot "$label" "$wrong"
+  ag283_leak "$label, in this check" "$AG283_HOST"
+  for where in reader hook report config-check; do
+    case $where in
+      reader) out=$(cd "$AG283/refused" && CLAUDE_PROJECT_DIR="$AG283/refused" bash -c \
+                '. "$1" && cs_config server_exceptions' x "$HOOKS/lib/command-scan.sh" 2>&1) ;;
+      hook) out=$(printf '{"tool_name":"Write","tool_input":{"file_path":"%s/a.txt","content":"x"}}' \
+              "$AG283/refused" | CLAUDE_PROJECT_DIR="$AG283/refused" "$HOOKS/append-only-docs-edit.sh" 2>&1) ;;
+      report) out=$(cd "$AG283/refused" && CLAUDE_PROJECT_DIR="$AG283/refused" PATH="$AG283/gh:$PATH" \
+                ag250_isolated bash "$HOOKS/report-stale-branches.sh" 2>&1 < /dev/null) ;;
+      config-check) out=$(bash "$HOOKS/tools/check-config.sh" "$AG283/refused" 2>&1) ;;
+    esac
+    # The report reads no configuration, so it has nothing to say of this one.
+    [ "$where" = report ] || holds "$label: the $where says what is wrong" "$out" "$wrong"
+    lacks "$label: the $where does not show the name" "$out" "$AG283_HOST"
+    lacks "$label: nor its first part" "$out" "$AG283_M"
+  done
+}
+# The name's first part is one the leak check can ask about.
+AG283_M=quokkamadeup
+AG283_HOST=$AG283_M${o}acme${h}made${h}up${o}io
+AG283_E="{\"name\": \"$AG283_HOST\""
+ag283_refusal 'an entry with no reason' 'server_exceptions[0] has no reason' \
+  "{\"server_exceptions\": [$AG283_E}]}"
+ag283_refusal 'an empty reason' 'server_exceptions[0].reason is empty or is not text' \
+  "{\"server_exceptions\": [$AG283_E, \"reason\": \"  \"}]}"
+ag283_refusal 'a reason that is not text' 'server_exceptions[0].reason is empty or is not text' \
+  "{\"server_exceptions\": [$AG283_E, \"reason\": 1}]}"
+ag283_refusal 'no name' 'server_exceptions[0] has no name' \
+  "{\"server_exceptions\": [{\"reason\": \"$AG283_HOST\"}]}"
+ag283_refusal 'a pattern' 'server_exceptions[0].name is not one exact server name' \
+  "{\"server_exceptions\": [{\"name\": \"*.$AG283_HOST\", \"reason\": \"r\"}]}"
+ag283_refusal 'a suffix' 'server_exceptions[0].name is not one exact server name' \
+  "{\"server_exceptions\": [{\"name\": \".$AG283_HOST\", \"reason\": \"r\"}]}"
+ag283_refusal 'an unknown key in an entry' 'server_exceptions[1] has an unknown key' \
+  "{\"server_exceptions\": [{\"name\": \"a${o}invalid\", \"reason\": \"r\"}, {\"$AG283_HOST\": \"r\"}]}"
+ag283_refusal 'a name given twice' 'server_exceptions[1] names the same server as server_exceptions[0]' \
+  "{\"server_exceptions\": [$AG283_E, \"reason\": \"r\"}, {\"name\": \"${AG283_HOST^^}\", \"reason\": \"r\"}]}"
+ag283_refusal 'an entry that is the name' 'server_exceptions[0] is not an object' \
+  "{\"server_exceptions\": [\"$AG283_HOST\"]}"
+ag283_refusal 'an object in the place of the list' 'server_exceptions is not a list' \
+  "{\"server_exceptions\": {\"$AG283_HOST\": \"r\"}}"
+AG283_HOST=db${o}$AG283_IO
+AG283_M=made${h}up
+
+ag283_repo answer
+ag283_config answer "$(ag283_except one.invalid two.invalid)"
+tok 'the reader answers with the names, one a line' 'one.invalid|two.invalid' \
+  "$(CLAUDE_PROJECT_DIR="$AG283/answer" bash -c '. "$1" && cs_config server_exceptions' x \
+       "$HOOKS/lib/command-scan.sh" 2>&1 | paste -sd '|' -)"
+tok 'and with nothing for a file without the key' '' \
+  "$(CLAUDE_PROJECT_DIR="$REPO_ROOT" bash -c '. "$1" && cs_config server_exceptions' x \
+       "$HOOKS/lib/command-scan.sh" 2>&1)"
+tok 'a valid key leaves the hooks their verdicts' 'exit 0' \
+  "exit $(printf '{"tool_name":"Write","tool_input":{"file_path":"%s/a.txt","content":"x"}}' "$AG283/answer" \
+       | CLAUDE_PROJECT_DIR="$AG283/answer" "$HOOKS/append-only-docs-edit.sh" >/dev/null 2>&1; echo $?)"
+written 'the configuration document gives the key' "$SUITE_DIR/../docs/configuration.md" 'server_exceptions'
+written 'and the order for using it' "$SUITE_DIR/../docs/configuration.md" \
+  'first update the installed plugin'
+
+# --- the workflow ------------------------------------------------------------
+
+requirement AG-283.8 <<'REQ'
+- text: `.github/workflows/server-check.yml` is a reusable workflow whose job
+  and check are named `server-check`. It checks out the pull request's head
+  commit, or the pushed commit, and agent-guards at the commit it was called
+  at, with a read-only token, no credential left behind and no network, and its
+  summary is the check's log. agent-guards calls it by path.
+- from: AG-283
+- kind: defect-permitting
+- status: active
+- direction: static: it reads the workflow files and runs the last step's
+  script with a stand-in sudo
+- note: What GitHub does with the file is not asked by any check here. The run
+  on this repository's own pull requests is where that is seen.
+REQ
+shape_pin 'AG-283.8:static'
+req AG-283.8
+
+AG283_WF="$SUITE_DIR/../.github/workflows/server-check.yml"
+written 'the job is named server-check' "$AG283_WF" '    name: server-check'
+written 'it is called, not run on its own' "$AG283_WF" '  workflow_call:'
+written 'it reads the head commit of a pull request, not the merge' "$AG283_WF" \
+  'ref: ${{ github.event.pull_request.head.sha || github.sha }}'
+written 'and hands the check that commit' "$AG283_WF" \
+  'COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}'
+written 'the token is read-only' "$AG283_WF" 'contents: read'
+tok 'both checkouts leave no credential' '2' "$(grep -c 'persist-credentials: false' "$AG283_WF")"
+written 'agent-guards is checked out at the commit called' "$AG283_WF" 'ref: ${{ job.workflow_sha }}'
+written 'agent-guards calls it by path' "$SUITE_DIR/../.github/workflows/config.yml" \
+  '    uses: ./.github/workflows/server-check.yml'
+
+# The last step's script, run as the runner would, but for sudo, which here
+# only runs what it is given.
+AG283_STEP=$(awk '/^      - name: run the server check$/ { s = 1 }
+                  s && /^        run: \|$/ { f = 1; next }
+                  f && /^          / { print substr($0, 11); next }
+                  f && !/^$/ { exit }
+                  f' "$AG283_WF")
+holds 'the step is taken out of the file' "$AG283_STEP" 'check-servers.sh'
+holds 'the check runs with no network' "$AG283_STEP" 'sudo unshare --net --'
+holds 'and no environment of the runner' "$AG283_STEP" 'env -i'
+rm -rf -- "$AG283/runner"
+mkdir -p "$AG283/runner/bin" "$AG283/runner/work" "$AG283/runner/temp"
+printf '#!/bin/bash\nwhile [ "$#" -gt 0 ] && [ "$1" != env ]; do shift; done\nexec "$@"\n' > "$AG283/runner/bin/sudo"
+chmod +x "$AG283/runner/bin/sudo"
+mkdir -p "$AG283/runner/work/agent-guards"
+ln -s "$HOOKS" "$AG283/runner/work/agent-guards/hooks"
+ag283_step() {  # ag283_step <repository> -- AG283_OUT, AG283_ERR, AG283_ST and AG283_SUMMARY
+  rm -f "$AG283/runner/work/repo" "$AG283/runner/summary"
+  ln -s "$AG283/$1" "$AG283/runner/work/repo"
+  AG283_OUT=$(cd "$AG283/runner/work" && COMMIT=$(ag283_git "$1" rev-parse HEAD) \
+    RUNNER_TEMP="$AG283/runner/temp" GITHUB_STEP_SUMMARY="$AG283/runner/summary" \
+    PATH="$AG283/runner/bin:$PATH" bash -eo pipefail -c "$AG283_STEP" 2>"$AG283/err"); AG283_ST=$?
+  AG283_ERR=$(< "$AG283/err")
+  AG283_SUMMARY=$(cat -- "$AG283/runner/summary" 2>/dev/null)
+}
+ag283_step traced
+tok 'the step fails as the check does' 'exit 1' "exit $AG283_ST"
+holds 'its summary is the log' "$AG283_SUMMARY" 'found  a.txt:1  rule 2:'
+lacks 'the summary does not show the name' "$AG283_SUMMARY" "$AG283_NEON_ID"
+ag283_leak 'the workflow step' "$AG283_NEON"
+ag283_step clean
+tok 'and passes as it does' 'exit 0' "exit $AG283_ST"
+
+# --- opting in ---------------------------------------------------------------
+
+requirement AG-283.9 <<'REQ'
+- text: The `guards.yml` `opt-in.sh` writes calls config-check.yml as job
+  `agent-guards` and server-check.yml as job `agent-guards-servers`, both
+  pinned to the release. It changes no existing workflow: when no workflow that
+  git would commit calls server-check.yml, it says so and shows the job to add.
+  Its closing advice names the new check for main's ruleset.
+- from: AG-283
+- kind: defect-permitting
+- status: active
+- direction: static: it drives opt-in.sh in fixture repositories with a
+  stand-in claude and reads the files it leaves
+REQ
+shape_pin 'AG-283.9:static'
+req AG-283.9
+
+AG283_PIN=$(sed -n 's/^AG_VERSION=\(.*\)$/\1/p' "$HOOKS/tools/opt-in.sh")
+AG283_USES="uses: bgunyel/agent-guards/.github/workflows/server-check.yml@agent-guards--v$AG283_PIN"
+AG283_NOTICE='opt-in: no workflow here calls server-check.yml'
+ag250_repo ag283-fresh
+AG283_OUT=$(ag250_run ag283-fresh)
+tok 'a new repository gets both jobs' \
+  "  agent-guards:|    uses: bgunyel/agent-guards/.github/workflows/config-check.yml@agent-guards--v$AG283_PIN|  agent-guards-servers:|    $AG283_USES" \
+  "$(sed -n '/^jobs:$/,$p' "$AG250/ag283-fresh/.github/workflows/guards.yml" | sed 1d | paste -sd '|' -)"
+lacks 'and nothing is said to be missing' "$AG283_OUT" "$AG283_NOTICE"
+holds 'the advice names the new check for the ruleset' "$AG283_OUT" 'agent-guards-servers / server-check'
+AG283_BEFORE=$(ag250_tree ag283-fresh)
+AG283_OUT=$(ag250_run ag283-fresh)
+tok 'a second run changes nothing' "$AG283_BEFORE" "$(ag250_tree ag283-fresh)"
+
+ag283_old() {  # ag283_old <name> <path> <line>... -- a repository holding this workflow
+  local f="$AG250/$1/$2"
+  ag250_repo "$1"
+  mkdir -p "${f%/*}"
+  shift 2
+  printf '%s\n' "$@" > "$f"
+}
+AG283_OLD=('jobs:' '  agent-guards:' \
+  '    uses: bgunyel/agent-guards/.github/workflows/config-check.yml@agent-guards--v0.2.0')
+ag283_old ag283-old "$AG250_WF" "${AG283_OLD[@]}"
+AG283_BEFORE=$(cksum < "$AG250/ag283-old/$AG250_WF")
+AG283_OUT=$(ag250_run ag283-old)
+tok 'an existing workflow is not changed' "$AG283_BEFORE" "$(cksum < "$AG250/ag283-old/$AG250_WF")"
+holds 'it says that nothing calls the new check' "$AG283_OUT" "$AG283_NOTICE"
+holds 'and shows the job to add' "$AG283_OUT" "  agent-guards-servers:"$'\n'"    $AG283_USES"
+ag283_old ag283-has "$AG250_WF" "${AG283_OLD[@]}" '  servers:' "    $AG283_USES"
+lacks 'a guards.yml that calls it is told nothing' "$(ag250_run ag283-has)" "$AG283_NOTICE"
+ag283_old ag283-other .github/workflows/ci.yaml 'jobs:' '  s:' "    $AG283_USES"
+lacks 'nor where another workflow calls it' "$(ag250_run ag283-other)" "$AG283_NOTICE"
+ag283_old ag283-comment "$AG250_WF" "${AG283_OLD[@]}" "#   $AG283_USES"
+holds 'a commented-out call is none' "$(ag250_run ag283-comment)" "$AG283_NOTICE"
+ag283_old ag283-ignored "$AG250_WF" "${AG283_OLD[@]}"
+printf '%s\n' 'jobs:' '  s:' "    $AG283_USES" > "$AG250/ag283-ignored/.github/workflows/local.yml"
+printf '.github/workflows/local.yml\n' > "$AG250/ag283-ignored/.gitignore"
+holds 'nor is one in a workflow git ignores' "$(ag250_run ag283-ignored)" "$AG283_NOTICE"
+
+tok 'every fixture was built' '' "$AG283_BROKEN"
+sourced_to_end

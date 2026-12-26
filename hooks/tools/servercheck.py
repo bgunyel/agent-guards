@@ -1,0 +1,623 @@
+#!/usr/bin/env python3
+"""The program of the server check (AG-283): does a commit hold the name of a
+real database server?
+
+    servercheck.py config <repository> <commit> <folder>
+    servercheck.py scan <repository> <commit> <exceptions file>
+
+check-servers.sh, beside it, is what a person and the workflow run; it asks
+`cs_config` for the excepted names between the two. `config` writes the commit
+it resolved to <folder>/commit, and that commit's .claude/agent-guards.json,
+when it has one, under <folder>/config. `scan` has three results and no others:
+exit 0, clean; exit 10, found; exit 2, could not check.
+
+EVERYTHING IS READ FROM THE OBJECTS OF THE COMMIT, never from a work tree: no
+filter, attribute or line ending changes a byte, a link is its own text, and a
+file that git cannot give back whole fails the check.
+
+NOTHING HERE PRINTS A SERVER NAME, OR A PART OF ONE. A finding is a path, a
+line number and the rule; a path is printed with every name found anywhere in
+the commit masked, and escaped, since it is text nobody vetted; and an error
+nobody expected is named by its type alone.
+"""
+
+import hashlib
+import ipaddress
+import os
+import re
+import subprocess
+import sys
+import urllib.parse
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, os.pardir, "env-guard"))
+# The env guard's splitting of an address (AG-282): one reader of
+# user:password@server:port, several servers included.
+import envcompare  # noqa: E402
+
+CLEAN, CANNOT, FOUND = 0, 2, 10
+CONFIG = b".claude/agent-guards.json"
+MOST_PRINTED = 100
+
+ADDRESS = "rule 1: a database address with a real-looking server"
+HOSTED = "rule 2: the server name of a hosted database"
+FIRST_PART = "rule 2: the first part of a hosted database's server name"
+PROJECT = "rule 2: the project id of a hosted database, after postgres."
+
+
+class CannotCheck(Exception):
+    """Why nothing could be checked. The text is ours: it holds no name."""
+
+
+class Unreadable(Exception):
+    """One object git did not give back whole."""
+
+
+# --- git --------------------------------------------------------------------
+
+def git_environment():
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env["GIT_NO_REPLACE_OBJECTS"] = "1"
+    return env
+
+
+def git(repository, *arguments):
+    """What git prints, or None when it fails. Its own message is dropped."""
+    try:
+        done = subprocess.run(["git", "-C", repository, *arguments], env=git_environment(),
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=False)
+    except OSError:
+        raise CannotCheck("git could not be run")
+    return done.stdout if done.returncode == 0 else None
+
+
+def resolved(repository, revision):
+    """The commit `revision` names, in a repository given by its top folder."""
+    bare = git(repository, "rev-parse", "--is-bare-repository")
+    up = git(repository, "rev-parse", "--show-cdup")
+    if bare is None or (bare.strip() != b"true" and (up is None or up.strip())):
+        raise CannotCheck("the folder is not the top folder of a git repository")
+    commit = git(repository, "rev-parse", "--verify", "--quiet", "--end-of-options",
+                 revision + "^{commit}")
+    if commit is None:
+        raise CannotCheck("the commit to check is not in the repository")
+    return commit.strip().decode("ascii")
+
+
+def listing(repository, commit):
+    """{path: (mode, object)} of every file, link and submodule of the commit."""
+    out = git(repository, "ls-tree", "-r", "-z", "--full-tree", commit)
+    if out is None:
+        raise CannotCheck("the list of the commit's files cannot be read")
+    entries = {}
+    for record in out.split(b"\0"):
+        if not record:
+            continue
+        head, tab, path = record.partition(b"\t")
+        fields = head.split()
+        if not tab or len(fields) != 3 or fields[1] not in (b"blob", b"commit"):
+            raise CannotCheck("the list of the commit's files is not one git writes")
+        entries[path] = (fields[0], fields[2].decode("ascii"))
+    return entries
+
+
+class Blobs:
+    """The contents of blobs, from one `git cat-file --batch`, started again
+    after an object it cannot give."""
+
+    def __init__(self, repository):
+        self.repository = repository
+        self.process = None
+
+    def read(self, name):
+        if self.process is None:
+            self.process = subprocess.Popen(
+                ["git", "-C", self.repository, "cat-file", "--batch"], env=git_environment(),
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        try:
+            self.process.stdin.write(name.encode("ascii") + b"\n")
+            self.process.stdin.flush()
+            head = self.process.stdout.readline().split()
+            if len(head) != 3 or head[1] != b"blob":
+                raise Unreadable()
+            size = int(head[2])
+            data = self.process.stdout.read(size + 1)
+        except (OSError, ValueError):
+            self.stop()
+            raise Unreadable()
+        except Unreadable:
+            self.stop()
+            raise
+        data = data[:-1] if len(data) == size + 1 else None
+        # git does not ask whether a loose object still is what it is named for.
+        digest = hashlib.sha256 if len(name) == 64 else hashlib.sha1
+        if data is None or digest(b"blob %d\0" % size + data).hexdigest() != name:
+            self.stop()
+            raise Unreadable()
+        return data
+
+    def stop(self):
+        if self.process is not None:
+            self.process.kill()
+            self.process.communicate()
+            self.process = None
+
+
+# --- the configuration of the commit ----------------------------------------
+
+def config_blob(entries, blobs):
+    """The object that is the commit's .claude/agent-guards.json, following the
+    links on the way as a checkout would, or None when there is none."""
+    folders = set()
+    for path in entries:
+        parts = path.split(b"/")
+        folders.update(b"/".join(parts[:n]) for n in range(1, len(parts)))
+    todo, at, links = CONFIG.split(b"/"), [], 0
+    cannot = CannotCheck("the commit's .claude/agent-guards.json cannot be followed to a file")
+    while todo:
+        part = todo.pop(0)
+        if part in (b"", b"."):
+            continue
+        if part == b"..":
+            if not at:
+                raise cannot
+            at.pop()
+            continue
+        path = b"/".join(at + [part])
+        entry = entries.get(path)
+        if entry is None:
+            if path not in folders:
+                return None
+            at.append(part)
+        elif entry[0] == b"120000":
+            links += 1
+            target = blobs.read(entry[1])
+            if links > 40 or target.startswith(b"/"):
+                raise cannot
+            todo = target.split(b"/") + todo
+        elif entry[0] == b"160000":
+            if not todo:
+                raise cannot
+            return None
+        else:
+            return None if todo else entry[1]
+    # It ended on a folder, where the hooks expect a file.
+    raise cannot
+
+
+def write_config(repository, revision, folder):
+    commit = resolved(repository, revision)
+    entries = listing(repository, commit)
+    blobs = Blobs(repository)
+    try:
+        name = config_blob(entries, blobs)
+        data = None if name is None else blobs.read(name)
+    except Unreadable:
+        raise CannotCheck("the commit's .claude/agent-guards.json cannot be read from the repository")
+    finally:
+        blobs.stop()
+    os.makedirs(os.path.join(folder, "config", ".claude"))
+    if data is not None:
+        with open(os.path.join(folder, "config", ".claude", "agent-guards.json"), "wb") as handle:
+            handle.write(data)
+    with open(os.path.join(folder, "commit"), "w", encoding="ascii") as handle:
+        handle.write(commit + "\n")
+
+
+# --- what passes ------------------------------------------------------------
+
+# A placeholder, where one stood: no character of a server name.
+HOLE = "\x01"
+# ${NAME:-value}: the value is what stands there.
+DEFAULTED = re.compile(r"\$\{[A-Za-z_]\w{0,80}:?[-=+?]([^{}]{0,200})\}")
+# A reference or a template's slot. None of them may hold a `/`, an `@` or a
+# quote, so that no address is taken away with one.
+MARKED = re.compile(
+    r"\$\{\{[^{}\n]{0,80}\}\}|\$\{[A-Za-z_][\w.]{0,80}\}|\$\([^()\n/@\"']{0,80}\)|\$[A-Za-z_]\w{0,80}"
+    r"|\{\{ {0,4}[A-Za-z_][\w.-]{0,60} {0,4}\}\}|\{[A-Za-z_]\w{0,60}(?:[.-][A-Za-z_]\w{0,60})?\}|\{\}"
+    r"|<[^<>@/\"'=:,.\n]{1,60}>|\[[A-Za-z_][\w -]{0,60}\]"
+    r"|%\([A-Za-z_]\w{0,60}\)s|%[sd](?![0-9A-Za-z])|%[A-Za-z_]\w{0,60}%")
+# Runs of x's and `your-` are how documents write a slot with no brackets.
+X_RUN = re.compile(r"(?:\A|[-_])x{3,}(?=[-_]|\Z)", re.IGNORECASE)
+YOUR = re.compile(r"\Ayour[-_]", re.IGNORECASE)
+RESERVED_ENDINGS = (".invalid", ".example", ".test", ".localhost")
+RESERVED_DOMAINS = ("example.com", "example.net", "example.org")
+RESERVED_HOSTS = ("localhost", "host.docker.internal")
+DOCUMENTATION = tuple(ipaddress.ip_network(network) for network in
+                      ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24",
+                       "2001:db8::/32", "3fff::/20"))
+
+
+def marked(line):
+    """The line with every placeholder as one HOLE."""
+    for _ in range(2):
+        line = DEFAULTED.sub(r"\1", line)
+    return MARKED.sub(HOLE, line)
+
+
+def is_hole(label):
+    return (not label or HOLE in label or any(mark in label for mark in "*${}<>%[")
+            or bool(X_RUN.search(label)) or bool(YOUR.match(label)))
+
+
+def is_region(label):
+    return bool(envcompare.REGION.match(label)) or label in envcompare.GENERIC_LABELS
+
+
+def is_reserved(name):
+    return (name in RESERVED_HOSTS or name in RESERVED_DOMAINS or name.endswith(RESERVED_ENDINGS)
+            or name.endswith(tuple("." + domain for domain in RESERVED_DOMAINS)))
+
+
+# --- rule 2: hosted databases -----------------------------------------------
+
+class Provider:
+    """One provider's database domain, from its own documentation.
+    `fewest`: how many labels stand before the domain in a customer's name, at
+    least. `who`: which of them say whose it is, the instance or the project.
+    `own`: a pattern of the labels of the provider's own hosts under that
+    domain, which are no customer's."""
+
+    def __init__(self, domain, fewest=1, who=slice(0, 1), own=None):
+        self.domain = re.compile(r"(?:\A|\.)(?:" + domain + r")\Z")
+        self.fewest = fewest
+        self.who = who
+        self.own = re.compile(own) if own else None
+
+    def is_own(self, labels):
+        """Whether these labels name a host of the provider: one of them is its
+        own, and every other is that or a region."""
+        if not self.own or not any(self.own.fullmatch(label) for label in labels):
+            return False
+        return all(self.own.fullmatch(label) or is_region(label) for label in labels)
+
+
+SITE = r"www|docs|api|console|app|status|blog"
+# Azure's private DNS zones are the database domains with this in front.
+PRIVATE_ZONE = r"privatelink"
+TWO = slice(0, 2)
+NEAREST = slice(-1, None)
+# THE ONE LIST of hosted database domains. Each is written as a pattern, so
+# that no line of this file is itself a server name.
+PROVIDERS = (
+    # Neon, whose passwordless proxy and console stand under the same domain.
+    Provider(r"neon\.tech", fewest=2, own=SITE + r"|pg|feedback"),
+    # Supabase: the project's own domain, and the pooler.
+    Provider(r"supabase\.co", who=NEAREST, own=SITE),
+    Provider(r"pooler\.supabase\.com"),
+    # Amazon RDS, Redshift and ElastiCache
+    Provider(r"rds\.amazonaws\.com(?:\.cn)?", fewest=2, who=TWO, own=r"truststore|pki"),
+    Provider(r"rds\.[a-z0-9-]+\.amazonaws\.com\.cn", fewest=2, who=TWO),
+    Provider(r"redshift(?:-serverless)?\.amazonaws\.com", fewest=2, who=TWO,
+             own=r"express|express-default"),
+    Provider(r"redshift\.[a-z0-9-]+\.amazonaws\.com\.cn", fewest=2, who=TWO),
+    Provider(r"cache\.amazonaws\.com(?:\.cn)?", fewest=2, who=TWO),
+    # Azure's databases and caches, the government and Chinese clouds included
+    Provider(r"(?:(?:postgres|mysql|mariadb)\.)?database\.(?:windows\.net|usgovcloudapi\.net"
+             r"|chinacloudapi\.cn)", own=PRIVATE_ZONE),
+    Provider(r"(?:postgres|mysql|mariadb)\.database\.azure\.com", own=PRIVATE_ZONE),
+    Provider(r"documents\.azure\.(?:com|us|cn)", own=PRIVATE_ZONE),
+    Provider(r"(?:mongo|mongocluster|postgres|cassandra|gremlin|table|analytics|sqlx)"
+             r"\.cosmos\.azure\.(?:com|us|cn)", own=PRIVATE_ZONE),
+    Provider(r"redis\.cache\.(?:windows\.net|usgovcloudapi\.net|chinacloudapi\.cn)",
+             own=PRIVATE_ZONE),
+    Provider(r"redis\.azure\.net", own=PRIVATE_ZONE),
+    Provider(r"redisenterprise\.cache\.azure\.net", own=PRIVATE_ZONE),
+    # MongoDB Atlas
+    Provider(r"mongodb\.net", who=TWO, own=SITE),
+    # CockroachDB
+    Provider(r"cockroachlabs\.cloud", who=TWO, own=SITE),
+    # PlanetScale
+    Provider(r"psdb\.cloud"),
+    # Render
+    Provider(r"[a-z0-9\x01-]+-(?:postgres|redis|keyvalue|kv)\.render\.com"),
+    # Railway: its database proxy, not the apps it also hosts.
+    Provider(r"proxy\.rlwy\.net"),
+    Provider(r"containers-[a-z0-9-]+\.railway\.app", fewest=0),
+    # Upstash
+    Provider(r"upstash\.io", own=SITE + r"|qstash(?:-[a-z0-9-]+)?"),
+    # Redis Cloud
+    Provider(r"db\.redis\.io"),
+    Provider(r"(?:redislabs\.com|redis-cloud\.com|rlrcp\.com)", fewest=2, who=TWO),
+    # Aiven
+    Provider(r"aivencloud\.com"),
+    # DigitalOcean
+    Provider(r"db\.ondigitalocean\.com"),
+    # Timescale
+    Provider(r"tsdb\.cloud\.(?:timescale|tigerdata)\.com", who=TWO),
+    # CloudAMQP
+    Provider(r"(?:rmq[0-9]*|lmq|in)\.cloudamqp\.com", own=SITE),
+    # Qdrant Cloud
+    Provider(r"cloud\.qdrant\.io", own=SITE + r"|login|grpc"),
+)
+# The first label alone, where the provider gives it a shape of its own.
+FIRST = re.compile(
+    r"(?<![A-Za-z0-9_-])(?:"
+    # A Neon endpoint.
+    r"ep-[a-z]+-[a-z]+-(?:[a-z0-9]{8}|[0-9]{6})(?:-pooler)?"
+    # A Render Postgres or Key Value instance.
+    r"|(?:dpg|red)-(?=[a-z]*[0-9])[a-z0-9]{20}(?:-a)?"
+    # A Supabase pooler.
+    r"|aws-[0-9]{1,2}-[a-z]{2}(?:-gov)?-[a-z]+-[0-9]{1,2}"
+    r")(?![A-Za-z0-9_-])", re.IGNORECASE)
+# A Supabase project id in a pooler's user name.
+AFTER_POSTGRES = re.compile(r"(?<![A-Za-z0-9_.-])(?i:postgres)\.([a-z]{20})(?![A-Za-z0-9_-])")
+# A run of what a server name is written with.
+RUN = re.compile(r"[A-Za-z0-9_\x01*.-]+")
+RUN_CHARACTERS = frozenset("abcdefghijklmnopqrstuvwxyz"
+                           "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_*.-" + HOLE)
+
+
+def under_provider(name):
+    """(the labels before the domain, the provider) of a name under a provider's
+    database domain, or None. A file's ending behind the name is no part of it."""
+    while True:
+        for provider in PROVIDERS:
+            found = provider.domain.search(name)
+            if found:
+                before = name[:found.start()]
+                return (before.split(".") if before else []), provider, name
+        name, dot, ending = name.rpartition(".")
+        if not dot or ending not in envcompare.FILE_ENDINGS:
+            return None
+
+
+def hosted(run):
+    """What a run of a line is, without regard to case: None, not a hosted name;
+    (None, None), one with a placeholder where the instance or project stands;
+    (name, None), a hosted database's name."""
+    under = under_provider(run.strip(".-_*").lower())
+    if under is None:
+        return None
+    labels, provider, name = under
+    if len(labels) < provider.fewest or provider.is_own(labels):
+        return None
+    if any(is_hole(label) for label in labels[provider.who]):
+        return (None,)
+    return (name,)
+
+
+def run_around(line, start, end):
+    while start and line[start - 1] in RUN_CHARACTERS:
+        start -= 1
+    while end < len(line) and line[end] in RUN_CHARACTERS:
+        end += 1
+    return line[start:end]
+
+
+def hosted_findings(line, slotted):
+    out = []
+    for match in RUN.finditer(slotted):
+        if "." not in match.group():
+            continue
+        found = hosted(match.group())
+        if found and found[0]:
+            out.append((HOSTED, found[0]))
+    for match in FIRST.finditer(line):
+        around = run_around(line, match.start(), match.end()).strip(".-_*").lower()
+        # Part of a hosted name, which answers for it, or of a reserved one.
+        if hosted(around) is None and not is_reserved(around):
+            out.append((FIRST_PART, match.group().lower()))
+    for match in AFTER_POSTGRES.finditer(line):
+        if not is_hole(match.group(1)):
+            out.append((PROJECT, match.group(1)))
+    return out
+
+
+# --- rule 1: an address with a real-looking server --------------------------
+
+SCHEME = re.compile(
+    r"(?<![A-Za-z0-9])(?:postgres(?:ql)?|mysql|mariadb|mongodb|rediss?|amqps?)"
+    r"(?:\+[A-Za-z0-9_.-]{1,40})?(?::(?:loadbalance|replication|failover|sequential|aurora))?://",
+    re.IGNORECASE)
+# What an address is written with, a placeholder included.
+TOKEN = re.compile(r"[^\s\x00]{0,2048}")
+# Where an address that stands in a text ends.
+END = re.compile(r"[\"'`<>()|;&\\]")
+QUERY_HOST = re.compile(r"[?&;](?:host|hostaddr)=([^&;#\"'`\s<>]{0,512})", re.IGNORECASE)
+
+
+def up_to_end(text, start=0):
+    found = END.search(text, start)
+    return text[:found.start()] if found else text
+
+
+def readings(token):
+    """The address as far as the first quote or bracket, and, where that cut a
+    password in two, as far as the first one after the last `@`."""
+    first = up_to_end(token)
+    out = [first]
+    authority = re.split(r"[/?#]", first, maxsplit=1)[0]
+    port = authority.rpartition(":")
+    if "@" in token and "@" not in authority and port[1] and not port[2].isdigit():
+        out.append(up_to_end(token, token.rfind("@")))
+    return out
+
+
+def hosts(token):
+    """Every server an address names: in its authority, several included, and
+    as ?host=."""
+    out = []
+    for reading in readings(token):
+        out.extend(text for text, kind, _ in envcompare.url_parts("x://" + reading)
+                   if kind == "server")
+    for match in QUERY_HOST.finditer(token):
+        for host in urllib.parse.unquote(match.group(1)).split(","):
+            # A path is a socket's, and no server.
+            if not host.startswith("/"):
+                out.extend(text for text, kind, _ in envcompare.authority_parts(host)
+                           if kind == "server")
+    return out
+
+
+def real_server(host):
+    """The name of the real-looking server `host` is, or None when it passes."""
+    host = host.strip("[]")
+    try:
+        address = ipaddress.ip_address(host.partition("%")[0])
+    except ValueError:
+        pass
+    else:
+        address = getattr(address, "ipv4_mapped", None) or address
+        if address.is_loopback or any(address in network for network in DOCUMENTATION
+                                      if network.version == address.version):
+            return None
+        return host.lower()
+    if "%" in host:
+        host = urllib.parse.unquote(host)
+    if host.startswith("/"):
+        return None
+    host = host.strip(".,:;!?*_~-{}[]").lower()
+    labels = host.split(".")
+    if len(labels) < 2 or is_reserved(host):
+        return None
+    if all(label.isdigit() for label in labels):
+        return None if labels[0] == "127" else host
+    under = under_provider(host)
+    if under:
+        before, provider, _ = under
+        if not before or provider.is_own(before):
+            return None
+        return None if any(is_hole(label) for label in before[provider.who]) else host
+    if any(is_hole(label) for label in labels):
+        if is_hole(labels[0]) or all(is_hole(label) or is_region(label) for label in labels):
+            return None
+    return host
+
+
+def address_findings(slotted):
+    out = []
+    starts = [match for match in SCHEME.finditer(slotted)]
+    for index, match in enumerate(starts):
+        token = TOKEN.match(slotted, match.end()).group()
+        # The next address of a list is read for itself.
+        if index + 1 < len(starts) and starts[index + 1].start() < match.end() + len(token):
+            token = slotted[match.end():starts[index + 1].start()]
+        for host in hosts(token):
+            name = real_server(host)
+            if name:
+                out.append((ADDRESS, name))
+    return out
+
+
+# --- a line, a file, the commit ---------------------------------------------
+
+# A line without one of these holds nothing either rule can find.
+WORTH_READING = re.compile(
+    r"://|\.(?:tech|co|com|net|io|cloud|app|cn|us)(?![A-Za-z])|(?:ep|dpg|red)-|aws-[0-9]|postgres\.",
+    re.IGNORECASE)
+
+
+def line_findings(line):
+    """[(rule, name)] of one line, each name in lower case."""
+    # JSON writes a slash as \/.
+    line = line.replace("\\/", "/")
+    if not WORTH_READING.search(line):
+        return []
+    slotted = marked(line)
+    return address_findings(slotted) + hosted_findings(line, slotted)
+
+
+def scan_commit(repository, commit):
+    """(findings, unreadable paths, submodule paths, how many files were read).
+    A finding is (path, line or None for the path itself, rule, name)."""
+    entries = listing(repository, commit)
+    findings, unreadable, submodules, read = [], [], [], 0
+    blobs = Blobs(repository)
+    try:
+        for path, (mode, name) in sorted(entries.items()):
+            findings.extend((path, None, rule, found) for rule, found in
+                            line_findings(path.decode("latin-1")))
+            if mode == b"160000":
+                submodules.append(path)
+                continue
+            try:
+                data = blobs.read(name)
+            except Unreadable:
+                unreadable.append(path)
+                continue
+            read += 1
+            # Every byte is one character, so no file is skipped for what it is.
+            for number, line in enumerate(data.decode("latin-1").split("\n"), 1):
+                findings.extend((path, number, rule, found) for rule, found in line_findings(line))
+    finally:
+        blobs.stop()
+    return findings, unreadable, submodules, read
+
+
+# --- what is shown ----------------------------------------------------------
+
+def masks(names):
+    """Every text that may not be shown: each name, and each label of it that
+    says whose it is."""
+    out = set()
+    for name in names:
+        out.add(name)
+        for text, _, _ in envcompare.server_parts(name):
+            out.add(text)
+            out.add(re.sub(r"-pooler\Z", "", text))
+    return sorted((text for text in out if len(text) > 2), key=len, reverse=True)
+
+
+def shown(path, hidden):
+    """A path as it may be printed: names masked, and nothing in it that a
+    terminal or a workflow log would act on."""
+    text = path.decode("utf-8", "surrogateescape")
+    if hidden:
+        pattern = "|".join(re.escape(part) for part in hidden)
+        text = re.sub(pattern, "***", text, flags=re.IGNORECASE)
+    text = "".join(c if c.isprintable() and c not in "`\\" else
+                   c.encode("unicode_escape").decode("ascii") if c != "`" else "\\x60"
+                   for c in text)
+    return text.replace("::", ":\\x3a").replace("##[", "#\\x23[")
+
+
+def scan(repository, commit, exceptions_file):
+    with open(exceptions_file, encoding="utf-8") as handle:
+        excepted = {line.rstrip("\n").lower() for line in handle}
+    findings, unreadable, submodules, read = scan_commit(repository, commit)
+    findings = [f for f in findings if f[3] not in excepted]
+    hidden = masks({f[3] for f in findings} - excepted)
+
+    print("server check of commit %s" % commit)
+    lines = []
+    for path, number, rule, _ in findings:
+        where = "(the path itself)" if number is None else ":%d" % number
+        line = "found  %s%s  %s" % (shown(path, hidden), " " + where if number is None else where,
+                                    rule)
+        if line not in lines:
+            lines.append(line)
+    for line in lines[:MOST_PRINTED]:
+        print(line)
+    if len(lines) > MOST_PRINTED:
+        print("found  ... and %d more" % (len(lines) - MOST_PRINTED))
+    for path in submodules:
+        print("note   %s: a submodule, so its content is not read" % shown(path, hidden))
+    for path in unreadable:
+        print("cannot %s: its content cannot be read from the repository" % shown(path, hidden))
+    print("server check: %d files read, %d found, %d could not be read"
+          % (read, len(lines), len(unreadable)))
+    if unreadable:
+        return CANNOT
+    return FOUND if lines else CLEAN
+
+
+def main(argv):
+    try:
+        if len(argv) == 4 and argv[0] == "config":
+            write_config(*argv[1:])
+            return CLEAN
+        if len(argv) == 4 and argv[0] == "scan":
+            return scan(*argv[1:])
+        print("usage: servercheck.py config|scan <repository> <commit> <file>", file=sys.stderr)
+        return CANNOT
+    except CannotCheck as error:
+        print("server check: cannot check: %s" % error)
+        return CANNOT
+    except BaseException as error:
+        print("server check: cannot check: unexpected %s" % type(error).__name__)
+        return CANNOT
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

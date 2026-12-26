@@ -33,9 +33,11 @@
 #      .claude/settings.json, and stops when either fails or leaves either
 #      key unwritten;
 #   3. sets `worktree.baseRef` to "fresh" when it is not;
-#   4. writes .github/workflows/guards.yml, calling config-check.yml pinned to
-#      the release this file ships in (AG_VERSION below), unless that file is
-#      already there or another workflow already calls config-check.yml;
+#   4. writes .github/workflows/guards.yml, calling config-check.yml and
+#      server-check.yml pinned to the release this file ships in (AG_VERSION
+#      below), unless that file is already there or another workflow already
+#      calls config-check.yml; then, when no workflow calls server-check.yml,
+#      says so and shows the job to add (AG-283);
 #   5. says which files it changed, and what is left for a person to do: to
 #      commit .claude/settings.json and the workflow, or, where .claude is a
 #      symbolic link, a list of what to commit in their place (AG-262): every
@@ -46,6 +48,12 @@
 # Those are the four things config-check requires of .claude/settings.json and
 # of the repository's CI. The README's install gave two of them, so a
 # repository that followed it failed its own config check on the first run.
+#
+# AN EXISTING WORKFLOW IS NEVER CHANGED, the server check's job included
+# (AG-283). A repository that opted in before it is shown the job, and adds it
+# by hand. A call of server-check.yml is read as one of config-check.yml is,
+# but no refusal hangs on it: a workflow git ignores, or cannot tell about, is
+# no call, and the job is shown.
 #
 # WHAT CALLS config-check.yml (AG-256): a workflow that names it outside a
 # comment and, for one of the other workflows, that git does not ignore
@@ -120,23 +128,25 @@ AG_TAG="agent-guards--v$AG_VERSION"
 SETTINGS=.claude/settings.json
 WORKFLOW=.github/workflows/guards.yml
 CALL="bgunyel/agent-guards/.github/workflows/config-check.yml@"
+SERVER_CALL="bgunyel/agent-guards/.github/workflows/server-check.yml@"
 
 say()     { printf 'opt-in: %s\n' "$*"; }
 refuse()  { printf 'opt-in: refused: %s\nopt-in: nothing was changed.\n' "$*" >&2; exit 1; }
 stopped() { printf 'opt-in: stopped: %s\n' "$*" >&2; exit 1; }
 
-# calls_in <workflow> -- each call of config-check.yml outside a comment, one a
-# line, as it is written there. Exit 1 when there is none. A lone CR ends a line,
+# calls_in <workflow> [<call>] -- each call of config-check.yml, or of the one
+# named, outside a comment, one a line, as it is written there. Exit 1 when
+# there is none. A lone CR ends a line,
 # as in YAML; a byte order mark is no part of the first one; and -a, or grep
 # answers that a file holding a NUL matches, and prints no call. It reads bytes,
 # whatever the caller's locale: under a UTF-8 one, `.` stops at a byte that is
 # not UTF-8, so `#.*` would leave a commented-out call behind one.
 calls_in() {
   local -x LC_ALL=C
-  local bom=$'\xef\xbb\xbf'
+  local bom=$'\xef\xbb\xbf' call=${2:-$CALL}
   tr '\r' '\n' < "$1" \
     | sed -E "1s/^$bom//; s/(^|[[:space:]])#.*//" \
-    | grep -a -o -- "${CALL//./[.]}[^[:space:]]*"
+    | grep -a -o -- "${call//./[.]}[^[:space:]]*"
 }
 
 # is_ignored <path> -- 0 when git ignores it, 1 when it does not, and anything
@@ -424,7 +434,7 @@ elif [ -n "$others" ]; then
 else
   mkdir -p "${WORKFLOW%/*}" || stopped "${WORKFLOW%/*} could not be made"
   cat > "$WORKFLOW" <<EOF || stopped "$WORKFLOW could not be written"
-# The guards' check, from agent-guards (written by its opt-in.sh, $AG_TAG).
+# The guards' checks, from agent-guards (written by its opt-in.sh, $AG_TAG).
 #
 # config-check: .claude/settings.json enables the plugin, and under
 # .claude/agent-guards.json the guards fire: a commit on main is refused, an
@@ -434,8 +444,12 @@ else
 # file. It runs the hooks of the release pinned below; moving the pin moves
 # them.
 #
-# The check is named \`agent-guards / config-check\`; require it on main by
-# that name.
+# server-check: no file of the pull request's head commit, or of the pushed
+# commit, names a real-looking database server. A name that has to stay is an
+# exception in .claude/agent-guards.json, under server_exceptions.
+#
+# The checks are named \`agent-guards / config-check\` and
+# \`agent-guards-servers / server-check\`; require them on main by those names.
 name: guards
 
 on:
@@ -454,9 +468,26 @@ concurrency:
 jobs:
   agent-guards:
     uses: ${CALL}${AG_TAG}
+  agent-guards-servers:
+    uses: ${SERVER_CALL}${AG_TAG}
 EOF
-  say "wrote $WORKFLOW, calling config-check.yml at $AG_TAG"
+  say "wrote $WORKFLOW, calling config-check.yml and server-check.yml at $AG_TAG"
 fi
+
+# A call that never reaches a commit never runs, so a workflow git ignores, and
+# one it cannot tell about, is none.
+calls_server=
+for file in .github/workflows/*.yml .github/workflows/*.yaml; do
+  [ ! -L "$file" ] && [ -f "$file" ] && calls_in "$file" "$SERVER_CALL" >/dev/null 2>&1 || continue
+  is_ignored "$file"
+  [ $? -ne 1 ] || calls_server=1
+done
+[ -n "$calls_server" ] || cat <<EOF
+opt-in: no workflow here calls server-check.yml, which fails a pull request whose files name a real
+database server. Add this job to one, under \`jobs:\`:
+  agent-guards-servers:
+    uses: ${SERVER_CALL}${AG_TAG}
+EOF
 
 # --- 5. what changed, and what is left -----------------------------------------
 changed=
@@ -479,6 +510,7 @@ cat <<EOF
 Left for you:
 $todo
   - After config-check has run once, require \`agent-guards / config-check\` in main's ruleset.
+  - After server-check has run once, require \`agent-guards-servers / server-check\` there too.
   - To protect a folder or pin a uv group, write .claude/agent-guards.json yourself:
     https://github.com/bgunyel/agent-guards/blob/$AG_TAG/docs/configuration.md
   - In every other clone, once: claude plugin install agent-guards@agent-guards --scope project

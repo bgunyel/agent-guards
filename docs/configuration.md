@@ -4,7 +4,8 @@ Each repository that installs agent-guards says what is specific to it in one
 committed file, `.claude/agent-guards.json`. The hooks hold the rules; this
 file holds the repository's names for the things the rules are about.
 
-**Status (step 3f): both keys are read.** `cs_config` in
+**Status (step 3f): every key is read.** `server_exceptions` is AG-283's,
+and no hook asks for it: the server check does. `cs_config` in
 `hooks/lib/command-scan.sh` is the one reader, with every refusal below
 (requirement AG-1.1). Both append-only hooks guard the folders it declares and
 the file itself (AG-1.2, AG-1.3); the pytest and Alembic hooks pin their tool to
@@ -86,6 +87,40 @@ The uv dependency groups that tools are pinned to:
 A group name is letters, digits, `_`, `.` and `-`. **A group that is not
 declared switches its guard off**: a guard that required a `test` group in a
 repository without one would refuse every test run there.
+
+### `server_exceptions`
+
+The server names the [server check](../README.md#check-for-server-names) lets
+pass, one exact name each, with the reason it may stay:
+
+```json
+{
+  "server_exceptions": [
+    {"name": "db.partner.example.org", "reason": "published by the partner for anyone to use"}
+  ]
+}
+```
+
+(`.example.org` names pass the check anyway; a real entry holds the name the
+check found.)
+
+- `name`: letters, digits, `_`, `.`, `-` and `:`, neither opening nor ending
+  with a dot. It is one exact server name, or one IP address without brackets:
+  no pattern, no suffix, no port. Letter case is ignored, as in any server name.
+- `reason`: text that is not blank.
+
+An excepted name passes everywhere in the repository, in this file too. It
+covers that name alone: excepting a full name does not except its first part
+where that stands by itself, and excepting the first part does not except the
+full name. No name may be listed twice. An entry's messages give its position,
+never its name, and the check reads the file out of the commit it checks, so an
+exception shows in the pull request that needs it.
+
+**The order for using the key.** An older plugin, or a `config-check` pinned to
+an older release, does not know it and refuses the whole file, which blocks
+every call a guard sees. So first update the installed plugin and move the pins
+of the called workflows to a release that reads it, then add the key. A
+repository with no exception never needs it.
 
 ### What is not here
 

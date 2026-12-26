@@ -251,8 +251,10 @@ folder: GitHub does not run workflows through a link. It:
 - registers the marketplace and installs the plugin, both in project scope,
   through `claude plugin`;
 - sets `worktree.baseRef` to `"fresh"` in `.claude/settings.json`;
-- writes `.github/workflows/guards.yml`, which runs the config check (below)
-  pinned to the same release. An existing file is never overwritten.
+- writes `.github/workflows/guards.yml`, which runs the config check and the
+  server check (both below) pinned to the same release. An existing file is
+  never overwritten: where no workflow calls the server check, the job to add
+  is shown.
 
 Run twice, it changes nothing. It writes no `.claude/agent-guards.json`: what
 to protect is yours to write (see Configure). Commit what it changed; where
@@ -363,6 +365,65 @@ It runs the hooks of the release you pinned, and fails when:
 
 The check is named `config-check`. To run it locally from a clone of
 agent-guards: `bash hooks/tools/check-config.sh <your repository>`.
+
+## Check for server names
+
+A repository should not name a real database server: the name alone tells a
+reader where to go. This check reads every tracked file of a pull request's
+head commit, or of a pushed commit, and fails when one names a real-looking
+server. Its log says which file and line, and never the server. Add it to your
+CI, pinned to a release:
+
+```yaml
+jobs:
+  agent-guards-servers:
+    uses: bgunyel/agent-guards/.github/workflows/server-check.yml@agent-guards--v<release>
+```
+
+The check is named `server-check`. To run it from a clone of agent-guards:
+`bash hooks/tools/check-servers.sh <your repository> [<commit>]`. It exits 0
+when clean, 1 when it found a name and 2 when it could not check.
+
+**It fails on:**
+
+- a `postgres`, `postgresql`, `mysql`, `mariadb`, `mongodb`, `redis` or `amqp`
+  address, with a driver suffix or without, and `rediss` and `amqps`, whose
+  server looks real. A private address such as one in `10.0.0.0/8` is real;
+- the server name of a hosted database with no address around it: Neon,
+  Supabase, Amazon RDS, Redshift and ElastiCache, Azure's databases and caches,
+  MongoDB Atlas, CockroachDB, PlanetScale, Render, Railway, Upstash, Redis
+  Cloud, Aiven, DigitalOcean, Timescale, CloudAMQP and Qdrant Cloud. A Neon
+  endpoint, a Render instance and a Supabase pooler fail by their first part
+  alone, and a Supabase project id fails after `postgres.`.
+
+**These pass:** names under `.invalid`, `.example`, `.test` and `.localhost`,
+and `example.com`, `.net` and `.org`; `localhost`, loopback addresses, the
+documentation address ranges and `host.docker.internal`; a server name without
+a dot, such as `db`; a placeholder such as `...`, `<server>`, `$DB_HOST`,
+`{host}`, `xxxxx` or `your-project` in the place of the server, the instance or
+the project; an address with no server in it; and a provider's own website,
+console and documentation. A placeholder in the region, the user or the
+password excuses nothing.
+
+A name that has to stay goes in
+[`server_exceptions`](docs/configuration.md#server_exceptions), one exact name
+each with a reason. Read the order for using it there first.
+
+**Its limits:**
+
+- A name split over two lines or built from parts passes.
+- A bare 20-letter Supabase project id alone in a comment passes.
+- A bare Qdrant cluster id, a UUID, alone passes.
+- A name of an unknown provider outside an address passes, such as in `PGHOST=`
+  or `host=`.
+- Names inside compressed content, in text encodings such as UTF-16, and in Git
+  LFS files are not found.
+- A submodule's content belongs to its own repository and is not read.
+- The git history and the text of pull requests, issues and comments are not
+  read.
+- The check runs after the push. When it fails, the name has already left your
+  computer, and removing it in a later commit turns the check green but leaves
+  it in the history.
 
 ## Versions
 

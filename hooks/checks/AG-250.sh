@@ -33,7 +33,8 @@ requirement AG-250.1 <<'REQ'
   --scope project` and then `claude plugin install agent-guards@agent-guards
   --scope project`, sets `worktree.baseRef` to `"fresh"` in
   `.claude/settings.json` when it is not, and writes
-  `.github/workflows/guards.yml`, which calls config-check.yml at
+  `.github/workflows/guards.yml`, which calls config-check.yml, and
+  server-check.yml as AG-283.9 has it, at
   `agent-guards--v<AG_VERSION>`; the repository then passes
   check-config.sh's settings rows. An existing `guards.yml`, and a
   repository where another workflow already calls config-check.yml, get no
@@ -138,7 +139,7 @@ tok 'settings.json then holds the marketplace, the plugin and baseRef "fresh"' \
                    and .enabledPlugins["agent-guards@agent-guards"] == true
                    and .worktree.baseRef == "fresh"' "$AG250/fresh/.claude/settings.json")"
 tok 'the workflow calls config-check.yml at the release the script ships in, as job agent-guards' \
-  "  agent-guards:|    uses: bgunyel/agent-guards/.github/workflows/config-check.yml@agent-guards--v$AG250_PIN" \
+  "  agent-guards:|    uses: bgunyel/agent-guards/.github/workflows/config-check.yml@agent-guards--v$AG250_PIN|  agent-guards-servers:|    uses: bgunyel/agent-guards/.github/workflows/server-check.yml@agent-guards--v$AG250_PIN" \
   "$(sed -n '/^jobs:$/,$p' "$AG250/fresh/.github/workflows/guards.yml" | sed 1d | paste -sd '|' -)"
 holds 'the workflow runs on pull requests into dev-* and main, and on pushes to dev-*' \
   "$(sed -n '/^on:$/,/^permissions:$/p' "$AG250/fresh/.github/workflows/guards.yml" | paste -sd '|' -)" \
