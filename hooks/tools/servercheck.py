@@ -652,7 +652,7 @@ def is_done(early, head):
     """Whether `early`, the head up to its first mark, is all of it: the mark has
     no partner, and may as well be a password's."""
     if ":" in early or "@" in early:
-        written = early.rpartition("@")[2].rstrip(",.]}")
+        written = early.rpartition("@")[2].rstrip(",.")
         if UNFILLED.fullmatch(written):
             return head[len(early)] not in "\"'`"
         return all(SURELY.fullmatch(part) for part in written.split(","))

@@ -557,6 +557,8 @@ ag283_case 1 'a slot for the user, digits and a bracket' "redis://\${DB_USER}:12
 ag283_case 1 'a dotted user, digits and a bracket' "redis://first.last:12)3@$AG283_P"
 ag283_case 1 'digits and a comma before a #' "redis://u:12,#3@$AG283_P"
 ag283_case 1 'a bracket of its own inside a bracketed address' "(redis://u:p(a),b@$AG283_P)"
+ag283_case 1 'a server in round brackets' "redis://($AG283_P):6379"
+ag283_case 1 'a private IPv6 server as ?host= at the end of a sentence' "postgresql:///d?host=fd00$c${c}5."
 ag283_batch whole 'an address that is not whole'
 
 req AG-283.4
@@ -568,6 +570,8 @@ ag283_case - 'brackets close an address' "(redis://u:pw@cache),$ag283_m"
 ag283_case - 'angle brackets close one' "<redis://u:pw@cache>,$ag283_m"
 ag283_case - 'braces close one' "{redis://u:pw@cache},$ag283_m"
 ag283_case - 'a whole server with a user and a port, and a |' "redis://u:p@db:5432|$ag283_m"
+ag283_case - 'a server:port, a comma and a quoted address' "redis://localhost:6379,\"$ag283_m\""
+ag283_case - 'a wildcard inside a label' "redis://db-*$o$AG283_IO"
 ag283_case - 'a host and a port not filled in, and a |' "redis://\${HOST}:\${PORT}|$ag283_m"
 ag283_case - 'the words for them, and a |' "redis://host:port|$ag283_m"
 # A reserved name is reserved whatever is written behind it.
@@ -1065,6 +1069,7 @@ AG283_WIN=northwind${o}c1a2b3d4e5f6${o}$AG283_R${o}rds${o}amazonaws${o}com
 ag283_repo twice
 ag283_file twice win.txt "C:\\dumps\\$AG283_WIN.sql"
 ag283_file twice json.txt "\"see\\n$AG283_RDS\""
+ag283_file twice b.txt "\\b$AG283_WIN"
 ag283_commit twice
 ag283_run twice
 ag283_finds 'a full name in a Windows path' 'win.txt:1' 2
