@@ -29,6 +29,7 @@ import os
 import re
 import subprocess
 import sys
+import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, os.pardir, "env-guard"))
@@ -207,48 +208,43 @@ def write_config(repository, revision, folder):
 
 # --- what a line spells -----------------------------------------------------
 
-# Where a placeholder stood, and where an encoded blank stood. Both are above
-# 0xFF, and a file is read as one character a byte, so no file can hold either.
+# Where a placeholder stood. It is above 0xFF, and a file is read as one
+# character a byte, so no file can hold it.
 HOLE = "\ue000"
-BREAK = "\ue001"
 
-# JSON's and a string's escapes, and a pattern's before a mark a name or an
-# address is written with, behind one backslash or several. A run of them is
-# entered at its start alone, or a long one is searched once for each.
-ESCAPE = re.compile(r"(?<!\\)\\+(?:u\{?([0-9A-Fa-f]{4})\}?|x([0-9A-Fa-f]{2})|([0-3][0-7]{2})|([nrtfve])|([./:@-]))")
-NAMED = {"n": 10, "r": 13, "t": 9, "f": 12, "v": 11, "e": 27}
+# The codes that can be nothing else: a character by its number, and a mark a
+# name or an address is written with behind a backslash, as in JSON and in a
+# pattern. One backslash or several: a run is entered at its start alone, or a
+# long one is searched once for each. A letter behind a backslash, such as `\n`
+# or `\t`, is NOT decoded: it may as well be a folder of a Windows path or a
+# letter of a password, and the rules read it both ways where it matters.
+ESCAPE = re.compile(r"(?<!\\)\\+(?:u\{?([0-9A-Fa-f]{4})\}?|x([0-9A-Fa-f]{2})|([0-3][0-7]{2})|([./:@-]))")
 ENTITY = re.compile(r"&(?:#[0-9]{1,7}|#[xX][0-9A-Fa-f]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});")
 PERCENT = re.compile(r"%([0-9A-Fa-f]{2})")
-# A terminal's colour and cursor codes, the caret notation of them included.
-ANSI = re.compile(r"(?:\x1b|\^\[)\[[0-9;?]*[A-Za-z]")
+# A terminal's colour and cursor codes, the written ones included.
+ANSI = re.compile(r"(?:\x1b|\^\[|(?<!\\)\\+e)\[[0-9;?]*[A-Za-z]")
 ENCODED = re.compile(r"\\|%[0-9A-Fa-f]{2}|&#?[0-9A-Za-z]|\x1b|\^\[\[")
 
 
 def character(code, byte):
-    """What an encoded character is read as. A line break or a tab is a blank.
-    Another blank or control is a BREAK, which ends an address only where what
-    follows says it does, so that a password may hold one."""
-    if code in (9, 10, 11, 12, 13):
-        return " "
+    """What an encoded character is read as: a blank for a blank or a control."""
     if code == 27:
         return "\x1b"
-    if byte:
-        return BREAK if code < 33 or code == 127 else chr(code)
-    if code < 33 or chr(code).isspace():
-        return BREAK
+    if code < 33 or code == 127 or not byte and chr(code).isspace():
+        return " "
     # The bytes of it, which is how the rest of the file is read.
-    return chr(code).encode("utf-8", "replace").decode("latin-1")
+    return chr(code) if byte else chr(code).encode("utf-8", "replace").decode("latin-1")
 
 
 def escaped(match):
-    point, byte, octal, letter, mark = match.groups()
+    point, byte, octal, mark = match.groups()
     if point:
         return character(int(point, 16), False)
     if byte:
         return character(int(byte, 16), True)
     if octal:
         return character(int(octal, 8), True)
-    return mark or character(NAMED[letter], True)
+    return mark
 
 
 def entity(match):
@@ -261,7 +257,9 @@ def percent(match):
 
 def reading(line):
     """The line with what it writes by a code read as what the code means: a
-    name behind `\n`, `%2F`, `&#64;` or a colour code is a name."""
+    name behind `%2F`, `&#64;` or a colour code is a name. It is read BESIDE the
+    line as written and not in its place: a decoded quote or blank may be a
+    password's, and ends nothing there."""
     if not ENCODED.search(line):
         return line
     line = ENTITY.sub(entity, ESCAPE.sub(escaped, line))
@@ -297,17 +295,36 @@ PUNCTUATION = ".,:;!?*_~-"
 ASCII_LOWER = envcompare.ASCII_LOWER
 
 
-def slot(match):
+def kept(match, how):
+    """The text of a slot that holds what a rule would find, the slots inside it
+    marked, or None."""
     text = match.group()
-    if address_findings(text) or hosted_findings(text, text):
+    inner = text.lstrip("$({<[%").rstrip(")}>]%")
+    if not inner:
+        return None
+    read = MARKED.sub(how, inner)
+    if address_findings(read) or hosted_findings(read, read):
+        return text.replace(inner, read, 1)
+    return None
+
+
+def address_slot(match):
+    """A slot as the address rule reads it: never a blank, which would cut a
+    password short."""
+    return kept(match, address_slot) or HOLE
+
+
+def name_slot(match):
+    """A slot as the name rule reads it."""
+    text = kept(match, name_slot)
+    if text:
         return text
     # <host>name and [x]name are a tag and a label, with the name behind them.
-    if text[0] in "<[" and match.string[match.end():match.end() + 1].isalnum():
-        return " "
-    return HOLE
+    first = match.group()[0]
+    return " " if first in "<[" and match.string[match.end():match.end() + 1].isalnum() else HOLE
 
 
-def marked(line):
+def marked(line, slot):
     """The line with every placeholder as one HOLE."""
     for _ in range(2):
         line = DEFAULTED.sub(r"\1", line)
@@ -322,7 +339,7 @@ SLOT_BEHIND = re.compile(r"(?<=[^.\ue000])\ue000+\Z")
 
 
 def is_hole(label):
-    return (not label or HOLE in label or any(mark in label for mark in "*${}<>%[")
+    return (not label or HOLE in label or any(mark in label for mark in "*${}<>%[+^()|?")
             or bool(X_RUN.search(label)) or bool(YOUR.match(label)))
 
 
@@ -423,9 +440,12 @@ PROVIDERS = (
     # Qdrant Cloud
     Provider(r"cloud\.qdrant\.io", own=SITE + r"|login|grpc"),
 )
-# The first label alone, where the provider gives it a shape of its own.
+# The letters that stand behind a backslash in an escape.
+ESCAPE_LETTERS = "nrtfve"
+# The first label alone, where the provider gives it a shape of its own. In
+# front of it: no letter or digit, or the letter of an escape.
 FIRST = re.compile(
-    r"(?<![A-Za-z0-9])(?:"
+    r"(?:(?<![A-Za-z0-9])|(?<=\\[nrtfve]))(?:"
     # A Neon endpoint. Its last part holds a digit, as `ep-dark-mode-switcher`,
     # a word of a stylesheet, does not.
     r"ep-[a-z]+-[a-z]+-(?:(?=[a-z]{0,7}[0-9])[a-z0-9]{8}|[0-9]{6})(?:-pooler)?"
@@ -436,7 +456,8 @@ FIRST = re.compile(
     r"|(?<![_-])aws-[0-9]{1,2}-[a-z]{2}(?:-gov)?-[a-z]+-[0-9]{1,2}(?![_-])"
     r")(?![A-Za-z0-9])", re.IGNORECASE)
 # A Supabase project id in a pooler's user name.
-AFTER_POSTGRES = re.compile(r"(?<![A-Za-z0-9.])(?i:postgres)\.([a-z]{20})(?![A-Za-z0-9])")
+AFTER_POSTGRES = re.compile(
+    r"(?:(?<![A-Za-z0-9.])|(?<=\\[nrtfve]))(?i:postgres)\.([a-z]{20})(?![A-Za-z0-9])")
 # A run of what a server name is written with.
 RUN = re.compile(r"[A-Za-z0-9_\ue000*.-]+")
 
@@ -453,18 +474,36 @@ def under_providers(name):
     return out
 
 
-def hosted(run):
-    """The hosted names a run of a line holds, without regard to case: each as
-    (name,), or (None,) where a placeholder stands for the instance or project."""
-    run = run.strip(".-_*").translate(ASCII_LOWER)
-    if is_reserved(run):
+def hosted(run, before):
+    """The hosted names a run holds, without regard to case: each as (name,), or
+    (None,) where a placeholder stands for the instance or project. `before` is
+    the character in front of the run."""
+    body = run.lstrip(".-_*")
+    front = run[:len(run) - len(body)]
+    body = body.rstrip(".-_*").translate(ASCII_LOWER)
+    # *.name, and what a pattern allows any server by, such as [a-z]+.name.
+    if "*." in front or front.startswith(".") and before and before in "+?)]}":
+        body = HOLE + "." + body
+    if is_reserved(body):
         return []
     out = []
-    for labels, provider, name in under_providers(run):
+    for labels, provider, name in under_providers(body):
         if len(labels) < provider.fewest or provider.is_own(labels):
             continue
         out.append((None if any(is_hole(label) for label in labels[provider.who]) else named(name),))
     return out
+
+
+def judged(run, before):
+    """What a run is, as hosted() says, with each name as the tuple of its
+    readings. Behind a backslash, the first letter may be an escape's."""
+    if before == "\\" and run[:1] in ESCAPE_LETTERS:
+        behind = hosted(run[1:], "")
+        if behind:
+            written = hosted(run, "")
+            return [(name, *(other for other, in written if other)) if name else (None,)
+                    for name, in behind]
+    return hosted(run, before)
 
 
 def answered(line):
@@ -473,114 +512,149 @@ def answered(line):
     spans = []
     for match in RUN.finditer(line):
         run = match.group()
-        if "." in run and (hosted(run) or is_reserved(run.strip(".-_*").translate(ASCII_LOWER))):
+        if "." in run and (judged(run, line[match.start() - 1:match.start()])
+                           or is_reserved(run.strip(".-_*").translate(ASCII_LOWER))):
             spans.append(match.span())
     return spans
 
 
 def hosted_findings(line, slotted):
+    """[(rule, the readings of one name)] of rule 2."""
     out = []
     for match in RUN.finditer(slotted):
         if "." in match.group():
-            out.extend((HOSTED, name) for name, in hosted(match.group()) if name)
+            out.extend((HOSTED, names) for names in
+                       judged(match.group(), slotted[match.start() - 1:match.start()]) if names[0])
     first_parts = list(FIRST.finditer(line))
     spans = answered(line) if first_parts else []
     for match in first_parts:
         at = bisect.bisect_right(spans, (match.start(), len(line))) - 1
         if at < 0 or spans[at][1] < match.end():
-            out.append((FIRST_PART, match.group().translate(ASCII_LOWER)))
+            out.append((FIRST_PART, (match.group().translate(ASCII_LOWER),)))
     for match in AFTER_POSTGRES.finditer(line):
         if not is_hole(match.group(1)):
-            out.append((PROJECT, match.group(1)))
+            out.append((PROJECT, (match.group(1),)))
     return out
 
 
 # --- rule 1: an address with a real-looking server --------------------------
 
 SCHEME = re.compile(
-    r"(?<![A-Za-z0-9])(?:postgres(?:ql)?|mysql|mariadb|mongodb|rediss?|amqps?)"
+    r"(?:postgres(?:ql)?|mysql|mariadb|mongodb|rediss?|amqps?)"
     r"(?:\+[A-Za-z0-9_.-]{1,40})?(?::(?:loadbalance|replication|failover|sequential|aurora))?://",
     re.IGNORECASE)
 # What an address is written with. Only ASCII's blanks end it: the byte 0xA0 is
 # half of a letter in a UTF-8 password, and a token's password is long.
 TOKEN = re.compile(r"[^\x00\t\n\x0b\x0c\r ]{0,16384}")
 # Where an address that stands in a text may end.
-END = re.compile(r"[\"'`<>()|;&\\\ue001]")
-QUOTES = frozenset("\"'`")
-# What an address's scheme and its prefixes are written with: behind these
-# stands what opened it.
-PREFIX = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+.:_-")
-QUERY_HOST = re.compile(r"(?:[?&;]|\()(?:host|hostaddr)=([^&;#()\"'`<>\t\n\x0b\x0c\r \ue001]{0,512})",
+END = re.compile(r"[\"'`<>()|;&\\]")
+# The quote that opens a string, which no apostrophe in a word does, and how far
+# in front of an address it is looked for.
+OPENS = re.compile(r"(?<![A-Za-z0-9])[rRbBfFuU]{0,2}[\"'`]")
+FAR = 200
+# What stands behind a quote that ends its string. Behind anything else the
+# string goes on, joined to another: "u:"+pw+"@host", 'u:'"$PW"'@host'.
+CLOSERS = frozenset(",)]}>:;|\\ \t")
+QUERY_HOST = re.compile(r"(?:[?&;]|\()(?:host|hostaddr)=([^&;#()\"'`<>\t\n\x0b\x0c\r ]{0,512})",
                         re.IGNORECASE)
+# The ports databases listen on, and the word a document writes for one.
+PORTS = (r"5432|5433|6432|6543|3306|33060|6379|6380|16379|27017|27018|27019|5671|5672|10000|10255"
+         r"|26257|25060|port|\ue000")
+# What is a whole server already, so that an @ somewhere behind it is the text's
+# and not the end of a password: localhost, an address in brackets or a dotted
+# name, with a port or not; a plain name with a database's port; a slot.
+COMPLETE = re.compile(
+    r"(?:localhost|\[[0-9A-Fa-f:.%\ue000]*\]|[\w-]+(?:\.[\w-]+)+)(?::(?:[0-9]{1,5}|port|\ue000))?"
+    r"|[\w-]+:(?:" + PORTS + r")|\ue000(?::[\w\ue000]*)?", re.IGNORECASE)
 
 
-def up_to_end(text, start=0):
-    found = END.search(text, start)
+# An end tag or a comment of HTML, which closes an address as a quote does.
+TAG = re.compile(r"</[A-Za-z][A-Za-z0-9-]*>|<!--")
+# What may stand between a user name and its @ where the text cut the name in two.
+QUOTED_NAME = re.compile(r"[\"'`][A-Za-z0-9_.-]+")
+
+
+def up_to_end(text):
+    found = END.search(text)
     return text[:found.start()] if found else text
 
 
 def opening(text, start):
-    """(the quote that opens the address at `start` or None, whether that quote
-    was written behind a backslash)."""
-    while start and text[start - 1] in PREFIX:
-        start -= 1
-    if start and text[start - 1] in QUOTES:
-        return text[start - 1], text[start - 2:start - 1] == "\\"
-    return None, False
+    """(the quote that opens the string the address at `start` stands in, or
+    None, whether that quote was written behind a backslash)."""
+    last = None
+    for last in OPENS.finditer(text, max(0, start - FAR), start):
+        pass
+    if not last:
+        return None, False
+    return last.group()[-1], text[last.end() - 2:last.end() - 1] == "\\"
 
 
 def closed(token, quote, behind_backslash):
     """The address as far as the text around it closes it: at the quote that
-    opened it, as in code and JSON, or at an HTML end tag. Any other quote or
-    bracket may be a password's."""
+    opened its string, where that ends the string, or at an HTML end tag."""
     for found in END.finditer(token):
-        start = found.start()
-        if (found.group() == quote
+        start, behind = found.start(), token[found.end():found.end() + 1]
+        if (found.group() == quote and (not behind or behind in CLOSERS)
                 and (behind_backslash or token[start - 1:start] != "\\")
-                or found.group() == "<" and token[start + 1:start + 2] in ("/", "!")):
+                or TAG.match(token, start)):
             return token[:start]
     return token
 
 
-def readings(address):
-    """The address as far as the first quote or bracket, and, where that cut a
-    password in two, as far as the first one behind the last `@`."""
-    first = up_to_end(address)
-    authority = re.split(r"[/?#]", first, maxsplit=1)[0]
-    port = authority.rpartition(":")
+def servers(authority):
+    return [part for part, kind, _ in envcompare.authority_parts(authority) if kind == "server"]
+
+
+def authority_of(text):
+    return re.split(r"[/?#]", up_to_end(text), maxsplit=1)[0]
+
+
+def is_complete(servers_written):
+    """Whether every server of a list is a whole one already."""
+    parts = [part for part in servers_written.rstrip(",.:!]}").split(",") if part]
+    return bool(parts) and all(COMPLETE.fullmatch(part) for part in parts)
+
+
+def cut_password(address, authority, at):
+    """Whether the authority was cut inside a password or a user name, so that
+    the server stands behind the last @, at `at`."""
+    if at < len(authority) or is_complete(authority.rpartition("@")[2]):
+        return False
+    # With no : and no @ there is no password, and only a name such as o'neil
+    # goes on past a quote; anything else there is the text's.
+    if ":" not in authority and "@" not in authority:
+        return authority[-1:].isalnum() and bool(QUOTED_NAME.fullmatch(address, len(authority), at))
+    # server:1/db?user=name@project: the @ is a parameter's.
+    port = authority.rpartition(":")[2]
     query = address.find("?")
-    # server:5432/db?user=name@project: the @ is a parameter's, not a user's.
-    if (query >= 0 and "@" not in authority and (not port[1] or port[2].isdigit())
-            and "=" in address[query:address.find("@", query) + 1]):
-        return [address[:query]]
-    at = address.rfind("@")
-    if at >= len(first) and "@" not in authority:
-        return [first, up_to_end(address, at)]
-    return [first]
+    return not (0 <= query < at and "=" in address[query:at] and port.isdigit())
 
 
 def hosts(token, quote, behind_backslash):
-    """Every server an address names: in its authority, several included, and
-    as ?host=."""
+    """Every server an address names: in its authority, several included, behind
+    the last @ where that was a password's, and as ?host=."""
     address = closed(token.lstrip("<(\"'`"), quote, behind_backslash)
-    out = []
-    for text in readings(address):
-        out.extend(part for part, kind, _ in envcompare.url_parts("x://" + text)
-                   if kind == "server")
+    authority = authority_of(address)
+    out = servers(authority)
+    at = address.rfind("@")
+    if cut_password(address, authority, at):
+        out.extend(servers(authority_of(address[at + 1:])))
     for match in QUERY_HOST.finditer(address):
         for host in match.group(1).split(","):
             # A path is a socket's, and no server.
-            if not host.startswith("/"):
-                out.extend(part for part, kind, _ in envcompare.authority_parts(host)
-                           if kind == "server")
+            if not host.startswith(("/", "%2F", "%2f")):
+                out.extend(servers(host))
     return out
 
 
 def real_server(host):
     """The name of the real-looking server `host` is, or None when it passes."""
     trimmed = host.lstrip("*_~").rstrip(".,!?*_~;}")
+    # An interface behind % is no part of the address.
+    bare = trimmed.strip("[]").partition("%")[0]
     try:
-        address = ipaddress.ip_address(trimmed.strip("[]").partition("%")[0])
+        address = ipaddress.ip_address(bare)
     except ValueError:
         pass
     else:
@@ -588,7 +662,9 @@ def real_server(host):
         if address.is_loopback or any(address in network for network in DOCUMENTATION
                                       if network.version == address.version):
             return None
-        return trimmed.strip("[]").translate(ASCII_LOWER)
+        return bare.translate(ASCII_LOWER)
+    if "%" in host:
+        host = re.split(r"[/?#]", urllib.parse.unquote(host, encoding="latin-1"), maxsplit=1)[0]
     # A closing bracket behind a name is the text's. An opening one stays: it
     # says that a slot, such as {settings.db.host}, is no name.
     host = host.strip(PUNCTUATION).rstrip("}]" + PUNCTUATION).translate(ASCII_LOWER)
@@ -609,14 +685,18 @@ def real_server(host):
 
 
 def address_findings(slotted):
+    """[(rule, (the server,))] of rule 1."""
     out = []
-    # Each address of a list is matched for itself.
-    for match in SCHEME.finditer(slotted):
+    starts = list(SCHEME.finditer(slotted))
+    for match, after in zip(starts, starts[1:] + [None]):
         token = TOKEN.match(slotted, match.end()).group()
+        # The next address is read for itself, so that each is read once.
+        if after:
+            token = token[:after.start() - match.end()]
         for host in hosts(token, *opening(slotted, match.start())):
             name = real_server(host)
             if name:
-                out.append((ADDRESS, name))
+                out.append((ADDRESS, (name,)))
     return out
 
 
@@ -629,17 +709,23 @@ WORTH_READING = re.compile(
 
 
 def line_findings(line):
-    """[(rule, name)] of one line, each name in lower case."""
-    line = reading(line)
-    if not WORTH_READING.search(line):
+    """[(rule, the readings of one name)] of one line, each in lower case."""
+    read = reading(line)
+    if not (WORTH_READING.search(line) or WORTH_READING.search(read)):
         return []
-    slotted = marked(line)
-    return address_findings(slotted) + hosted_findings(line, slotted)
+    out = []
+    # An address is looked for in the line as written and as its codes spell it:
+    # either may hold one the other has cut.
+    for view in dict.fromkeys((line, read)):
+        out.extend(address_findings(marked(view, address_slot)))
+    out.extend(hosted_findings(read, marked(read, name_slot)))
+    return list(dict.fromkeys(out))
 
 
 def scan_commit(repository, commit):
     """(findings, unreadable paths, submodule paths, how many files were read).
-    A finding is (path, line or None for the path itself, rule, name)."""
+    A finding is (path, line or None for the path itself, rule, the readings of
+    one name)."""
     entries = listing(repository, commit)
     findings, unreadable, submodules, read = [], [], [], 0
     blobs = Blobs(repository)
@@ -669,41 +755,54 @@ def scan_commit(repository, commit):
 HIDDEN_PATH = envcompare.HIDDEN_PATH.replace("value", "name")
 
 
+# Words that stand in any path, and so say nothing of whose a server is.
+GENERIC = envcompare.GENERIC_LABELS | frozenset((
+    "app", "apps", "backup", "data", "dev", "host", "local", "main", "prod", "staging", "test"))
+
+
 def masks(names):
-    """Every text that may not be shown: each name, each label of it that says
-    whose it is, and the company's in the domain of a server nobody hosts. As
-    bytes are read, one character a byte."""
-    out = set()
+    """(the names, their parts) that may not be shown, as bytes are read, one
+    character a byte. A part is a label that says whose a name is, and the
+    company's in the domain of a server nobody hosts."""
+    parts = set()
     for name in names:
-        out.add(name)
         for text, _, _ in envcompare.server_parts(name):
-            out.add(text)
-            out.add(re.sub(r"-pooler\Z", "", text))
+            parts.add(text)
+            parts.add(re.sub(r"-pooler\Z", "", text))
         labels = name.split(".")
         if len(labels) > 1 and not envcompare.is_ip_address(name) and not under_providers(name):
             second = len(labels) > 2 and len(labels[-1]) == 2 and labels[-2] in envcompare.SECOND_LEVEL
-            out.add(labels[-3 if second else -2])
-    return {text for text in out if len(text) > 2}
+            parts.add(labels[-3 if second else -2])
+    return set(names), {part for part in parts - set(names) if len(part) > 2 and part not in GENERIC}
+
+
+def found_in(text, names, parts):
+    """(start, end) of each hidden text in `text`: a name wherever it stands, a
+    part of one as a whole word only."""
+    for wanted, whole in ((names, False), (parts, True)):
+        for length in sorted({len(one) for one in wanted}):
+            for start in range(len(text) - length + 1):
+                end = start + length
+                if text[start:end] in wanted and not (
+                        whole and (text[start - 1:start].isalnum() or text[end:end + 1].isalnum())):
+                    yield start, end
 
 
 class Masker:
     """Built once, however many names there are and however many paths."""
 
-    def __init__(self, hidden):
-        self.read = hidden
+    def __init__(self, names, parts):
+        self.read = names, parts
         # A path is shown as UTF-8, and a name was read a byte at a time.
-        self.shown = {text.encode("latin-1").decode("utf-8", "surrogateescape").lower()
-                      for text in hidden}
-        self.lengths = sorted({len(text) for text in self.shown})
+        self.shown = tuple({one.encode("latin-1").decode("utf-8", "surrogateescape").lower()
+                            for one in wanted} for wanted in self.read)
 
     def masked(self, text):
         """`text` with every word that holds a hidden one as ***."""
         low = "".join(c.lower() if len(c.lower()) == 1 else c for c in text)
         covered = [False] * len(text)
-        for length in self.lengths:
-            for start in range(len(low) - length + 1):
-                if low[start:start + length] in self.shown:
-                    covered[start:start + length] = [True] * length
+        for start, end in found_in(low, *self.shown):
+            covered[start:end] = [True] * (end - start)
 
         def of_a_word(c):
             return c.isalnum() or c in "-_"
@@ -725,8 +824,7 @@ class Masker:
     def left(self, text):
         """Whether a hidden text is still there once what `text` encodes is read."""
         spelled = reading(text.encode("utf-8", "surrogateescape").decode("latin-1"))
-        spelled = spelled.translate(ASCII_LOWER)
-        return any(hidden in spelled for hidden in self.read)
+        return next(found_in(spelled.translate(ASCII_LOWER), *self.read), None) is not None
 
 
 def shown(path, masker):
@@ -746,8 +844,10 @@ def scan(repository, commit, exceptions_file):
     with open(exceptions_file, encoding="utf-8") as handle:
         excepted = {line.rstrip("\n").lower() for line in handle}
     findings, unreadable, submodules, read = scan_commit(repository, commit)
-    findings = [f for f in findings if f[3] not in excepted]
-    masker = Masker(masks({f[3] for f in findings}) - excepted)
+    # A name read two ways is excepted by either.
+    findings = [f for f in findings if not excepted.intersection(f[3])]
+    names, parts = masks({name for f in findings for name in f[3]})
+    masker = Masker(names, parts - excepted)
 
     print("server check of commit %s" % commit)
     # One line a place and rule, however many names stand there.

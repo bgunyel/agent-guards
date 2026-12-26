@@ -374,12 +374,6 @@ cs_tool_input() {  # cs_tool_input <field> -- stdin: the tool call; stdout: tool
 #   a server_exceptions entry without one    refuse, giving the entry's position
 #     exact name and a reason, or with an    and never the name, nor a key of the
 #     unknown key, or a name given twice     entry, which may be the name
-#
-# A KEY IS NAMED ONLY WHEN IT READS AS ONE (AG-283): the config check and the
-# server check print these messages into a public log, and a server name written
-# at the wrong level is an unknown key. Letters, at most 19 of them, or words
-# joined by `_`: a full name holds a dot, a first part a hyphen or a digit, and a
-# project id is 20 letters.
 #   a folder entry with no path or kind, a   refuse, naming each
 #     path that is not relative plain
 #     segments, a kind that is neither
@@ -389,6 +383,12 @@ cs_tool_input() {  # cs_tool_input <field> -- stdin: the tool call; stdout: tool
 #     migrations, or a name that is not
 #     letters, digits, `_`, `.` and `-`
 #   valid                                    answer the question asked
+#
+# A KEY IS NAMED ONLY WHEN IT READS AS ONE (AG-283): the config check and the
+# server check print these messages into a public log, and a server name written
+# at the wrong level is an unknown key. Letters, at most 19 of them, or words
+# joined by `_`: a full name holds a dot, a first part a hyphen or a digit, and a
+# project id is 20 letters.
 #
 # THE WHOLE FILE IS JUDGED ON EVERY CALL, whatever the question: a hook asking
 # for the test group is refused for a malformed folder entry too, so that a

@@ -146,10 +146,13 @@ requirement AG-283.2 <<'REQ'
   commas, each given as `?host=` or `&host=`, and the one behind a password
   that holds a quote, a bracket, a `#`, a slash, a letter outside ASCII, a
   placeholder or a default, however long. A private address and a public one
-  outside the documentation ranges are real. What closes an address in a text
-  is a blank, the quote that opened it or an HTML end tag. What a line writes
-  by a code, a backslash escape, an HTML entity, percent-encoding once or twice
-  or a terminal's colour code, is read as what the code means.
+  outside the documentation ranges are real. A line is read as written and as
+  its codes spell it, a backslash escape, an HTML entity, percent-encoding once
+  or twice or a terminal's colour code, so that a code hides no address and
+  cuts none: in the line as written, a quote or a blank that a code would give
+  ends nothing. What closes an address in a text is a blank, the quote that
+  opened its string where the string ends there, or an HTML end tag. A quote
+  with the string going on behind it, joined to another, closes nothing.
 - from: AG-283
 - kind: defect-permitting
 - status: active
@@ -221,7 +224,9 @@ requirement AG-283.4 <<'REQ'
   and documentation; a bare 20-letter word and a bare UUID. A placeholder
   elsewhere, in the region, the user or the password, excuses nothing. A Neon
   endpoint alone needs a digit in its last part, and a Supabase pooler alone
-  has nothing joined to it.
+  has nothing joined to it. An @ behind a whole server, such as `localhost`, a
+  dotted name or a name with a database's port, is the text's and no password's,
+  and what a pattern allows any server by is a placeholder.
 - from: AG-283
 - kind: defect-permitting
 - status: active
@@ -308,7 +313,9 @@ requirement AG-283.3 <<'REQ'
   name, anything but a letter or a digit ends it, so a file's ending, a date or
   a word hides nothing, and a code in front of it hides nothing either. A form
   that looks like a placeholder and holds what a rule would find is no
-  placeholder, and a tag or a label in front of a name is none.
+  placeholder, and a tag or a label in front of a name is none. A backslash
+  and a letter are not decoded: a name behind them is read with the letter and
+  without it.
 - from: AG-283
 - kind: defect-permitting
 - status: active
@@ -463,6 +470,64 @@ ag283_case 1 'a server a brace follows' "{url: redis://$AG283_HOST}"
 ag283_case 1 'a server as (host=) of an address' "jdbc:mysql://address=(host=$AG283_HOST)(port=3306)/d"
 ag283_batch seen 'what the rules get to see'
 
+# DECODING CUTS NOTHING (review round 2 of PR #293): the address rule reads the
+# line as written and as its codes spell it, so a quote or a blank a code
+# decodes to ends no password.
+req AG-283.2
+AG283_P=$AG283_HOST
+for AG283_CODE in %22 %27 '&quot;' "${q}u0022"; do
+  ag283_case 1 "a quote written as $AG283_CODE in a quoted password" "\"redis://u:pa${AG283_CODE}ss@$AG283_P\""
+done
+ag283_case 1 'a password with a written tab, as an .env file holds it' "redis://u:pa${q}tss@$AG283_P"
+ag283_case 1 'and a written newline' "redis://u:pa${q}nss@$AG283_P"
+ag283_case 1 'a password with a bracketed part' "redis://u:aa[bc]dd@$AG283_P"
+ag283_case 1 'and a part in angle brackets' "redis://u:a<b>x@$AG283_P"
+ag283_case 1 'a ? and a = written as codes in a password' "redis://u:12%3Fa%3Db@$AG283_P"
+ag283_case 1 'and in a user name' "redis://tok%3Fa%3Db@$AG283_P"
+# Strings joined together: a quote with the string going on behind it.
+ag283_case 1 'a password joined by +' "\"redis://u:\"+pw+\"@$AG283_P\""
+ag283_case 1 'a shell string joined to another' "'redis://u:'\"\$PW\"'@$AG283_P/0'"
+ag283_case 1 'a variable between two quotes' "\"redis://u:\"\$PW\"@$AG283_P\""
+ag283_case 1 'a quoted default inside a string' "\"redis://u:\${PW:-\"x\"}@$AG283_P\""
+ag283_case 1 'a password joined by . as PHP writes it' "'redis://u:'.\$pw.'@$AG283_P'"
+# A password that holds an @, or what closes a tag.
+ag283_case 1 'a password that holds an @ and then a quote' "redis://u:pa@\"ss@$AG283_P"
+ag283_case 1 'and an @ and then a bracket' "redis://u:12@)3@$AG283_P"
+ag283_case 1 'a password that holds </' "redis://u:pa</ss@$AG283_P"
+ag283_case 1 'a password that holds <!' "redis://u:pa<!ss@$AG283_P"
+ag283_case 1 'an interface behind an IPv6 address' 'redis://[fe80::1%$IFACE]:6379'
+ag283_batch cut 'a password of any characters'
+
+req AG-283.3
+# A backslash and a letter are not decoded: they may be a Windows path's.
+ag283_case 2 'a first part in a Windows path' "C:${q}dumps${q}$AG283_NEON_ID.sql"
+ag283_case 2 'and in one written in JSON' "\"C:${q}${q}dumps${q}${q}$AG283_NEON_ID.sql\""
+ag283_case 2 'a Render instance in a Windows path' "C:${q}dumps${q}$AG283_RENDER_ID.sql"
+ag283_batch windows 'a Windows path'
+
+# A whole server, then a separator and an address: the @ is the text's.
+req AG-283.4
+ag283_m=a@$AG283_IO
+ag283_case - 'the environment as docker inspect prints it' "{\"Env\":[\"REDIS_URL=redis://localhost:6379\",\"R=git@github${o}com:a/b\"]}"
+ag283_case - 'a server:port in brackets' "(redis://localhost:6379),$ag283_m"
+ag283_case - 'a Markdown link' "[x](redis://localhost),$ag283_m"
+ag283_case - 'a server:port and a |' "redis://localhost:6379|$ag283_m"
+ag283_case - 'a server:port and a ;' "redis://localhost:6379;$ag283_m"
+ag283_case - 'a server list and a |' "redis://localhost:1,localhost:2|$ag283_m"
+ag283_case - 'a plain name with a database port' "[\"DB=redis://cache:6379\",\"MAIL=$ag283_m\"]"
+ag283_case - 'a plain name alone and a bracket' "redis://cache),$ag283_m"
+ag283_case - 'a plain name and a JSON comma' "redis://cache,\"$ag283_m\""
+ag283_case - 'a quoted string that ends behind a plain name' "{\"u\":\"redis://cache\",\"m\":\"$ag283_m\"}"
+ag283_case - 'an end tag behind a plain name' "<b>redis://cache</b>,$ag283_m"
+ag283_case - 'a project id as a variable in a command' "X=\$(curl -s https://\$REF${o}supabase${o}co/rest)"
+ag283_case - 'and as a format slot in one' "\$(printf \"https://%s${o}supabase${o}co\" \"\$REF\")"
+AG283_NT=us${h}fake${h}9${o}aws${o}neon${o}tech
+ag283_case - 'a pattern that allows any server, .*' "^.*${q}.${AG283_NT//./$q.}\$"
+ag283_case - 'and by a class of characters' "[a-z0-9-]+${q}.${AG283_NT//./$q.}"
+ag283_case - 'and by a group' "(.+)${q}.${AG283_NT//./$q.}"
+ag283_case - 'a pattern of an address' "redis://.+${q}.${AG283_IO//./$q.}"
+ag283_batch joined 'the address behind a whole server'
+
 # What is found in none of these is as much the rule's.
 req AG-283.4
 ag283_case - 'a documentation address at the end of a sentence' 'redis://192.0.2.1.'
@@ -577,8 +642,9 @@ tok 'no commit named is HEAD' 'exit 0' "exit $AG283_ST"
 requirement AG-283.5 <<'REQ'
 - text: A finding is a path, a line and the rule. The output shows no server
   name and no part that says whose it is: a path is printed with every word
-  that holds a name found anywhere in the commit, or the company's domain of
-  one, masked, one that writes a name by a code is not shown, and no error, no
+  that holds a name found anywhere in the commit masked, and every word that a
+  label of one, or the company's domain, stands whole in, a word any path holds
+  aside, one that writes a name by a code is not shown, and no error, no
   trace of the shell and no refusal of the configuration shows one. A path is
   untrusted text: nothing in it reaches the output as a line of its own or as a
   workflow command.
@@ -623,6 +689,18 @@ ag283_finds 'a name a path writes by a code: the path is not shown' '<a path tha
 ag283_leak 'every one of these paths' "$AG283_RDS" "$AG283_U" "$AG283_HOST" "acme${h}made${h}up" \
   "ep%2Dquiet" "$AG283_NEON_ID" "cher${h}made"
 
+# A PATH STILL SAYS WHERE TO LOOK: a word any path holds is no part of a name
+# that is hidden, and a label hides a whole word alone.
+ag283_repo words
+ag283_file words app/application/mapper.py "redis://x${o}app${o}io"
+ag283_file words src/cache_utils/test_cache.py "redis://cache${o}local"
+ag283_file words tools/acmeish.py "redis://db${o}acme${o}io"
+ag283_commit words
+ag283_run words
+ag283_finds 'a path of generic words is shown as it is' 'app/application/mapper.py:1' 1
+ag283_finds 'and one that holds a generic label' 'src/cache_utils/test_cache.py:1' 1
+ag283_finds 'a label inside a longer word hides nothing' 'tools/acmeish.py:1' 1
+
 # A path that would be a command. The newline and `::` are the path's own.
 ag283_repo command
 AG283_EVIL=$'a\n::error::owned\n##[error]x`\e[31m.txt'
@@ -665,7 +743,7 @@ ag283_copy() {  # ag283_copy <name> -- the hooks tree the check runs from, copie
   cp -R "$HOOKS/tools" "$HOOKS/lib" "$HOOKS/env-guard" "$AG283/$1/"
 }
 ag283_copy forced
-sed -i 's/^\( *\)findings = \[f for f in findings if f\[3\] not in excepted\]$/\1raise ValueError(findings[0][3])/' \
+sed -i 's/^\( *\)findings = \[f for f in findings if not excepted\.intersection(f\[3\])\]$/\1raise ValueError(findings[0][3])/' \
   "$AG283/forced/tools/servercheck.py"
 AG283_OUT=$(bash "$AG283/forced/tools/check-servers.sh" "$AG283/traced" 2>"$AG283/err"); AG283_ST=$?
 AG283_ERR=$(< "$AG283/err")
@@ -717,6 +795,8 @@ with open(sys.argv[1] + "/addresses", "w") as f:
 with open(sys.argv[1] + "/backslashes", "w") as f:
     f.write("\\" * 1000000 + " x://\n")
 base = "acme-made-up" + chr(46) + "io"
+with open(sys.argv[1] + "/queries", "w") as f:
+    f.write(("redis://a?host=b" + chr(46) + "io&") * 4000 + "\\n")
 for n in range(100):
     with open(sys.argv[1] + "/" + "p" * 200 + "-%03d" % n, "w") as f:
         for i in range(200):
@@ -725,7 +805,7 @@ ag283_commit crowded
 AG283_OUT=$(timeout 60 bash "$HOOKS/tools/check-servers.sh" "$AG283/crowded" 2>&1); AG283_ST=$?
 tok 'thousands of names, addresses and backslashes are read within a minute' 'exit 1' "exit $AG283_ST"
 tok 'and it says how many places it found' \
-  'server check: 102 files read, 20000 found, 0 could not be read' "$(printf '%s' "$AG283_OUT" | tail -n 1)"
+  'server check: 103 files read, 20001 found, 0 could not be read' "$(printf '%s' "$AG283_OUT" | tail -n 1)"
 
 # A SUBMODULE AND AN UNREADABLE FILE HAVE A LINE EACH, and no more than 100.
 ag283_repo lines
@@ -840,7 +920,8 @@ requirement AG-283.7 <<'REQ'
   read by `cs_config`, lists exact server names, each with a reason. An
   excepted name passes, in the configuration file too, without regard to letter
   case, and covers that name alone: neither its first part nor another name. A
-  name written with a slot in it is the name without the slot's label. An
+  name written with a slot in it is the name without the slot's label, and one
+  read two ways behind a backslash is excepted by either. An
   entry with no name or reason, an empty reason, a name that is not one exact
   server name, an unknown key or a name given twice refuses the whole file, and
   the message gives the entry's position and never its name. An unknown key
@@ -896,6 +977,20 @@ ag283_finds 'a name behind a code' 'a.txt:2' 2
 ag283_config slotted "$(ag283_except "db$o$AG283_IO" "$AG283_REF${o}supabase${o}co")"
 ag283_run slotted
 tok 'both are excepted by the names they spell' 'exit 0' "exit $AG283_ST"
+
+# A name behind a backslash and a letter is read with the letter and without
+# it, and excepted by either: the file may be a Windows path or a string.
+AG283_WIN=northwind${o}c1a2b3d4e5f6${o}$AG283_R${o}rds${o}amazonaws${o}com
+ag283_repo twice
+ag283_file twice win.txt "C:\\dumps\\$AG283_WIN.sql"
+ag283_file twice json.txt "\"see\\n$AG283_RDS\""
+ag283_commit twice
+ag283_run twice
+ag283_finds 'a full name in a Windows path' 'win.txt:1' 2
+ag283_finds 'and one behind a written newline' 'json.txt:1' 2
+ag283_config twice "$(ag283_except "$AG283_WIN" "$AG283_RDS")"
+ag283_run twice
+tok 'each is excepted by its name' 'exit 0' "exit $AG283_ST"
 
 # The file as a checkout reads it, through a linked .claude.
 ag283_repo linked
