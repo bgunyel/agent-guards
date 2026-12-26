@@ -646,14 +646,20 @@ TOOLING='^(check-hooks[.]sh|mutate-hooks[.]sh|checks/([^/.][^/]*|[.][^/.][^/]*|[
 # 1.6 and 2.2: 411 s, 460 s, 449 s, each with 8641 check results on its
 # matrix line. The slowest is carried, and the size moves with it. The rate
 # under load was not taken again, and still stands on PR #260's runs.
-MEASURED_SECONDS_PER_RUN=460
+# RE-MEASURED on PR #293 (AG-283), whose checks took the suite past a quarter
+# over 8641 and turned the staleness check red: three runs the same way,
+# against the tree at 97598ec, at load averages of 0.7, 2.6 and 3.7 as each
+# began: 808 s, 782 s, 783 s, each with 11496 check results where that check
+# counts them. The slowest is carried, and the size moves with it. The rate
+# under load was not taken again.
+MEASURED_SECONDS_PER_RUN=808
 MEASURED_SECONDS_UNDER_LOAD=1272
 # The day it was taken, printed by --list beside it. It stood as a literal inside
 # that printf until the re-measurement above, which moved the rate and left the
 # printed date naming the previous measurement -- a second copy of one fact,
 # which went stale the first time the fact moved. So it is a constant here,
 # moved with the rate.
-MEASURED_ON=2026-12-02
+MEASURED_ON=2026-12-26
 # The suite's size when the rate was last CONFIRMED, as the number of check
 # results its OWN matrix line reports -- which is a little under the total it
 # prints, because the last findings are appended after the record is copied for
@@ -668,7 +674,7 @@ MEASURED_ON=2026-12-02
 # shape as correcting a stale count in prose rather than deriving it. It moves
 # here because the rate above was actually re-taken at this size, not because
 # the tree grew.
-MEASURED_AT_RESULTS=8641
+MEASURED_AT_RESULTS=11496
 
 # WHAT MAKES A ROW RUNNABLE, asked in one place because two callers need the
 # same answer and gave different ones. Pass one below refuses a row for each
