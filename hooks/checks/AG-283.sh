@@ -465,7 +465,7 @@ ag283_case 1 'an @ written as a code' "\"redis://u:p${q}u0040$AG283_HOST\""
 ag283_case 1 'an @ written as an HTML entity' "redis://u:p&#64;$AG283_HOST"
 ag283_case 1 'a server in angle brackets' "redis://<$AG283_HOST>:6379"
 ag283_case 1 'a password that holds a subscript of code' "f\"postgresql://u:{os.environ['PW']}@$AG283_HOST/d\""
-ag283_case 1 'a password with the quote, escaped in its string' "\"redis://u:pa${q}\"ss@$AG283_HOST\""
+ag283_case 1 'a password with the quote, escaped in its string' "\"redis://u:pa${q}\",ss@$AG283_HOST\""
 ag283_case 1 'a server a brace follows' "{url: redis://$AG283_HOST}"
 ag283_case 1 'a server as (host=) of an address' "jdbc:mysql://address=(host=$AG283_HOST)(port=3306)/d"
 ag283_batch seen 'what the rules get to see'
@@ -519,7 +519,9 @@ ag283_case - 'a plain name with a database port' "[\"DB=redis://cache:6379\",\"M
 ag283_case - 'a plain name alone and a bracket' "redis://cache),$ag283_m"
 ag283_case - 'a plain name and a JSON comma' "redis://cache,\"$ag283_m\""
 ag283_case - 'a quoted string that ends behind a plain name' "{\"u\":\"redis://cache\",\"m\":\"$ag283_m\"}"
-ag283_case - 'an end tag behind a plain name' "<b>redis://cache</b>,$ag283_m"
+ag283_case - 'an end tag behind a plain name' "<b>redis://u:pw@cache</b>,$ag283_m"
+ag283_case - 'a server:port a square bracket closes' "[redis://localhost:6379]|$ag283_m"
+ag283_case - 'a plain name with a database port, unquoted' "redis://cache:6379|$ag283_m"
 ag283_case - 'a project id as a variable in a command' "X=\$(curl -s https://\$REF${o}supabase${o}co/rest)"
 ag283_case - 'and as a format slot in one' "\$(printf \"https://%s${o}supabase${o}co\" \"\$REF\")"
 AG283_NT=us${h}fake${h}9${o}aws${o}neon${o}tech
@@ -528,7 +530,7 @@ ag283_case - 'and by a class of characters' "[a-z0-9-]+${q}.${AG283_NT//./$q.}"
 ag283_case - 'and by a group' "(.+)${q}.${AG283_NT//./$q.}"
 ag283_case - 'a pattern of an address' "redis://.+${q}.${AG283_IO//./$q.}"
 ag283_case - 'an @ in the query of a port no database has' "redis://h:1?a=1&u=x@$AG283_IO"
-ag283_case - 'a reserved name written by codes' 'redis://db%2Eexample%2Einvalid:6379'
+ag283_case - 'a reserved name written by codes' 'redis://quokka.example%2Einvalid:6379'
 ag283_batch joined 'the address behind a whole server'
 
 # What is found in none of these is as much the rule's.

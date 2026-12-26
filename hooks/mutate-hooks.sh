@@ -1525,7 +1525,7 @@ server-check-unread-list-passes%tools/servercheck.py%s/raise CannotCheck("the li
 server-check-folder-below-the-top-read%tools/servercheck.py%s/if bare is None or (bare\.strip() != b"true" and (up is None or up\.strip())):/if bare is None:/%AG-283.6%caught
 server-check-no-verdict-passes%tools/check-servers.sh%s/\*) cannot 'the program ended without a verdict' ;;/*) exit 0 ;;/%AG-283.6%caught
 server-check-git-environment-kept%tools/servercheck.py%s/ if not key\.startswith("GIT_")}/}/%AG-283.6%caught
-server-check-refused-config-passes%tools/check-servers.sh%s/cannot "the commit's configuration is refused: \${refusal\/\/"\$T\/config\/"\/}"/:/%AG-283.6 AG-283.7%caught
+server-check-refused-config-passes%tools/check-servers.sh%s/cannot "the commit's configuration is refused: \${refusal\/\/"\$T\/config\/"\/}"/:/%AG-283.7%caught
 server-check-exception-case-matters%tools/servercheck.py%s/excepted = {line\.rstrip("\\n")\.lower() for line in handle}/excepted = {line.rstrip("\\n") for line in handle}/%AG-283.7%caught
 server-check-config-link-not-followed%tools/servercheck.py%s/elif entry\[0\] == b"120000":/elif False:/%AG-283.7%caught
 config-exception-pattern-accepted%lib/command-scan.sh%s/type == "string" and test("\\\\A\[A-Za-z0-9_:-\](\[A-Za-z0-9_\.:-\]\*\[A-Za-z0-9_:-\])?\\\\z");/type == "string";/%AG-283.7%caught
@@ -1547,7 +1547,7 @@ server-check-escaped-quote-closes-an-address%tools/servercheck.py%s/(behind_back
 server-check-leading-bracket-ends-an-address%tools/servercheck.py%s/closed(token\.lstrip("<(\\"'`"), quote, behind_backslash)/closed(token, quote, behind_backslash)/%AG-283.2%caught
 server-check-non-ascii-blank-ends-an-address%tools/servercheck.py%s/TOKEN = re\.compile(r"\[\^\\x00\\t\\n\\x0b\\x0c\\r \]{0,16384}")/TOKEN = re.compile(r"[^\\s\\x00]{0,16384}")/%AG-283.2%caught
 server-check-long-password-unread%tools/servercheck.py%s/{0,16384}")/{0,2048}")/%AG-283.2%caught
-server-check-slot-behind-a-server-kept%tools/servercheck.py%s/host = SLOT_BEHIND\.sub("", host)/pass/%AG-283.2%caught
+server-check-slot-behind-a-server-kept%tools/servercheck.py%s/host = SLOT_BEHIND\.sub("", host)/pass/%AG-283.7%caught
 server-check-escapes-unread%tools/servercheck.py%s/line = ENTITY\.sub(entity, ESCAPE\.sub(escaped, line))/line = ENTITY.sub(entity, line)/%AG-283.3%caught
 server-check-entities-unread%tools/servercheck.py%s/line = ENTITY\.sub(entity, ESCAPE\.sub(escaped, line))/line = ESCAPE.sub(escaped, line)/%AG-283.2%caught
 server-check-percent-unread%tools/servercheck.py%s/line = PERCENT\.sub(percent, line)/pass/%AG-283.3%caught
@@ -1569,7 +1569,7 @@ server-check-path-unmasked%tools/servercheck.py%s/text = masker\.masked(path\.de
 server-check-part-of-a-word-left%tools/servercheck.py%s/if covered\[n + step\] and of_a_word(text\[n\]) and of_a_word(text\[n + step\]):/if False:/%AG-283.5%caught
 server-check-coded-path-shown%tools/servercheck.py%s/if masker\.left(text):/if False:/%AG-283.5%caught
 server-check-non-ascii-server-lowered%tools/servercheck.py%s/host = host\.strip(PUNCTUATION)\.rstrip("}\]" + PUNCTUATION)\.translate(ASCII_LOWER)/host = host.strip(PUNCTUATION).rstrip("}]" + PUNCTUATION).lower()/%AG-283.5%caught
-server-check-findings-uncapped%tools/servercheck.py%s/for path, number, rule in places\[:MOST_PRINTED\]:/for path, number, rule in places:/%AG-283.5%caught
+server-check-findings-uncapped%tools/servercheck.py%s/for path, number, rule in places\[:MOST_PRINTED\]:/for path, number, rule in places:/%AG-283.10%caught
 config-unknown-key-shown%lib/command-scan.sh%s/else "(not shown, as it does not read as a key)" end;/else . end;/%AG-283.7%caught
 config-long-key-shown%lib/command-scan.sh%s/(\[A-Za-z\]{1,19}|/([A-Za-z]{1,}|/%AG-283.7%caught
 server-check-submodules-uncapped%tools/servercheck.py%s/for path in submodules\[:MOST_PRINTED\]:/for path in submodules:/%AG-283.10%caught
