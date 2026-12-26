@@ -632,7 +632,7 @@ ag283_case - 'and a |' "redis://\$HOST:6379|$ag283_M"
 ag283_case - 'a plain name and a slot for the port' "\"redis://db:\$PORT${q}nM=$ag283_M\""
 ag283_case - 'a user and a slot for the host' "redis://u:p@\$HOST;M=$ag283_M"
 AG283_SL='${N}'
-ag283_case - 'a slot inside a label of a reserved name' "redis://prod.cache-$AG283_SL-ro${o}example${o}com:6379|$ag283_M"
+ag283_case - 'a slot inside a label of a reserved name' "redis://prod.cache-$AG283_SL-ro.example.com:6379|$ag283_M"
 for AG283_CELL in "c-2${o}us-east-2${o}aws${o}neon${o}tech" "gcp-us-central1${o}cockroachlabs${o}cloud" \
                   "j${o}db${o}ondigitalocean${o}com" "connect${o}psdb${o}cloud" "us-east${o}connect${o}psdb${o}cloud" \
                   "eu-central${o}aws${o}cloud${o}qdrant${o}io" "us-east4-0${o}gcp${o}cloud${o}qdrant${o}io" \
@@ -1129,9 +1129,11 @@ tok 'each is excepted by its name' 'exit 0' "exit $AG283_ST"
 req AG-283.7
 ag283_repo ended
 AG283_H=db${o}$AG283_IO
+# A name with a slot inside a label.
+AG283_LABELLED="db.prod-\${N}-ro${o}$AG283_IO"
 ag283_file ended a.txt "redis://$AG283_H<br>text" "redis://$AG283_H{path}" "redis://$AG283_H\${SUFFIX}" \
   "https://x${o}invalid/?u=redis://$AG283_H%3A6379%2F0" "postgresql:///d?host=$AG283_H${q}u0026port=5432" \
-  "redis://$AG283_H</p>" "redis://db.prod-$AG283_SL-ro${o}$AG283_IO"
+  "redis://$AG283_H</p>" "redis://$AG283_LABELLED"
 ag283_commit ended
 ag283_run ended
 tok 'the seven lines are found' '7' "$(printf '%s\\n' "$AG283_OUT" | grep -c '^found  a')"
