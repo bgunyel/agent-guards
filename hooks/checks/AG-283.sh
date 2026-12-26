@@ -154,9 +154,11 @@ requirement AG-283.2 <<'REQ'
   partner of one that opened the address, the quote of its string where the
   string ends there, a bracket right in front of the scheme or an HTML tag. A
   mark with no partner stops the reading only behind what is surely a whole
-  server. A name ends at the first character a server name cannot hold, in the
-  authority, in `?host=` and behind a decoded `%3A`, and at a slot with no dot
-  behind it. A line is read as written and as its codes spell it, a backslash escape, an HTML entity, percent-encoding once
+  server. Where it is not surely whole, both readings are taken: the server in
+  front of the mark is not dropped for the text behind a later @. A name ends at
+  the first character a server name cannot hold, in the authority, in `?host=`
+  and behind a decoded `%3A`, and at a slot with no dot behind it: a slot inside
+  a label, of any template's form, ends nothing. A line is read as written and as its codes spell it, a backslash escape, an HTML entity, percent-encoding once
   or twice or a terminal's colour code, so that a code hides no address and
   cuts none: in the line as written, a quote or a blank that a code would give
   ends nothing. A quote with the string going on behind it, joined to another,
@@ -325,7 +327,8 @@ requirement AG-283.3 <<'REQ'
   that looks like a placeholder and holds what a rule would find is no
   placeholder, and a tag or a label in front of a name is none. A `*.` or a
   pattern's quantifier in front of a name adds no label, and names nobody only
-  in front of a region alone. A backslash
+  in front of what is nobody's: a region, a cell, a letter or a word of the
+  service. A backslash
   and a letter are not decoded: a name behind them is read with the letter and
   without it.
 - from: AG-283
@@ -598,6 +601,46 @@ ag283_case 2 'a first part behind \b' "${q}b$AG283_NEON_ID"
 ag283_case 2 'a Render instance behind \b' "${q}b$AG283_RENDER_ID"
 ag283_batch wild 'a name a pattern stands in front of'
 
+# WHERE IT IS NOT SURE WHERE THE AUTHORITY ENDS, BOTH READINGS ARE TAKEN
+# (review round 4 of PR #293): a server is not dropped for the text behind a
+# later @.
+req AG-283.2
+AG283_AT=git@localhost
+ag283_case 1 'a slot for the port, then an @' "\"A=redis://$AG283_P:\$PORT${q}nR=$AG283_AT\""
+ag283_case 1 'a port that is no database, then an @' "\"A=redis://$AG283_P:443${q}nR=$AG283_AT\""
+ag283_case 1 'a user, a slot for the port and a ;' "redis://u:p@$AG283_P:\$PORT;$AG283_AT"
+ag283_case 1 'an empty port and an @ in the query' "postgres://u:p@$AG283_P:/db?application_name=svc@localhost"
+ag283_case 1 'a list ending in a comma and an @ in the query' "mongodb://u:p@$AG283_P:27017,/?x=me@localhost"
+ag283_case 1 'a list comma behind a port, then an @' "\"A=redis://$AG283_P:6379,/d${q}nR=$AG283_AT\""
+ag283_case 1 'a name with a letter outside ASCII, and an @ in the query' "redis://stra"$'\xc3\x9f'"e$o$AG283_IO/0?x=me@localhost"
+ag283_case 1 'a password that holds ), in brackets' "(redis://u:a),b@$AG283_P)"
+ag283_case 1 'and ], in square ones' "[redis://u:a],b@$AG283_P]"
+ag283_case 1 'a slot inside a label, then an @' "\"redis://:p@db.\$ENV$o$AG283_IO${q}nR=$AG283_AT\""
+# A SLOT INSIDE A LABEL ENDS NO NAME, however it is written.
+for AG283_SLOT in '{settings.db.region}' '{region!r}' '${local.regions[0]}' "{{a['b']}}" "{os.environ['R']}" \
+                  '%{r}' '#{r}' '[[r]]'; do
+  ag283_case 1 "a label that is $AG283_SLOT" "redis://cache.$AG283_SLOT$o$AG283_IO:6379" "$AG283_IO"
+done
+ag283_case 1 'a password that holds ${ and an @ behind it' "{\"u\":\"redis://u:pa\${ss@$AG283_P\"}"
+ag283_case 1 'a password that holds a } in JSON' "{\"u\":\"redis://u:pa}ss@$AG283_P\"}"
+ag283_batch both 'a server in either reading'
+
+req AG-283.4
+ag283_M=me@corp${h}mail${h}made${h}up${o}io
+ag283_case - 'a slot for the host, then somebody' "\"A=redis://\$HOST:6379${q}nM=$ag283_M\""
+ag283_case - 'and a |' "redis://\$HOST:6379|$ag283_M"
+ag283_case - 'a plain name and a slot for the port' "\"redis://db:\$PORT${q}nM=$ag283_M\""
+ag283_case - 'a user and a slot for the host' "redis://u:p@\$HOST;M=$ag283_M"
+ag283_case - 'a slot inside a label of a reserved name' "redis://prod.cache-\${N}-ro${o}example${o}com:6379|$ag283_M"
+for AG283_CELL in "c-2${o}us-east-2${o}aws${o}neon${o}tech" "gcp-us-central1${o}cockroachlabs${o}cloud" \
+                  "j${o}db${o}ondigitalocean${o}com" "connect${o}psdb${o}cloud" "us-east${o}connect${o}psdb${o}cloud" \
+                  "eu-central${o}aws${o}cloud${o}qdrant${o}io" "us-east4-0${o}gcp${o}cloud${o}qdrant${o}io" \
+                  "serverless${o}use1${o}cache${o}amazonaws${o}com" \
+                  "c99${o}us-east-1-1${o}ec2${o}redns${o}redis-cloud${o}com"; do
+  ag283_case - "a wildcard for a shared cell, $AG283_CELL" "*.$AG283_CELL"
+done
+ag283_batch cells 'what is nobody'"'"'s'
+
 # What is found in none of these is as much the rule's.
 req AG-283.4
 ag283_case - 'a documentation address at the end of a sentence' 'redis://192.0.2.1.'
@@ -750,6 +793,7 @@ ag283_file paths "dumps/$AG283_RDS-2026${o}sql" "$AG283_PRIVATE"
 ag283_file paths "x/$AG283_U/a.txt" "redis://db$o$AG283_U${o}io"
 ag283_file paths "conf/acme${h}made${h}up/a.txt" "redis://db$o$AG283_IO"
 ag283_file paths "enc/ep%2Dquiet%2Dmade%2D""a1b2c3d4.txt" "$AG283_PRIVATE"
+ag283_file paths "enc2/northwind%2Ec1a2b3d4e5f6%2E$AG283_R%2Erds%2Eamazonaws%2Ecom" "$AG283_PRIVATE"
 ag283_file paths names.txt "$AG283_NEON_ID"
 ag283_commit paths
 ag283_run paths
@@ -757,6 +801,7 @@ ag283_finds 'a name a date follows, in a path' 'dumps/***.sql:1' 1
 ag283_finds 'a name outside ASCII, in a path' 'x/***/a.txt:1' 1
 ag283_finds "the company's domain of a server, in a path" 'conf/***/a.txt:1' 1
 ag283_finds 'a name a path writes by a code: the path is not shown' '<a path that holds a name>:1' 1
+lacks 'no part of a coded path is shown' "$AG283_OUT" 'enc2/'
 ag283_leak 'every one of these paths' "$AG283_RDS" "$AG283_U" "$AG283_HOST" "acme${h}made${h}up" \
   "ep%2Dquiet" "$AG283_NEON_ID" "cher${h}made"
 
@@ -1085,10 +1130,10 @@ ag283_repo ended
 AG283_H=db${o}$AG283_IO
 ag283_file ended a.txt "redis://$AG283_H<br>text" "redis://$AG283_H{path}" "redis://$AG283_H\${SUFFIX}" \
   "https://x${o}invalid/?u=redis://$AG283_H%3A6379%2F0" "postgresql:///d?host=$AG283_H${q}u0026port=5432" \
-  "redis://$AG283_H</p>"
+  "redis://$AG283_H</p>" "redis://db.prod-\${N}-ro${o}$AG283_IO"
 ag283_commit ended
 ag283_run ended
-tok 'the six lines are found' '6' "$(printf '%s\\n' "$AG283_OUT" | grep -c '^found  a')"
+tok 'the seven lines are found' '7' "$(printf '%s\\n' "$AG283_OUT" | grep -c '^found  a')"
 ag283_config ended "$(ag283_except "$AG283_H")"
 ag283_run ended
 tok 'and one exception for the name covers them' 'exit 0' "exit $AG283_ST"
