@@ -36,6 +36,10 @@
 # And the env guard, the git hook a person installs once per computer: the
 # comparison program, the git side, the installer and the dispatcher under
 # env-guard/, driven against a made-up computer under the fixtures (AG-282).
+# And the server check, that no file of a commit names a real database server:
+# the check under tools/ and its program, the workflow that calls it, the
+# opt-in script's job for it, and the key it reads as configuration.md gives it
+# (AG-283).
 # The section "this suite's header names every file it checks" holds
 # this paragraph to settings.json, to the disk and to what the suite reads.
 #
