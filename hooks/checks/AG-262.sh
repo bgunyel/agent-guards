@@ -357,11 +357,12 @@ AG262_PIN=$(sed -n 's/^AG_VERSION=\(.*\)$/\1/p' "$HOOKS/tools/opt-in.sh")
 AG262_UNCHANGED="opt-in: running: claude plugin marketplace add bgunyel/agent-guards --scope project
 opt-in: running: claude plugin install agent-guards@agent-guards --scope project
 opt-in: set worktree.baseRef to \"fresh\" in .claude/settings.json
-opt-in: wrote .github/workflows/guards.yml, calling config-check.yml at agent-guards--v$AG262_PIN
+opt-in: wrote .github/workflows/guards.yml, calling config-check.yml and server-check.yml at agent-guards--v$AG262_PIN
 
 Left for you:
   - Commit .claude/settings.json and the workflow.
   - After config-check has run once, require \`agent-guards / config-check\` in main's ruleset.
+  - After server-check has run once, require \`agent-guards-servers / server-check\` there too.
   - To protect a folder or pin a uv group, write .claude/agent-guards.json yourself:
     https://github.com/bgunyel/agent-guards/blob/agent-guards--v$AG262_PIN/docs/configuration.md
   - In every other clone, once: claude plugin install agent-guards@agent-guards --scope project
