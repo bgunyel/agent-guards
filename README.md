@@ -429,6 +429,9 @@ each with a reason. Read the order for using it there first.
   as `${NAME:-server}`, `${NAME:server}` and a quoted name behind `||`, `??`,
   `or`, `else` or `default`. In other forms it can pass, such as ERB's
   `<%= %>` or a template function that takes it as an argument.
+- A key looked up in a slot by a dotted name, such as
+  `{cfg.get('database', 'db.host')}`, cannot be told from a default, and is
+  reported.
 - In a password that is not percent-encoded, as an address requires, a few
   shapes hide the server: digits followed by `/`, `?` or `#`, which read as a
   port; a bracket in a user name, or a `)` in a password inside `$( )`; and the

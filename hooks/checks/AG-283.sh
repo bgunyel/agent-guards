@@ -165,10 +165,11 @@ requirement AG-283.2 <<'REQ'
   closes nothing. A name a slot gives for when it is not filled is what stands
   there: a dotted name in quotes behind a colon, a comma, `||`, `??`, `or`,
   `else` or `default`, without quotes only in `${NAME:name}` and
-  `${env:N,name}`, and each name of a list a shell expands. A tag of a template
-  is no slot: what stands on each side of it is a server of its own. A slot
+  `${env:N,name}` at the start of the slot, and each name of a list a shell
+  expands. What stands on each side of a tag is a server of its own. A slot
   joined to a port is part of the port, and a slot alone in a port's place is
-  the port where its name says so: a password may start like a variable.
+  the port where its name says so: a password may start like a variable, and
+  the word `port` behind a user is a password's.
 - from: AG-283
 - kind: defect-permitting
 - status: active
@@ -245,7 +246,9 @@ requirement AG-283.4 <<'REQ'
   and what a pattern allows any server by is a placeholder. A dotted word a
   slot holds behind none of the separators of a default, `{settings.db.host}`,
   a call given as one and the source a reference is read from, `${self:a.b}`,
-  are no names. A reserved name, or
+  are no names. Everything in braces that is no tag, object or counter is a
+  slot, whatever expression it holds, and so is a slot inside one of those. A
+  reserved name, or
   a provider's own host, is one whatever is written behind it, or in front of it
   as the letter of an escape.
 - from: AG-283
@@ -334,8 +337,10 @@ requirement AG-283.3 <<'REQ'
   name, anything but a letter or a digit ends it, so a file's ending, a date or
   a word hides nothing, and a code in front of it hides nothing either. A form
   that looks like a placeholder and holds what a rule would find is no
-  placeholder, and a tag or a label in front of a name is none; nor is a tag of
-  a template, a JSON object or a pattern's counter. A `*.` or a
+  placeholder, and a tag or a label in front of a name is none. Nor is what is
+  a tag of a template, `{% %}`, `{# #}` or a `{{ }}` that opens with a keyword,
+  `#`, `/`, `^`, `!` or `/*`, a JSON object or a dict by its quoted key, or a
+  pattern's counter such as `{1,20}`. A `*.` or a
   pattern's quantifier in front of a name adds no label, and names nobody only
   in front of what is nobody's: a region, a cell, a letter or a word of the
   service. A backslash
@@ -719,14 +724,53 @@ req AG-283.4
 ag283_case - 'a dotted word in a slot with no separator' 'redis://{settings.db.host}:5432 and ${spring.redis.host}'
 ag283_case - 'a key of a map in a slot' "redis://{cfg['db.host']}:6379"
 ag283_case - 'a call as the fallback' "redis://\${process.env.H || config.db.get()}:6379"
+ag283_case - 'a call as a default with no quotes' "redis://\${H:config.db.get()}:6379"
+ag283_case - 'a slot for the port, then a path and an @' "redis://db:\$PORT/0?x=$ag283_M"
 ag283_case - 'where a reference is read from' 'redis://${self:custom.db.host}:6379'
 ag283_case - 'a colon outside ${ } is no default' 'redis://{host:settings.width}:6379'
-ag283_case - 'a name in a slot that is no tag' 'redis://cache.p-{endpoint}-ro.example.com/0'
+ag283_case - 'a name in a slot that is no tag' 'redis://cache.p-{{endpoint}}-ro.example.com/0'
 ag283_case - 'a default that is reserved' "redis://\${DB_HOST:localhost}:\${DB_PORT:6379} {h or 'db.example.com'}"
 ag283_case - 'a slot for the port by its name, then a mail address' "redis://cache:\${REDIS_PORT}|$ag283_M"
 ag283_case - 'a slot joined to a port, then a mail address' "redis://cache:6379\${DB}|$ag283_M"
 ag283_case - 'a slot joined to a port behind a slot for the host' "redis://\$HOST:6379\${DB}|$ag283_M"
 ag283_batch gives 'what a slot does not give'
+
+# WHAT IN BRACES IS A TAG IS A SHORT LIST, AND EVERYTHING ELSE IS A SLOT
+# (review round 6 of PR #293): an expression can be written in more ways than a
+# pattern knows.
+req AG-283.3
+ag283_case 2 'a name behind a Jinja comment' "{# prod #}$AG283_W" "$AG283_W"
+ag283_case 2 'a name behind a section of Handlebars' "{{#if x}}$AG283_W"
+ag283_case 2 'a name behind the end of one' "{{/if}}$AG283_W"
+ag283_case 2 'a name behind an inverted section' "{{^x}}$AG283_W"
+ag283_case 2 'a name behind a comment of Mustache' "{{! prod }}$AG283_W"
+ag283_case 2 'a name behind a comment of Go' "{{/* c */}}$AG283_W"
+ag283_case 2 'a name behind an expression of Azure Pipelines' "\${{ if x }}$AG283_W"
+ag283_case 2 'a name behind a dict with single quotes' "{'level': 'info'}$AG283_RDS"
+ag283_batch listed 'a name behind what is a tag'
+
+# The port of a server is not dropped where an expression stands in its place,
+# and the word `port` is only itself.
+req AG-283.2
+ag283_case 1 'an expression for a port, then an @' "redis://$AG283_P:\${process.env.PORT || 6379}/0?x=a@localhost" "$AG283_P"
+ag283_case 1 'a password that opens with the word port' "redis://user:port;x@$AG283_P"
+ag283_batch ports 'a port written as an expression'
+
+req AG-283.4
+AG283_DOM=acme${h}made${h}up${o}io
+AG283_AZ=database${o}windows${o}net
+ag283_case - 'a variable in a JSON value' "{\"host\":\"\$DB_NAME${o}postgres${o}$AG283_AZ\"}"
+ag283_case - 'a format slot in a dict' "{'host': '%s${o}$AG283_AZ' % name}"
+ag283_case - 'an or as the first label' "redis://\${name || 'cache'}${o}$AG283_DOM"
+ag283_case - 'a property of PHP as the first label' "redis://{\$this->name}${o}$AG283_DOM"
+ag283_case - 'a bash expansion as the first label' "redis://\${NAME,,}${o}$AG283_DOM"
+ag283_case - 'a printf of Helm in front of a cluster name' "redis://{{ printf \"%s-pg\" (include \"x\" .) }}${o}ns${o}svc${o}cluster${o}local"
+ag283_case - 'an or in front of a word of a name' "https://\${env || 'dev'}-sql${o}$AG283_AZ"
+ag283_case - 'a name in code behind ||' 'redis://${process.env.REDIS_HOST || config.redis.host}:6379'
+ag283_case - 'a name in code behind ??' 'redis://${process.env.REDIS_HOST ?? config.redis.host}:6379'
+ag283_case - 'a name in code in a ternary' 'redis://${x ? a.redis : config.redis.host}:6379'
+ag283_case - 'a file a reference is read from' 'redis://${file(./c.json):db.host}:6379'
+ag283_batch expressions 'an expression in braces'
 
 # --- what is read -----------------------------------------------------------
 
@@ -965,8 +1009,8 @@ ag283_object() {  # ag283_object <name> <path in HEAD> -- the loose object's fil
 requirement AG-283.10 <<'REQ'
 - text: The check finishes well within its job's time whatever a tracked file
   holds: a very long line, very many addresses or names, a long run of one
-  character. It lists no more than 100 findings, 100 submodules and 100
-  unreadable files, and counts every finding and unreadable file.
+  character, a brace of many pieces, as a minified script has. It lists no more than 100 findings, 100 submodules and 100 unreadable
+  files, and counts every finding and unreadable file.
 - from: AG-283
 - kind: defect-permitting
 - status: active
@@ -1005,6 +1049,24 @@ AG283_OUT=$(timeout 60 bash "$HOOKS/tools/check-servers.sh" "$AG283/crowded" 2>&
 tok 'thousands of names, addresses and backslashes are read within a minute' 'exit 1' "exit $AG283_ST"
 tok 'and it says how many places it found' \
   'server check: 103 files read, 20001 found, 0 could not be read' "$(printf '%s' "$AG283_OUT" | tail -n 1)"
+
+# A BRACE IS READ IN ONE PASS, whatever it holds. A first pattern for what a
+# slot holds tried every way of cutting a brace that it did not know: each
+# repeat below doubled the time, and twenty-odd keys of a minified script held
+# the check past its job's time.
+ag283_repo braces
+python3 -I -c 'import sys
+n = 60
+keys = ",".join("k%d:%d" % (i, i) for i in range(26)) + ",z:" + chr(39) + "x y!" + chr(39)
+bodies = [keys, "a" + ":" * n + " !", "a" + "/." * n + " !", "a" + " .b" * n + " !",
+          "a" + ".b" * n + " !", "a" + " b" * n + " !", "a" + "|b" * n + " !"]
+with open(sys.argv[1], "w") as f:
+    for body in bodies:
+        f.write("fetch(\"https://x.invalid\");var o={" + body + "}\n")' "$AG283/braces/min.js"
+ag283_commit braces
+AG283_OUT=$(timeout 60 bash "$HOOKS/tools/check-servers.sh" "$AG283/braces" 2>&1); AG283_ST=$?
+tok 'braces of many pieces are read within a minute' 'exit 0' "exit $AG283_ST"
+holds 'and the file was read' "$AG283_OUT" '1 files read, 0 found'
 
 # A SUBMODULE AND AN UNREADABLE FILE HAVE A LINE EACH, and no more than 100.
 ag283_repo lines
