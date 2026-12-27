@@ -197,8 +197,10 @@ release a `gh` command writes, closing comments and `gh api` writes included,
 and the files those name, with the same comparison program. A quoted
 here-document is read as the text it sends. What it cannot read it refuses: a
 variable, the output of a command, piped input, an editor, a missing file, a
-relative path after `cd`, and a file the same command writes. The file's path
-has to be written out, not held in a variable. Where the git hook was never
+relative path after `cd`, and a file the same command writes, or may write
+because the target is a variable or a pattern. It also refuses an argument that
+could carry an option of its own, such as `"${args[@]}"`; quote a number held in
+a variable. The file's path has to be written out, not held in a variable. Where the git hook was never
 installed it permits, and the session-start report says so; where the hook is
 installed and its settings are missing, it refuses. It stops itself after 20
 seconds and refuses, under the 30 the plugin registers.
@@ -209,16 +211,20 @@ seconds and refuses, under the 30 the plugin registers.
 (`git -c`, `git config`, the environment), an edit of a git config file, a
 change to `~/.agent-guards` through `Edit`, `Write`, `rm`, `mv`, `cp`,
 `truncate`, `tee`, `sed -i`, `perl -i` or a `>` redirect, and running the
-installer. This applies whether or
+installer. It also refuses `git clone -c core.hooksPath=…`, which the new
+repository keeps. This applies whether or
 not the computer is set up. A person does these from their own terminal.
 
 Only an agent's `gh` in a session with the plugin is covered: not text typed on
 github.com, not `curl`, not another tool that writes to GitHub. Also not
-covered: gists, the descriptions of repositories and labels, `git pull
+covered: gists, the descriptions of repositories and labels, the title and
+readme of a project, repository variables, the inputs of `gh workflow run`, the
+contents of a release asset (`gh release upload v1 .env` passes), `git pull
 --no-verify`, any other command on the settings folder (`>>`, `chmod`, `ln`,
-`find -delete`, `dd`), a shell command that
-rewrites a git config file by hand, and a program that writes the sent file
-without the command naming it.
+`find -delete`, `dd`), a shell command that rewrites a git config file by hand,
+a setting that makes git read further config (`include.path`), a command handed
+on by `trap`, `su -c` or `find -exec sh -c`, and a program that writes the sent
+file without the command naming it.
 
 ### Its limits
 

@@ -93,7 +93,8 @@ PROGRAM="$(dirname "$0")/env-guard/ghtext.py"
 if ! command -v python3 >/dev/null 2>&1; then
   # With no Python the env guard cannot have been installed, unless it was taken
   # away since, and its folder says so.
-  [ -n "${HOME:-}" ] && [ ! -e "$HOME/.agent-guards" ] && exit 0
+  # -L too: a link that cannot be followed is not `-e`, and is not "never".
+  [ -n "${HOME:-}" ] && [ ! -e "$HOME/.agent-guards" ] && [ ! -L "$HOME/.agent-guards" ] && exit 0
   unreadable "python3 is not on PATH"
 fi
 [ -r "$PROGRAM" ] || unreadable "env-guard/ghtext.py is missing from the plugin"

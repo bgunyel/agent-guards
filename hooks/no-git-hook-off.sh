@@ -90,7 +90,9 @@ case $? in
   *) unreadable "grep failed" ;;
 esac
 
-carries -i 'git|\.agent-guards|install\.py' || exit 0
+# The last two are spellings that hold none of the names: the folder as a
+# pattern or in braces, and the key handed on by `gh repo clone`.
+carries -i 'git|\.agent-guards|install\.py|core\.hookspath|\.[^/[:space:]]*[*?[{]' || exit 0
 
 PROGRAM="$(dirname "$0")/env-guard/hookoff.py"
 command -v python3 >/dev/null 2>&1 || unreadable "python3 is not on PATH"

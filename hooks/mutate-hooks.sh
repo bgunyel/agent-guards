@@ -1757,7 +1757,7 @@ env-bypass-section-changes-permitted%env-guard/hookoff.py%s/^    if actions & CO
 env-bypass-config-edit-permitted%env-guard/hookoff.py%s/^    if "edit" in actions:$/    if False:/%AG-284.8%caught
 env-bypass-environment-variables-permitted%env-guard/hookoff.py%s/^        return names_the_key(value)$/        return False/%AG-284.8%caught
 env-bypass-hidden-config-permitted%env-guard/hookoff.py%s/^                if environment_of(invocation) or earlier:$/                if False:/%AG-284.8%caught
-env-bypass-settings-folder-permitted%env-guard/hookoff.py%s/^    return FOLDER in line\.path(at, word)\[0\]\.split("\/")$/    return False/%AG-284.9%caught
+env-bypass-settings-folder-permitted%env-guard/hookoff.py%s/^    return any(names_folder(.*$/    return False/%AG-284.9%caught
 env-bypass-installer-permitted%env-guard/hookoff.py%s/^            if runs_installer(line, at, invocation):$/            if False:/%AG-284.9%caught
 env-bypass-cd-not-followed%env-guard/shellread.py%s/^            for target in moved_by(readings):$/            for target in []:/%AG-284.4 AG-284.9%caught
 env-bypass-wrapper-permitted%no-git-hook-off.sh%/a shell wrapper on a line/{n;s/exit 2/exit 0/}%AG-284.15%caught
@@ -1775,6 +1775,69 @@ env-bypass-naming-the-installer-runs-it%env-guard/hookoff.py%s/^    program, res
 env-gh-unparsed-command-permitted%env-guard/ghtext.py%s/^        raise Refused("the command could not be read:.*$/        return 0/%AG-284.4%caught
 env-gh-release-tag-and-labels-not-compared%env-guard/ghtext.py%s/^            self\.release_positionals(verb, positionals)$/            pass/%AG-284.1%caught
 env-gh-env-folder-not-followed%env-guard/shellread.py%s/^                here += options_of(invocation, "env", "-C", "--chdir")$/                here += []/%AG-284.4%caught
+env-read-arithmetic-after-reserved-word%env-guard/shellread.py%s/^                if self\.peek(1) == "(" and not behind(command\.words, ("for",)) \\$/                if self.peek(1) == "(" and not command.words \\/%AG-284.1 AG-284.7%caught
+env-read-subshells-taken-as-arithmetic%env-guard/shellread.py%s/^            if opener == "(" and c == ")" and depth == 2 and self\.peek(1) != ")":$/            if False:/%AG-284.1 AG-284.7%caught
+env-read-dollar-bracket-unread%env-guard/shellread.py%s/^        if following == "\[":$/        if False:/%AG-284.1 AG-284.7%caught
+env-read-subscript-unread%env-guard/shellread.py%s/^            literal = \[taken for taken in \[self\.subscript()\] if taken\]$/            literal = []/%AG-284.1 AG-284.7%caught
+env-read-case-after-reserved-word%env-guard/shellread.py%s/^                rest = behind(command\.words)$/                rest = command.words/%AG-284.1 AG-284.7%caught
+env-read-for-case-taken-for-case%env-guard/shellread.py%s/^RESERVED = ("!", /RESERVED = ("for", "!", /%AG-284.1%caught
+env-read-heredoc-continuation%env-guard/shellread.py%s/^                while not quoted and stop < self\.end and .*$/                while False:/%AG-284.1 AG-284.7%caught
+env-read-array-comment%env-guard/shellread.py%s/^                    if self\.peek() == "#" and self\.text\[self\.at - 1\] in .*$/                    if False:/%AG-284.1%caught
+env-read-braces-not-expanded%env-guard/shellread.py%s/^                    command\.words\.extend(braced(word))$/                    command.words.append(word)/%AG-284.1 AG-284.7 AG-284.9%caught
+env-read-braces-unbounded%env-guard/shellread.py%s/^        if len(out) + len(left) > BRACED:$/        if False:/%AG-284.4%caught
+env-read-shell-payload-not-taken%env-guard/shellread.py%s/^    if invocation\.name not in SHELLS:$/    if True:/%AG-284.15%caught
+env-read-c-in-a-cluster%env-guard/shellread.py%s/^        given = given or "c" in shape$/        given = given or shape == "-c"/%AG-284.15%caught
+env-read-shell-option-value%env-guard/shellread.py%s/^        at += 2 if shape\[-1\] in "oO" else 1$/        at += 1/%AG-284.15%caught
+env-read-shell-standard-input%env-guard/shellread.py%s/^    fed = \[r\.text() or r\.body .*$/    fed = []/%AG-284.15%caught
+env-gh-array-permitted%env-guard/ghtext.py%/^    def subcommand/,/^    def added_arguments/s/^        if any(w\.spreads() for w in args):$/        if False:/%AG-284.4%caught
+env-gh-api-array-permitted%env-guard/ghtext.py%/^    def api(self, args):/,/^    def field_parts/s/^        if any(w\.spreads() for w in args):$/        if False:/%AG-284.4%caught
+env-gh-quoted-extra-argument-permitted%env-guard/ghtext.py%s/^        if len(positionals) > spec\["positionals"\] and any(w\.value() is None for w in positionals):$/        if len(positionals) > spec["positionals"] and dynamic:/%AG-284.4%caught
+env-gh-unquoted-argument-alone%env-guard/ghtext.py%s/^        elif dynamic and (not any(name not in ("repo", "help") for name, _, _ in options)$/        elif dynamic and (False/%AG-284.4%caught
+env-gh-unquoted-argument-after-a-number%env-guard/ghtext.py%s/^                          or spec\["positionals"\] == MANY and positionals\[0\]\.value() is not None):$/                          or False):/%AG-284.4%caught
+env-gh-api-unwritten-word-permitted%env-guard/ghtext.py%s/^        elif any(w\.splits() and all(p\.value() is None for p in w\.parts) for w in positionals):$/        elif False:/%AG-284.4%caught
+env-gh-address-value-permitted%env-guard/ghtext.py%s/^        if address_holds_text_unwritten(endpoint):$/        if False:/%AG-284.4%caught
+env-gh-address-name-refused%env-guard/ghtext.py%s/^                if unwritten and not (equals and not_text(key)):$/                if unwritten:/%AG-284.4%caught
+env-gh-asset-unwritten-permitted%env-guard/ghtext.py%s/^                elif asset\.parts\[-1\]\.value() is None:$/                elif False:/%AG-284.4%caught
+env-gh-too-large-permitted%env-guard/ghtext.py%s/^            if len(data) > FILE_LIMIT:$/            if False:/%AG-284.4%caught
+env-gh-target-pattern-not-matched%env-guard/ghtext.py%s/^        elif word\.value() is None or word\.globs():$/        elif False:/%AG-284.5%caught
+env-gh-unwritten-source-name%env-guard/ghtext.py%s/^            tail = source\.parts if source\.value() is None else \[$/            tail = [] if False else [/%AG-284.5%caught
+env-gh-folder-target-taken-as-file%env-guard/ghtext.py%s/^        if not plain\[-1\]\.shape()\.endswith("\/"):$/        if True:/%AG-284.5%caught
+env-gh-first-write-taken-as-certain%env-guard/ghtext.py%s/^        candidates = \[path\] + .*$/        if written and all(w.at < self.at for w in written):\n            return None\n&/%AG-284.5%caught
+env-gh-rewritten-file-not-explained%env-guard/ghtext.py%s/^    if any(piece\.rewritten for piece, _, _ in found):$/    if False:/%AG-284.5%caught
+env-gh-tree-change-by-gh-unseen%env-guard/ghtext.py%s/^GH_TREE_CHANGES = .*$/GH_TREE_CHANGES = ()/%AG-284.5%caught
+env-gh-download-unseen%env-guard/ghtext.py%s/^GH_DOWNLOADS = .*$/GH_DOWNLOADS = ()/%AG-284.5%caught
+env-gh-download-folder-ignored%env-guard/ghtext.py%s/^            folder, named = shellread\.joined(folder, word, self\.line\.home), True$/            pass/%AG-284.5%caught
+env-gh-download-single-file-ignored%env-guard/ghtext.py%s/^        if any(s in ("-O", "--output") or .*$/        if False:/%AG-284.5%caught
+env-gh-grep-o-taken-as-output%env-guard/ghtext.py%s/^        if name in NO_OUTPUT_OPTION:$/        if False:/%AG-284.5%caught
+env-gh-payload-write-permitted%env-guard/ghtext.py%s/^    if "--wrapped" in arguments or wraps_a_write(line):$/    if "--wrapped" in arguments:/%AG-284.15%caught
+env-gh-settings-folder-unreadable-read-as-never%env-guard/ghtext.py%/^    except OSError:$/{n;s/return "broken"$/return "never"/}%AG-284.13%caught
+env-gh-graphql-file-taken-as-query%env-guard/ghtext.py%s/^                    queries\.append(self\.text_of(path))$/                    queries.append("query")/%AG-284.1%caught
+env-gh-graphql-input-taken-as-query%env-guard/ghtext.py%s/^            queries\.append(self\.text_of(word))$/            queries.append("query")/%AG-284.1%caught
+env-gh-repo-before-group-unread%env-guard/ghtext.py%s/^                if shape in ("-R", "--repo", "--hostname"):$/                if False:/%AG-284.1%caught
+env-gh-alias-of-create-unread%env-guard/ghtext.py%s/^ALIASES = {"new": "create"}$/ALIASES = {}/%AG-284.1%caught
+env-gh-revert-text-not-text%env-guard/ghtext.py%s/^    ("pr", "revert"): table(1, text="t\/title b\/body", /    ("pr", "revert"): table(1, text="", /%AG-284.1%caught
+env-gh-project-item-text-not-text%env-guard/ghtext.py%s/^        0, text="-\/title -\/body -\/text",$/        0, text="-\/title",/%AG-284.1%caught
+env-gh-own-clock-permits%env-guard/ghtext.py%s/^    raise Refused("the check did not finish within .*$/    return/%AG-284.12%caught
+env-bypass-own-clock-permits%env-guard/hookoff.py%/^    except TimeoutError:$/,/return 2$/s/return 2$/return 0/%AG-284.12%caught
+env-gh-killed-check-permitted%no-env-value-in-gh.sh%s/^  \*) unreadable "the check failed or ran out of time (exit $STATUS)" ;;$/  *) exit 0 ;;/%AG-284.11%caught
+env-bypass-killed-check-permitted%no-git-hook-off.sh%s/^  \*) unreadable "the check failed or ran out of time (exit $STATUS)" ;;$/  *) exit 0 ;;/%AG-284.11%caught
+env-gh-no-python-permitted%no-env-value-in-gh.sh%s/^  unreadable "python3 is not on PATH"$/  exit 0/%AG-284.11%caught
+env-bypass-no-python-permitted%no-git-hook-off.sh%s/|| unreadable "python3 is not on PATH"$/|| exit 0/%AG-284.11%caught
+env-gh-no-python-loop-read-as-never%no-env-value-in-gh.sh%s/ && \[ ! -L "$HOME\/\.agent-guards" \]//%AG-284.11%caught
+env-edit-xdg-config-permitted%no-git-hook-off-edit.sh%s/^\[ -z "${XDG_CONFIG_HOME:-}" \] .*$/:/%AG-284.10%caught
+env-edit-named-global-config-permitted%no-git-hook-off-edit.sh%s/^\[ -z "${GIT_CONFIG_GLOBAL:-}" \] .*$/:/%AG-284.10%caught
+env-bypass-commands-that-commit-unlisted%env-guard/hookoff.py%s/^COMMITS = frozenset(.*$/COMMITS = frozenset(("commit", "merge", "push"))/%AG-284.8%caught
+env-bypass-global-option-values-unskipped%env-guard/hookoff.py%s/^GLOBAL_VALUED = .*$/GLOBAL_VALUED = ("-C",)/%AG-284.7%caught
+env-bypass-folder-pattern-unmatched%env-guard/hookoff.py%s/^    if not part\.startswith("\.") or not fnmatch\.fnmatchcase(FOLDER, part):$/    if True:/%AG-284.9%caught
+env-bypass-any-dot-pattern-refused%env-guard/hookoff.py%s/^    return re\.split(.*$/    return True/%AG-284.9%caught
+env-bypass-quoted-pattern-expanded%env-guard/hookoff.py%s/^    parts = line\.path(at, word\.globbed())\[0\]\.split("\/")$/    parts = line.path(at, word)[0].split("\/")/%AG-284.9%caught
+env-bypass-clone-config-permitted%env-guard/hookoff.py%s/^            if sub == "clone" and clone_sets_the_key(args):$/            if False:/%AG-284.8%caught
+env-bypass-gh-clone-config-permitted%env-guard/hookoff.py%s/^            if invocation\.name == "gh" and gh_clone_sets_the_key(.*$/            if False:/%AG-284.8%caught
+env-bypass-clone-cluster-unread%env-guard/hookoff.py%s/^                if letter == "c":$/                if letter == "c" and index == 1:/%AG-284.8%caught
+env-bypass-clone-abbreviation-unread%env-guard/hookoff.py%s/^            if len(name) > 1 and "config"\.startswith(name):$/            if name == "config":/%AG-284.8%caught
+env-bypass-spellings-not-sent-to-the-reader%no-git-hook-off.sh%s/^carries -i 'git|.*' || exit 0$/carries -i 'git|\\.agent-guards|install\\.py' || exit 0/%AG-284.8 AG-284.9%caught
+env-bypass-payload-not-judged%env-guard/hookoff.py%s/^                found += problems(inner, depth + 1, .*$/                pass/%AG-284.15%caught
+env-bypass-payload-environment-dropped%env-guard/hookoff.py%s/environment_of(invocation) + earlier)$/[])/%AG-284.15%caught
 env-bypass-config-env-attached-permitted%env-guard/hookoff.py%s/^        elif shape\.startswith("--config-env="):$/        elif False:/%AG-284.8%caught
 MUTATIONS
 )

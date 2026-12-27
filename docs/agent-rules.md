@@ -81,7 +81,9 @@ an agent's session with this plugin two more things are refused.
 review or release, closing comments and `gh api` writes included, and the files
 those options name. Text the guard cannot read is refused, so write it to a file
 and name the file: a variable, the output of a command, piped input, an editor,
-a path the command changes folder before, or a file the same command writes.
+a path the command changes folder before, or a file the same command writes or
+may write, its target a variable or a pattern. An array, `"$@"` or an unquoted
+variable that could carry an option is refused too; quote a number held in one.
 The file's path is written out, not held in a variable. A computer where the git
 hook was never installed has nothing to compare with, and the guard permits;
 the session-start report says so.
@@ -91,14 +93,19 @@ the session-start report says so.
 `git am -n`; any change to `core.hooksPath`, on the command line, through
 `git config` or the environment; an edit of a git config file; a change to
 `~/.agent-guards` through `Edit`, `Write`, `rm`, `mv`, `cp`, `truncate`, `tee`,
-`sed -i`, `perl -i` or a `>` redirect; and running the installer. Reading the configuration and
+`sed -i`, `perl -i` or a `>` redirect; `git clone -c core.hooksPath=…`, which
+the new repository keeps; and running the installer. Reading the configuration and
 setting other keys are permitted. A person does the rest from their own
 terminal. This applies whether or not the computer is set up.
 
 **The limits.** Only an agent's commands in a session with the plugin are
 covered: not text typed on github.com, not `curl`, not another tool that writes
 to GitHub, and not a person's own terminal. A gist, a repository's description
-or a label's is not compared. `git pull --no-verify` is not refused. In the
+or a label's, a project's title and readme, a repository variable, the inputs of
+`gh workflow run` and the contents of a release asset are not compared. A
+command handed on by `trap`, `su -c` or `find -exec sh -c` is not read.
+`include.path`, which makes git read further config, and `git pull --no-verify`
+are not refused. In the
 settings folder, `>>` is permitted, as it is onto a protected history file, and
 so is any command outside the list above, `chmod`, `ln`, `find -delete` and `dd`
 among them. A git config file is guarded against `Edit` and `Write` and the `git

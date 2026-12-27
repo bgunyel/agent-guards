@@ -12,6 +12,7 @@ It reads; it never expands or runs anything. A text it cannot make sense of
 raises Unreadable.
 """
 
+import glob
 import os
 import re
 
@@ -33,6 +34,17 @@ ASSIGNMENT = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)(\[[^\]]*\])?\+?=")
 ANSI = {"a": "\a", "b": "\b", "e": "\x1b", "E": "\x1b", "f": "\f", "n": "\n",
         "r": "\r", "t": "\t", "v": "\v", "\\": "\\", "'": "'", '"': '"', "?": "?"}
 ANSI_NUMBER = re.compile(r"x([0-9A-Fa-f]{1,2})|u([0-9A-Fa-f]{1,4})|U([0-9A-Fa-f]{1,8})|([0-7]{1,3})")
+# The words bash reads in front of a compound command, so that `((` and `case`
+# can stand behind them. `for` is in front of `((` only: `for case in` is a loop.
+RESERVED = ("!", "{", "coproc", "do", "elif", "else", "if", "then", "time", "until", "while")
+# An assignment's subscript, which bash reads to its `]` whatever is in it.
+SUBSCRIPT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\[")
+# A `$` expansion that gives as many words as it holds, quoted or not.
+SPREADS = re.compile(r"\$@|\$\{@|\$\{!?[A-Za-z_][A-Za-z0-9_]*\[@\]|\$\{![A-Za-z_][A-Za-z0-9_]*@\}")
+# What bash expands a word by, outside quotes.
+GLOB = re.compile(r"[*?[]")
+# How many words one brace expansion is read into.
+BRACED = 256
 
 
 class Part:
@@ -97,6 +109,26 @@ class Word:
     def quoted(self):
         return any(part.quoted for part in self.parts)
 
+    def spreads(self):
+        """Whether it holds `"$@"` or an array, and so is as many words as that."""
+        return any(p.kind == "variable" and SPREADS.search(p.text) for p in self.parts)
+
+    def splits(self):
+        """Whether bash can make several words of it: an array, or an expansion
+        outside quotes."""
+        return self.spreads() or any(
+            not p.quoted and p.kind in ("variable", "sub", "backtick") for p in self.parts)
+
+    def globs(self):
+        """Whether bash expands it by the names on disk."""
+        return any(p.kind == "lit" and not p.quoted and GLOB.search(p.text) for p in self.parts)
+
+    def globbed(self):
+        """The word with what is quoted escaped, so that the `*`, `?` and `[` left
+        in it are the ones bash expands."""
+        return Word([Part("lit", glob.escape(p.text), True) if p.kind == "lit" and p.quoted else p
+                     for p in self.parts])
+
     def tilde(self):
         """Whether it begins with a `~` bash would expand."""
         first = self.parts[0] if self.parts else None
@@ -149,6 +181,76 @@ class Redirect:
         return None
 
 
+def braced(word):
+    """The words bash makes of `word` by brace expansion: `a{,.bak}` is two."""
+    units = []
+    for part in word.parts:
+        if part.kind == "lit" and not part.quoted:
+            units.extend(part.text)
+        else:
+            units.append(part)
+    if "{" not in units:
+        return [word]
+    out, left = [], [units]
+    while left:
+        units = left.pop()
+        cut = alternatives(units)
+        if cut is None:
+            out.append(rejoined(units))
+        else:
+            start, stops, end = cut
+            for low, high in reversed(list(zip([start] + stops, stops + [end]))):
+                left.append(units[:start] + units[low + 1:high] + units[end + 1:])
+        if len(out) + len(left) > BRACED:
+            raise Unreadable("a brace expansion too large to read")
+    return [w for w in out if w.parts]
+
+
+def alternatives(units):
+    """(the `{`, its commas, the `}`) of the first brace expansion, or None."""
+    opened = []
+    found = None
+    for at, unit in enumerate(units):
+        if unit == "{":
+            opened.append((at, []))
+        elif unit == "," and opened:
+            opened[-1][1].append(at)
+        elif unit == "}" and opened:
+            start, commas = opened.pop()
+            if commas and (found is None or start < found[0]):
+                found = (start, commas, at)
+    return found
+
+
+def rejoined(units):
+    parts, literal = [], []
+    for unit in units + [None]:
+        if isinstance(unit, str):
+            literal.append(unit)
+            continue
+        if literal:
+            parts.append(Part("lit", "".join(literal)))
+            literal = []
+        if unit is not None:
+            parts.append(unit)
+    return Word(parts)
+
+
+def behind(words, also=()):
+    """The words past the reserved ones bash reads in front of a compound
+    command."""
+    at = 0
+    while at < len(words) and not words[at].quoted():
+        value = words[at].value()
+        if value == "function":
+            at += 2
+        elif value in RESERVED or value in also or (value == "-p" and at and words[at - 1].value() == "time"):
+            at += 1
+        else:
+            break
+    return words[at:]
+
+
 class Command:
     def __init__(self, scope):
         self.words, self.assignments, self.redirects = [], [], []
@@ -190,7 +292,8 @@ class Reader:
         def flush():
             nonlocal command, cases
             if command.words or command.redirects or command.assignments:
-                first = command.words[0].value() if command.words else None
+                rest = behind(command.words)
+                first = rest[0].value() if rest else None
                 if first == "case":
                     cases += 1
                 elif first == "esac":
@@ -224,8 +327,8 @@ class Reader:
                 if closer and not cases:
                     return
             elif c == "(":
-                if self.peek(1) == "(" and not command.words:
-                    self.arithmetic(scope, 2)
+                if self.peek(1) == "(" and not behind(command.words, ("for",)) \
+                        and self.arithmetic(scope, 2):
                     continue
                 flush()
                 self.at += 1
@@ -238,12 +341,12 @@ class Reader:
                 self.at += 2 if c + self.peek(1) in ("&&", "||", "|&") else 1
                 flush()
             else:
-                word = self.word(scope)
+                word = self.word(scope, assigning=not command.words)
                 match = ASSIGNMENT.match(word.lead()) if not command.words else None
                 if match and not word.parts[0].quoted:
                     command.assignments.append((match.group(1), word.after(match.end())))
                 else:
-                    command.words.append(word)
+                    command.words.extend(braced(word))
 
     def redirect(self, command, scope):
         match = re.compile(r"(\d*)(<<<|<<-|<<|<&|<>|<(?!\()|>>|>&|>\||>(?!\())|(&>>|&>)").match(
@@ -275,6 +378,12 @@ class Reader:
                 newline = self.text.find("\n", self.at)
                 stop = self.end if newline < 0 else newline
                 line = self.text[self.at:stop]
+                # Where the delimiter is unquoted bash joins a line that ends in
+                # a backslash with the next, and only then looks for it.
+                while not quoted and stop < self.end and (len(line) - len(line.rstrip("\\"))) % 2:
+                    newline = self.text.find("\n", stop + 1)
+                    following = self.end if newline < 0 else newline
+                    line, stop = line[:-1] + self.text[stop + 1:following], following
                 bare = line.lstrip("\t") if redirect.op == "<<-" else line
                 if bare == delimiter:
                     self.at = stop + 1
@@ -312,9 +421,29 @@ class Reader:
 
     # --- words ----------------------------------------------------------
 
-    def word(self, scope):
+    def subscript(self):
+        """`name[...]` of an assignment, taken whole, so that a `<<` in it is not
+        a here-document. Nothing with a quote or an expansion in it, which the
+        word reader reads."""
+        opening = SUBSCRIPT.match(self.text, self.at)
+        if not opening:
+            return ""
+        depth, at = 1, opening.end()
+        while at < self.end and depth:
+            if self.text[at] in "\n\"'$`\\":
+                return ""
+            depth += {"[": 1, "]": -1}.get(self.text[at], 0)
+            at += 1
+        if depth or not self.text.startswith(("=", "+="), at):
+            return ""
+        taken, self.at = self.text[self.at:at], at
+        return taken
+
+    def word(self, scope, assigning=False):
         parts = []
         literal = []
+        if assigning:
+            literal = [taken for taken in [self.subscript()] if taken]
 
         def plain():
             if literal:
@@ -344,7 +473,10 @@ class Reader:
                 while self.peek() != ")":
                     if not self.peek():
                         raise Unreadable("a ( that is never closed")
-                    if self.peek() in META:
+                    if self.peek() == "#" and self.text[self.at - 1] in " \t\n(":
+                        newline = self.text.find("\n", self.at)
+                        self.at = self.end if newline < 0 else newline
+                    elif self.peek() in META:
                         self.at += 1
                     else:
                         self.word(scope)
@@ -451,14 +583,22 @@ class Reader:
         self.depth -= 1
         return [c for c in self.commands[first:] if c.scope == inner]
 
-    def arithmetic(self, scope, opening):
-        """Past $(( ... )) or (( ... )); what it substitutes is read."""
+    def arithmetic(self, scope, opening, closers="()"):
+        """Past $(( ... )), (( ... )) or $[ ... ]; what it substitutes is read.
+        False, with nothing read, where `((` is closed by `)` and then not `)`:
+        bash reads that as a subshell inside another."""
+        start, read = self.at, len(self.commands)
+        opener, closer = closers
         self.at += opening
-        depth = 2
+        depth = 2 if opener == "(" else 1
         while depth:
             c = self.peek()
             if not c:
                 raise Unreadable("a (( that is never closed")
+            if opener == "(" and c == ")" and depth == 2 and self.peek(1) != ")":
+                self.at = start
+                del self.commands[read:]
+                return False
             if c == "$" and self.peek(1) == "(" and self.peek(2) != "(":
                 self.at += 2
                 self.substitution(scope)
@@ -466,14 +606,17 @@ class Reader:
             if c == "`":
                 self.backtick(scope, False)
                 continue
-            depth += {"(": 1, ")": -1}.get(c, 0)
+            depth += {opener: 1, closer: -1}.get(c, 0)
             self.at += 1
+        return True
 
     def dollar(self, scope, quoted):
         start = self.at
         following = self.peek(1)
-        if following == "(" and self.peek(2) == "(":
-            self.arithmetic(scope, 3)
+        if following == "(" and self.peek(2) == "(" and self.arithmetic(scope, 3):
+            return Part("arithmetic", self.text[start:self.at], quoted)
+        if following == "[":
+            self.arithmetic(scope, 2, "[]")
             return Part("arithmetic", self.text[start:self.at], quoted)
         if following == "(":
             self.at += 2
@@ -628,6 +771,43 @@ def invocations(command, words):
     return out
 
 
+# --- what a shell is handed as text -----------------------------------------
+
+SHELLS = ("bash", "dash", "ksh", "sh", "zsh")
+# How many shells inside shells are read.
+WRAPPED = 4
+
+
+def payloads(invocation):
+    """The commands written in this one as text: what follows a shell's -c,
+    eval's words, and what a shell with no script reads from a here-document."""
+    args = invocation.words[1:]
+    if invocation.name == "eval":
+        return [" ".join(w.shape() for w in args)] if args else []
+    if invocation.name not in SHELLS:
+        return []
+    at, given, standard = 0, False, False
+    while at < len(args):
+        shape = args[at].shape()
+        if shape == "--":
+            at += 1
+            break
+        if not shape.startswith(("-", "+")) or shape == "-":
+            break
+        if shape.startswith("--"):
+            at += 2 if shape in ("--init-file", "--rcfile") else 1
+            continue
+        given = given or "c" in shape
+        standard = standard or "s" in shape
+        at += 2 if shape[-1] in "oO" else 1
+    if given:
+        return [args[at].shape()] if at < len(args) else []
+    if at < len(args) and not standard:
+        return []
+    fed = [r.text() or r.body for r in invocation.command.redirects if r.op in ("<<", "<<-", "<<<")]
+    return [text for text in fed if text]
+
+
 # --- where a command runs ---------------------------------------------------
 
 MOVES = ("cd", "pushd", "popd")
@@ -689,7 +869,7 @@ class Line:
     def __init__(self, text, words, cwd, home):
         self.commands = parse(text)
         self.readings = [invocations(command, words) for command in self.commands]
-        self.cwd, self.home = cwd, home
+        self.words, self.cwd, self.home = words, cwd, home
         # (folder, moved) for each command, in order.
         self.places = []
         moves = []
@@ -710,6 +890,6 @@ class Line:
     def path(self, index, word):
         """(the path `word` names at command `index`, whether that is certain)"""
         folder, moved = self.places[index]
-        written = word.value() is not None
+        written = word.value() is not None and not word.globs()
         absolute = word.shape().startswith("/") or word.tilde()
         return joined(folder, word, self.home), written and (absolute or not moved)

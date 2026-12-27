@@ -125,8 +125,9 @@ AG284_SET=$AG284_HOME
 requirement AG-284.1 <<'REQ'
 - text: In an agent's session a value from an `.env` file, or any part of one, is
   refused in the title and in the text of a pull request, an issue, a comment, a
-  review and a release, written in the command in any spelling `gh` has for it,
-  and the refusal names the option and the setting, never the value.
+  review and a release, written in the command in any spelling `gh` has for it
+  and in any shell form that runs it, and the refusal names the option and the
+  setting, never the value.
 - from: AG-284
 - kind: defect-permitting
 - status: active
@@ -184,6 +185,43 @@ gh_no 'the value in ANSI-C quotes' '--body: DB_URL' "gh issue comment 5 --body \
 gh_ok 'the same commands with no value pass: pr create' 'gh pr create --base dev-06 --title t --body b'
 gh_ok 'the same commands with no value pass: a release' 'gh release create v1 --title t --notes n'
 gh_ok 'the same commands with no value pass: api' 'gh api repos/o/r/issues -f title=t -f body=b'
+
+# The commands and spellings the loops above leave out.
+gh_no 'text of pr revert' '--body: DB_URL' "gh pr revert 5 --body $V"
+gh_no 'title of pr revert' '--title: DB_URL' "gh pr revert 5 -t $V"
+gh_no 'body of a project item' '--body: DB_URL' "gh project item-edit --id I --body $V"
+gh_no 'text field of a project item' '--text: DB_URL' "gh project item-edit --id I --field-id F --text $V"
+gh_no 'the alias of create, on issue' '--body: DB_URL' "gh issue new --title t --body $V"
+gh_no 'the alias of create, on pr' '--body: DB_URL' "gh pr new --title t --body $V"
+gh_no 'a repository named before the group' '--body: DB_URL' "gh -R o/r issue comment 5 --body $V"
+gh_no 'and attached to its option' '--body: DB_URL' "gh --repo=o/r pr comment 5 --body $V"
+gh_no 'braces that make the option and its value' '--body: DB_URL' "gh issue comment 5 {--body,$V}"
+printf 'mutation { a(body: "%s") { id } }\n' "$V" > "$AG284_SET/src/app/held.graphql"
+printf '{"query": "mutation { a(body: \\"%s\\") { id } }"}\n' "$V" > "$AG284_SET/src/app/held.json"
+gh_no 'a graphql mutation in a file on disk' 'held.graphql, line 1: DB_URL' \
+  'gh api graphql -F query=@held.graphql'
+gh_no 'a graphql mutation given as --input' 'held.json, line 1: DB_URL' 'gh api graphql --input held.json'
+
+# Shell that hides what follows it from a reader that takes `<<` for a
+# here-document, or a `)` of a `case` arm for the end of a substitution. `@` is
+# the command; each form is one bash runs it in.
+AG284_FORMS=(
+  $'if ((1<<n)); then :; fi\n@' $'while ((0<<n)); do break; done\n@' $'until ((1<<2)); do :; done\n@'
+  $'! ((1<<n))\n@' $'for ((i=1;i<1<<2;i++)); do :; done\n@' $'if true; then ((1<<n)); fi\n@'
+  $'{ ((1<<n)); }\n@' $'time -p ((1<<n))\n@' $'function g ((1<<n))\n@'
+  '((@); true)' '((true) && (@))' 'x=$((true); @)' '(((1<<n)); @)'
+  $'echo $[1<<n]\n@' $'a[1<<2]=3\n@' $'x=1 a[1<<n]+=3\n@'
+  'x="$(for f in a; do case $f in a) @;; esac; done)"' 'x="$(if true; then case a in a) @;; esac; fi)"'
+  'x="$({ case a in a) @;; esac; })"' 'x="$(! case a in a) @;; esac)"' 'x="$(time case a in a) @;; esac)"'
+  'x="$(if case a in a) true;; esac; then @; fi)"' 'x="$(function g case a in a) @;; esac; g)"'
+  $'cat <<EOF\nx\nE\\\nOF\n@' 'x="$(for case in a; do @; done)"'
+)
+for form in "${AG284_FORMS[@]}"; do
+  gh_no "read in: ${form//$'\n'/ / }" 'DB_URL' "${form//@/gh issue comment 5 --body $V}"
+done
+gh_ok 'an apostrophe in a case arm inside a substitution reads' \
+  $'x="$(for f in a; do case $f in a) echo "it\'s";; esac; done)"\ngh issue comment 5 --body ok'
+gh_ok 'a comment in an array reads' $'a=(\n # it\'s\n x\n)\ngh issue comment 5 --body ok'
 
 # ---------------------------------------------------------------------------
 requirement AG-284.2 <<'REQ'
@@ -274,9 +312,11 @@ gh_ok 'the here-string without one' "gh issue comment 5 -F - <<< 'nothing'"
 requirement AG-284.4 <<'REQ'
 - text: A `gh` write whose text cannot be read is refused, and the message says to
   write it to a file and name the file: text piped in, the output of a command, a
-  variable, an editor, a file that is missing or is no regular file, and a
-  relative path after the command changes folder. A variable that carries no
-  text, an issue's number or a repository's name, is no reason to refuse.
+  variable, an editor, a file that is missing, too large or no regular file, a
+  relative path after the command changes folder, an array or `"$@"`, an
+  argument not written that could carry an option, a value in the query of an
+  address, and a release asset not written to its end. A variable that carries
+  no text, an issue's number or a repository's name, is no reason to refuse.
 - from: AG-284
 - kind: defect-permitting
 - status: active
@@ -327,11 +367,46 @@ gh_ok 'a graphql query with a variable in it' \
 gh_ok 'and one that opens with the word query' 'gh api graphql -f query="query { user(login: \"$U\") { id } }"'
 gh_no 'a graphql mutation with a variable in it' 'file' 'gh api graphql -f query="mutation { $M }"'
 
+# What is not written and can be more than one argument, or carry an option.
+for c in 'gh pr comment 5 "${args[@]}"' 'gh pr review 5 "${args[@]}"' 'gh pr merge 5 "${args[@]}"' \
+         'gh pr close 5 "${args[@]}"' 'gh issue close 5 "${args[@]}"' 'gh project item-create 1 "${args[@]}"' \
+         'gh issue edit "$N" "${args[@]}"' 'gh release create v1 "${args[@]}"' 'gh pr comment "$@"' \
+         'gh issue edit "${issues[@]}" --add-label x' 'gh api "${args[@]}"' 'gh api repos/o/r/x "${!a[@]}"' \
+         'gh pr comment 5 "${!PREFIX@}"' 'gh pr comment 5 "${@:2}"' 'gh issue create -t t -b b -l "${labels[@]}"'; do
+  gh_no "$c" 'as many words' "$c"
+done
+for c in 'gh issue edit 5 $OPTS' 'gh issue edit 5 $OPTS --add-label x' 'gh pr comment $ARGS' \
+         'gh pr close $N -R o/r' 'gh api $ARGS' 'gh pr comment 5 "$FLAG"' 'gh pr comment 5 "x$FLAG"'; do
+  gh_no "$c" 'could carry options' "$c"
+done
+gh_no 'a brace expansion too large to read' 'too large to read' \
+  'gh issue comment 5 --body {a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}'
+gh_no 'a value in the query of an address' 'query of the address is not written' \
+  'gh api -X POST "repos/o/r/issues?title=$T"'
+gh_no 'a substitution in the query of an address' 'query of the address is not written' \
+  'gh api -X POST "repos/o/r/issues?labels=$L&title=$(cat .env)"'
+gh_no 'a whole query in a variable' 'query of the address is not written' 'gh api -X POST "repos/o/r/issues?$Q"'
+gh_no 'an asset in a variable, which can carry a label' 'could carry a label' 'gh release upload v1 "$A"'
+gh_no 'an asset that ends in a variable' 'could carry a label' 'gh release create v1 "dist/$NAME"'
+printf -v AG284_BIG '%*s' 1100000 ''
+printf '%s%s%s' "$AG284_BIG" "$AG284_BIG" x > "$AG284_SET/src/app/big.md"
+gh_no 'a file too large to compare' 'too large' 'gh issue comment 5 -F big.md'
+rm -f -- "$AG284_SET/src/app/big.md"
+unset AG284_BIG
+for c in 'gh issue edit $A $B --add-label x' 'gh pr merge $N --squash' 'gh pr comment "$N" --body b' \
+         'gh release upload "$TAG" "$DIR/app.tgz"' 'gh release create v1 dist/*.tgz' \
+         'gh api -X DELETE "repos/o/r/git/x?ref=$B"' 'gh api -X POST "repos/o/r/issues?per_page=$N" -f title=t' \
+         'gh api $R/actions/runs' 'gh api repos/o/r/pulls/$N'; do
+  gh_ok "$c" "$c"
+done
+
 # ---------------------------------------------------------------------------
 requirement AG-284.5 <<'REQ'
 - text: A file the same call writes and sends is refused, with a message to use
-  two calls, unless the text written is itself in the command, and then it is
-  compared.
+  two calls, where the target is a variable or a pattern and where `git` or `gh`
+  rewrites the tree or folder it is in too. Text written that is itself in the
+  command is compared instead, and so is what the file holds now, since the
+  write may never run.
 - from: AG-284
 - kind: defect-permitting
 - status: active
@@ -355,8 +430,12 @@ gh_no 'appended to a file with a value in it' 'dirty.md, line 2: DB_URL' \
 gh_ok 'written from a here-document without a value' "cat > new.md <<'EOF' && gh issue comment 5 -F new.md
 nothing
 EOF"
-gh_ok 'overwritten first, so what is there now is not sent' \
+gh_ok 'overwritten first, over a file that holds no value' \
+  'echo nothing > clean.md && gh issue comment 5 -F clean.md'
+gh_no 'overwritten first: what is there now is compared too' 'dirty.md, line 2: DB_URL' \
   'echo nothing > dirty.md && gh issue comment 5 -F dirty.md'
+ag284_hook no-env-value-in-gh.sh 'echo nothing > dirty.md && gh issue comment 5 -F dirty.md'
+ag284_verdict 'and the refusal says to use two calls' 'Write it in one call and send it in the next'
 for c in 'make-body > new.md && gh issue comment 5 -F new.md' \
          'python3 make.py new.md && gh issue comment 5 -F new.md' \
          'cp dirty.md new.md && gh issue comment 5 -F new.md' \
@@ -382,6 +461,27 @@ gh_ok 'awk and sort read the file' \
   "awk 'END{print NR}' clean.md && sort clean.md && gh issue comment 5 -F clean.md"
 gh_no 'an awk program that redirects writes it' 'two calls' \
   "awk 'BEGIN{print 1 > \"clean.md\"}' && gh issue comment 5 -F clean.md"
+
+# A write that stands before the send and may never run.
+for c in '[ -s dirty.md ] || echo x > dirty.md;' 'if [ ! -f dirty.md ]; then echo x > dirty.md; fi;' \
+         'test -f a && echo x > dirty.md;' 'while false; do echo x > dirty.md; done;' \
+         'case a in b) echo x > dirty.md;; esac;' 'f() { echo x > dirty.md; };' \
+         'echo x > dirty.md &' 'echo x > dirty.md |'; do
+  gh_no "$c, then the file is sent" 'dirty.md, line 2: DB_URL' "$c gh issue comment 5 -F dirty.md"
+done
+# A target the command does not spell, or spells as a pattern.
+for c in 'F=clean.md; cat dirty.md > "$F"' 'cat dirty.md > cl*.md' 'cp dirty.md "$F"' \
+         'cat dirty.md | tee "$F"' 'cp "$SRC" clean.md' 'cp "$SRC" .' 'cat dirty.md > "$D/clean.md"' \
+         'curl -o "$F" https://example.invalid/x' 'cp dirty.md {clean,other}.md' \
+         'less -o clean.md dirty.md' 'gh pr checkout 5' 'gh co 5' 'gh repo sync' 'gh release download v1' \
+         'gh run download 1 -D .' 'gh release download v1 --dir="$D"' 'gh -R o/r attestation download x'; do
+  gh_no "$c, then a file is sent" 'two calls' "$c && gh issue comment 5 -F clean.md"
+done
+for c in 'make > "$S/build.log" 2>&1' 'cp notes.log "$S/"' 'grep -o "$re" clean.md' \
+         "gh release download v1 -D $AG284_SET/elsewhere" "gh run download 1 --dir=$AG284_SET/elsewhere" \
+         'gh release download v1 -O other.tgz' 'gh pr view 5 > other.md'; do
+  gh_ok "$c, then another file is sent" "$c; gh issue comment 5 -F clean.md"
+done
 
 # ---------------------------------------------------------------------------
 requirement AG-284.6 <<'REQ'
@@ -446,10 +546,22 @@ git push --no-verify origin x
 EOF
 )\""
 
+for form in "${AG284_FORMS[@]}"; do
+  off_no 'skips the git hook' "${form//@/git commit -n -m x}"
+done
+off_no 'skips the git hook' 'git commit -{n,q} -m x'
+off_ok $'x="$(for f in a; do case $f in a) echo "it\'s";; esac; done)"\ngit commit -m x'
+off_ok 'git log --format={%h,%s}'
+# Each option of git's own that takes the next word, before the subcommand.
+for c in -C --git-dir --work-tree --namespace --exec-path --attr-source; do
+  off_no 'skips the git hook' "git $c x commit -n -m x"
+done
+
 # ---------------------------------------------------------------------------
 requirement AG-284.8 <<'REQ'
 - text: Changing `core.hooksPath` is refused, whatever the case of its letters: on
-  git's command line, by every `git config` that sets, adds, replaces or unsets it
+  git's command line, by `git clone` and `gh repo clone` for the repository they
+  make, by every `git config` that sets, adds, replaces or unsets it
   or removes or renames the `core` section, by `git config --edit`, and through
   the environment, `HOME`, `XDG_CONFIG_HOME` and `GIT_CONFIG_GLOBAL` for a git
   command that commits or pushes among them. Reading it and setting other keys
@@ -500,11 +612,28 @@ for c in 'git config --get core.hooksPath' 'git config core.hooksPath' \
   off_ok "$c"
 done
 
+# What a new repository is given it keeps, so nothing later in it runs the hook.
+for c in 'git clone -c core.hooksPath=/dev/null u d' 'git clone --config core.hooksPath=/dev/null u d' \
+         'git clone --config=core.hookspath=/x u d' 'git clone -ccore.hooksPath=/x u d' \
+         'git clone -qc core.hooksPath=/x u d' 'git clone --conf core.hooksPath=/x u d' \
+         'git clone -c "$KEY" u d' 'git clone -c core.{hooksPath,x}=/y u d' \
+         'gh repo clone o/r d -- -c core.hooksPath=/x' 'gh repo fork o/r --clone -- --config=core.hooksPath=/x'; do
+  off_no 'core.hooksPath' "$c"
+done
+for c in 'git clone -b main u d' 'git clone -c user.name=x u d' 'git clone "$URL" d' \
+         'gh repo clone o/r d -- -b main' 'git clone u d -- -c core.hooksPath=/x'; do
+  off_ok "$c"
+done
+for c in am cherry-pick pull rebase revert; do
+  off_no 'can hide core.hooksPath' "HOME=/x git $c x"
+done
+
 # ---------------------------------------------------------------------------
 requirement AG-284.9 <<'REQ'
-- text: The env guard's settings folder is not changed through Bash, by the
-  commands the append-only rule refuses on a protected file, and the installer is
-  not run; reading the folder and the installer is permitted.
+- text: The env guard's settings folder, named or spelled as a pattern or in
+  braces bash expands to it, is not changed through Bash, by the commands the
+  append-only rule refuses on a protected file, and the installer is not run;
+  reading the folder and the installer is permitted.
 - from: AG-284
 - kind: defect-permitting
 - status: active
@@ -521,6 +650,17 @@ for c in 'rm ~/.agent-guards/hooks/pre-commit' 'rm -rf ~/.agent-guards' \
          'sudo rm ~/.agent-guards/python' 'find . | xargs rm ~/.agent-guards/python'; do
   off_no 'settings folder' "$c"
 done
+for c in 'mv ~/.agent-guards{,.bak}' 'rm -rf ~/.agent-guards*' 'rm -rf ~/.agent-guard?' 'rm -rf ~/.agent-*' \
+         'rm -rf ~/.*' 'rm -rf ~/.[a]gent-guards' 'rm -rf "$HOME"/.agent-*' 'rm -rf ~/{.agent-guards,x}' \
+         'rm -rf ~/.agent-{guards,x}' 'cd ~ && rm -rf .ag*' 'rm -rf /srv/.agent-*' \
+         'echo x > ~/.agent-guard?/settings.json'; do
+  off_no 'settings folder' "$c"
+done
+for c in 'rm -rf build/.*' 'rm -rf ~/source/x/*' 'rm -rf ~/*.log' "sed -i 's/.*//' notes.txt" \
+         "rm -- '~/.agent-*'" 'rm -rf "$HOME/.*"' 'ls -d ~/.agent-*'; do
+  off_ok "$c"
+done
+
 for c in 'python3 hooks/env-guard/install.py --apply' 'python3 hooks/env-guard/install.py' \
          "python3 -B $HOOKS/env-guard/install.py --folder /x --apply" './hooks/env-guard/install.py' \
          'cd hooks/env-guard && python3 install.py --apply' 'uv run python hooks/env-guard/install.py' \
@@ -589,11 +729,26 @@ for f in "$AG284_APP/clean.md" "$AG284_APP/conf/config" "$AG284_APP/.gitignore" 
   ag284_allowed "Edit of ${f#"$AG284_SET"/}"
 done
 
+# The two files the environment names.
+: > "$AG284_SET/xdg-config"
+for name in XDG_CONFIG_HOME GIT_CONFIG_GLOBAL; do
+  case $name in
+    XDG_CONFIG_HOME) value="$AG284_SET/xdg" file="$AG284_SET/xdg/git/config" ;;
+    GIT_CONFIG_GLOBAL) value="$AG284_SET/xdg-config" file="$AG284_SET/xdg-config" ;;
+  esac
+  AG284_OUT=$(jq -cn --arg p "$file" '{tool_name:"Edit",tool_input:{file_path:$p}}' \
+    | ( cd "$AG284_CWD" && ag284_env "$name=$value" "$AG284_HOOKS/no-git-hook-off-edit.sh" ) 2>&1)
+  AG284_ST=$?
+  ran no-git-hook-off-edit.sh "$AG284_ST"
+  ag284_verdict "Edit of the file \$$name names" 'git config file'
+done
+
 # ---------------------------------------------------------------------------
 requirement AG-284.15 <<'REQ'
 - text: A shell wrapper on a line that writes with `gh`, or that would switch off
-  or change the git hook, is refused, since nothing can be read out of a quoted
-  payload; a wrapped command that does neither is permitted.
+  or change the git hook, is refused; a command handed to a shell or to `eval` as
+  text is read too, and refused where it would be unwrapped; a wrapped command
+  that does neither is permitted.
 - from: AG-284
 - kind: defect-permitting
 - status: active
@@ -615,6 +770,26 @@ for c in 'bash -c "git commit -n -m x"' 'sh -c "git push --no-verify origin b"' 
 done
 off_ok 'bash -c "git status"'
 off_ok 'bash -c "git push -n origin b"'
+
+# A read the expression on the raw line refuses and the reader would not.
+off_no 'shell wrapper' 'bash -c "git config --get core.hooksPath"'
+# What that expression misses, read out of the payload.
+for c in 'bash -c "git commit -n; git push"' 'bash -c "(git commit -n)"' "bash -c \"git commit -anm'fix: x'\"" \
+         $'bash -c "git commit \\\n --no-verify -m x"' "bash -c \"git commit -m 'a; b' -n\"" \
+         'bash -lc "git commit -n;"' 'bash -o pipefail -c "git commit -n;"' 'zsh --norc -c "git commit -n;"' \
+         "bash -c \"sh -c 'git commit -n;'\"" $'bash <<EOF\n(git commit -n)\nEOF' 'sh -s <<< "git commit -n;"'; do
+  off_no 'skips the git hook' "$c"
+done
+off_no 'git config --edit' 'bash -c "git config --edit"'
+off_no 'can hide core.hooksPath' 'env -i bash -c "git commit -m x"'
+off_no 'can hide core.hooksPath' 'unset HOME; bash -c "git commit -m x"'
+off_no 'settings folder' 'sh -c "rm -rf ~/.agent-*"'
+off_no 'installer' 'bash -c "cd env-guard && python3 install.py --apply"'
+off_ok 'bash -c "git clone -b main u d"'
+off_ok 'bash script.sh'
+gh_no 'a gh write continued inside the payload' 'shell wrapper' $'bash -c "gh pr \\\n create --title t"'
+gh_no 'a gh write by eval of its words' 'shell wrapper' 'eval gh issue comment 5 --body b'
+gh_ok 'a read continued inside the payload' $'bash -c "gh pr \\\n view 5"'
 
 # ---------------------------------------------------------------------------
 requirement AG-284.14 <<'REQ'
@@ -669,7 +844,7 @@ ag284_copy forced
 sed -i 's/^def compare(pieces, guard_dir, cwd, deadline):$/&\n    raise RuntimeError(pieces[0].text)/' \
   "$AG284_HOOKS/env-guard/ghtext.py"
 gh_no 'an error forced inside the guard with the text' 'unexpected RuntimeError' "gh issue comment 5 --body $V"
-sed -i 's/^def problems(line):$/&\n    raise RuntimeError(str(line.commands))/' \
+sed -i 's/^def problems(line, depth=0, hidden=()):$/&\n    raise RuntimeError(str(line.commands))/' \
   "$AG284_HOOKS/env-guard/hookoff.py"
 ag284_hook no-git-hook-off.sh "git commit -m $V"
 ag284_verdict 'an error forced inside the bypass guard' 'unexpected RuntimeError'
@@ -744,6 +919,41 @@ jq '.folders += ["/nowhere/at-all"]' "$AG284_HOME/.agent-guards/settings.json" \
   > "$AG284_HOME/settings.new" && mv "$AG284_HOME/settings.new" "$AG284_HOME/.agent-guards/settings.json"
 gh_no 'a configured folder is missing' 'a configured folder is missing' 'gh issue comment 5 --body b'
 
+# The guard's program killed, or failing on its own.
+AG284_HOME=$AG284_SET
+AG284_CWD="$AG284_SET/src/app"
+ag284_copy dies
+printf 'import os, signal\nos.kill(os.getpid(), signal.SIGKILL)\n' > "$AG284_HOOKS/env-guard/ghtext.py"
+cp "$AG284_HOOKS/env-guard/ghtext.py" "$AG284_HOOKS/env-guard/hookoff.py"
+gh_no 'the gh guard is killed' 'failed or ran out of time (exit 137)' 'gh issue comment 5 --body b'
+ag284_hook no-git-hook-off.sh 'git status'
+ag284_verdict 'the bypass guard is killed' 'failed or ran out of time (exit 137)'
+printf 'raise SystemExit(1)\n' > "$AG284_HOOKS/env-guard/ghtext.py"
+cp "$AG284_HOOKS/env-guard/ghtext.py" "$AG284_HOOKS/env-guard/hookoff.py"
+gh_no 'the gh guard exits with a status it does not have' 'failed or ran out of time (exit 1)' \
+  'gh issue comment 5 --body b'
+ag284_hook no-git-hook-off.sh 'git status'
+ag284_verdict 'and so the bypass guard' 'failed or ran out of time (exit 1)'
+AG284_HOOKS=$HOOKS
+
+# A computer with no python3 on its PATH.
+mkdir -p "$AG284/nopython"
+for tool in cat tr grep dirname git jq awk sed timeout head; do
+  real=$(command -v "$tool") || { AG284_BROKEN="$AG284_BROKEN|no $tool"; continue; }
+  ln -sf "$real" "$AG284/nopython/$tool"
+done
+AG284_PATH="$AG284/nopython"
+gh_no 'no python3: a gh write' 'python3 is not on PATH' 'gh issue comment 5 --body b'
+ag284_hook no-git-hook-off.sh 'git status'
+ag284_verdict 'no python3: a git command' 'python3 is not on PATH'
+ag284_machine nopython-never
+gh_ok 'no python3 and no env guard: a gh write' 'gh issue comment 5 --body b'
+ag284_machine nopython-loop
+ln -s .agent-guards "$AG284_HOME/.agent-guards"
+gh_no 'no python3 and a settings folder that cannot be followed' 'python3 is not on PATH' \
+  'gh issue comment 5 --body b'
+AG284_PATH=$PATH
+
 # ---------------------------------------------------------------------------
 requirement AG-284.12 <<'REQ'
 - text: A comparison that does not finish is refused before the timeout
@@ -784,6 +994,18 @@ tok "and so are the bypass guard's" 'yes' \
      b=$(ag284_limit no-git-hook-off.sh "^.*STOP='timeout -s KILL ([0-9]+)'$")
      r=$(ag284_timeout no-git-hook-off.sh)
      [ "$a" -lt "$b" ] && [ "$b" -lt "$r" ] && echo yes || echo "no: $a $b $r")"
+
+# The program's own alarm, in each guard, short in a copy.
+ag284_copy slow
+sed -i 's/^LIMIT = 20$/LIMIT = 1/;s/^def collect(line):$/&\n    time.sleep(5)/' \
+  "$AG284_HOOKS/env-guard/ghtext.py"
+sed -i 's/^LIMIT = 3$/LIMIT = 1/;s/^def problems(line, depth=0, hidden=()):$/&\n    __import__("time").sleep(3)/' \
+  "$AG284_HOOKS/env-guard/hookoff.py"
+# A write with no text, which no comparison stands behind.
+gh_no 'the gh guard runs out of its own time' 'did not finish within 1 s' 'gh issue edit 5 --add-label x'
+ag284_hook no-git-hook-off.sh 'git status'
+ag284_verdict 'the bypass guard runs out of its own time' 'did not finish within 1 s'
+AG284_HOOKS=$HOOKS
 
 # ---------------------------------------------------------------------------
 requirement AG-284.13 <<'REQ'
@@ -839,6 +1061,11 @@ for broken in folder config; do
   ag284_report
   holds "the report says it is refused ($broken)" "$AG284_OUT" 'gh text: REFUSED'
 done
+ag284_machine loop
+ln -s .agent-guards "$AG284_HOME/.agent-guards"
+req AG-284.13
+gh_no 'a settings folder that cannot be read is not one never set up' 'settings are missing' \
+  'gh issue comment 5 --body b'
 ag284_machine other-hooks
 ag284_env git config --global core.hooksPath /somewhere/else
 req AG-284.13

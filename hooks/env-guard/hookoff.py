@@ -14,9 +14,13 @@ permit; exit 2, refuse. It refuses:
   * changing the env guard's settings folder, ~/.agent-guards, and running its
     installer
 
+A command handed to a shell as text -- `bash -c`, `eval`, a here-document -- is
+read as one of these too.
+
 Nothing here prints any part of the command.
 """
 
+import fnmatch
 import json
 import os
 import re
@@ -68,6 +72,8 @@ LONG_VALUED = {
 }
 GLOBAL_VALUED = ("-C", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--attr-source")
 
+# Short options of `git clone` that take the rest of their word, or the next one.
+CLONE_VALUED = "bjou"
 CONFIG_OPTIONS = (
     "add", "all", "append", "blob", "bool", "bool-or-int", "bool-or-str", "comment", "default",
     "edit", "expiry-date", "file", "fixed-value", "get", "get-all", "get-color", "get-colorbool",
@@ -196,6 +202,40 @@ def git_command(invocation):
     return None, [], refused
 
 
+def clone_sets_the_key(args):
+    """Whether these arguments of `git clone` give the new repository a
+    core.hooksPath, which it keeps."""
+    for at, word in enumerate(args):
+        lead, shape = word.lead(), word.shape()
+        following = args[at + 1] if at + 1 < len(args) else None
+        value = None
+        if shape == "--":
+            return False
+        if lead.startswith("--"):
+            name, equals, _ = lead[2:].partition("=")
+            if len(name) > 1 and "config".startswith(name):
+                value = word.after(len(name) + 3) if equals else following
+        elif lead.startswith("-"):
+            for index, letter in enumerate(lead[1:], 1):
+                if letter == "c":
+                    value = word.after(index + 1) if index + 1 < len(shape) else following
+                    break
+                if letter in CLONE_VALUED:
+                    break
+        if value is not None and assigns_the_key(value):
+            return True
+    return False
+
+
+def gh_clone_sets_the_key(args):
+    """`gh repo clone` and its like hand git clone what follows `--`."""
+    shapes = [w.shape() for w in args]
+    if "--" not in shapes:
+        return False
+    at = shapes.index("--")
+    return bool({"clone", "fork"} & set(shapes[:at])) and clone_sets_the_key(args[at + 1:])
+
+
 def environment_of(invocation):
     """The variables that hide the user's configuration, as this command sets or
     unsets them for itself."""
@@ -238,8 +278,20 @@ def shell_assignments(invocation, command):
     return []
 
 
+def names_folder(part, parent, home):
+    """Whether a part of a path is the settings folder, or a pattern bash can
+    expand to it: one that begins with `.`, and that shows it means this folder
+    or stands in the home folder, where the folder is."""
+    if part == FOLDER:
+        return True
+    if not part.startswith(".") or not fnmatch.fnmatchcase(FOLDER, part):
+        return False
+    return re.split(r"[*?\[]", part)[0].startswith(".ag") or parent == os.path.normpath(home)
+
+
 def in_folder(line, at, word):
-    return FOLDER in line.path(at, word)[0].split("/")
+    parts = line.path(at, word.globbed())[0].split("/")
+    return any(names_folder(part, "/".join(parts[:i]), line.home) for i, part in enumerate(parts))
 
 
 def changes_folder(line, at, invocation):
@@ -286,8 +338,10 @@ def runs_installer(line, at, invocation):
     return False
 
 
-def problems(line):
-    found, assigned = [], []
+def problems(line, depth=0, hidden=()):
+    """Why the line is refused. `hidden` are the variables that hide the user's
+    configuration where the line is a shell's."""
+    found, assigned = [], [((), name) for name in hidden]
     for at, command in enumerate(line.commands):
         readings = line.readings[at]
         for redirect in command.redirects:
@@ -302,6 +356,15 @@ def problems(line):
                 found.append(FOLDER_REFUSAL)
             if runs_installer(line, at, invocation):
                 found.append(INSTALLER)
+            earlier = [name for scope, name in assigned if shellread.within(command.scope, scope)]
+            for text in shellread.payloads(invocation) if depth < shellread.WRAPPED else ():
+                try:
+                    inner = shellread.Line(text, line.words, line.places[at][0], line.home)
+                except shellread.Unreadable:
+                    continue
+                found += problems(inner, depth + 1, environment_of(invocation) + earlier)
+            if invocation.name == "gh" and gh_clone_sets_the_key(invocation.words[1:]):
+                found.append(CHANGES)
             if invocation.name != "git" and not invocation.name.startswith("git-"):
                 continue
             sub, args, refused = git_command(invocation)
@@ -309,12 +372,13 @@ def problems(line):
                 found.append(refused)
             if sub in NO_VERIFY and no_verify(sub, args):
                 found.append(SKIPS)
+            if sub == "clone" and clone_sets_the_key(args):
+                found.append(CHANGES)
             if sub == "config":
                 refused = config_changes(args)
                 if refused:
                     found.append(refused)
             if sub in COMMITS:
-                earlier = [name for scope, name in assigned if shellread.within(command.scope, scope)]
                 if environment_of(invocation) or earlier:
                     found.append("It sets HOME, XDG_CONFIG_HOME or GIT_CONFIG_GLOBAL for a git "
                                  "command that commits or pushes, which can hide core.hooksPath and "

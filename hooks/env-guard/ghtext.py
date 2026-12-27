@@ -16,6 +16,8 @@ from the names of subcommands and options known here, line numbers, the setting
 names the comparison gave, and a path the comparison found no value in.
 """
 
+import fnmatch
+import glob
 import json
 import os
 import re
@@ -41,6 +43,10 @@ FILE_LIMIT = 2 * 1024 * 1024
 HIDDEN_PATH = "<a path that holds a value>"
 UNKNOWN_OPTION = "it has an option this guard does not know, so what it sends cannot be read."
 USE_A_FILE = "Write the text to a file, in a call before this one, and name the file"
+MANY_WORDS = ('an argument is an array or "$@", which bash makes into as many words as it holds, '
+              "options among them. Write the arguments out.")
+UNQUOTED = ('an argument is not written in the command, and could carry options. Quote it, as "$N", '
+            "or write it out.")
 
 
 class Refused(Exception):
@@ -52,8 +58,10 @@ class Refused(Exception):
 class Piece:
     """A text that would be sent: what to call it, and its path if a file."""
 
-    def __init__(self, label, text, path=None, numbered=False):
+    def __init__(self, label, text, path=None, numbered=False, rewritten=False):
         self.label, self.text, self.path = label, text, path
+        # What the file holds now, where this command writes it first.
+        self.rewritten = rewritten
         self.numbered = numbered or path is not None or "\n" in text.rstrip("\n")
 
 
@@ -186,6 +194,29 @@ def not_text(key):
     return name in NOT_TEXT or bool(IDENTIFIER_FIELD.search(name))
 
 
+def address_holds_text_unwritten(word):
+    """Whether the query of an address has a value that is not written in the
+    command and is not one that names something."""
+    query, key, equals, unwritten = False, "", False, False
+    for part in word.parts + [shellread.Part("lit", "&")]:
+        value = part.value()
+        if value is None:
+            unwritten = query
+            continue
+        for character in value:
+            if not query:
+                query = character == "?"
+            elif character == "&":
+                if unwritten and not (equals and not_text(key)):
+                    return True
+                key, equals, unwritten = "", False, False
+            elif character == "=" and not equals and not unwritten:
+                equals = True
+            elif not equals:
+                key += character
+    return False
+
+
 # --- the text of one gh command ---------------------------------------------
 
 READS = ("cat", "head", "tail", "wc", "ls", "test", "[", "[[", "grep", "egrep", "fgrep", "rg",
@@ -197,15 +228,46 @@ READS = ("cat", "head", "tail", "wc", "ls", "test", "[", "[[", "grep", "egrep", 
 TREE_CHANGES = ("am", "apply", "checkout", "cherry-pick", "merge", "mv", "pull", "rebase",
                 "reset", "restore", "revert", "stash", "switch", "submodule", "worktree")
 OUTPUT_OPTIONS = ("-o", "--output", "--out", "--output-file", "--output-document", "-O")
+# The commands whose -o and -O are no output file: `grep -o "$pattern"`.
+NO_OUTPUT_OPTION = ("[", "[[", "egrep", "fgrep", "grep", "ls", "rg", "set", "test")
+# The gh commands that write files here: those that rewrite the work tree, and
+# those that download into a folder.
+GH_TREE_CHANGES = (("co",), ("pr", "checkout"), ("repo", "sync"))
+GH_DOWNLOADS = (("attestation", "download"), ("release", "download"), ("run", "download"))
 
 
 class Write:
-    """A file a command of this line writes: its path if certain, its name, and
-    the text written if the command holds it."""
+    """A file a command of this line writes: its path if certain, else the
+    pattern its name matches, and the text written if the command holds it."""
 
-    def __init__(self, at, path, name, content, append=False):
+    def __init__(self, at, path, name, content):
         self.at, self.path, self.name = at, path, name
-        self.content, self.append = content, append
+        self.content = content
+
+    def reaches(self, path):
+        if self.path:
+            return self.path == path
+        return fnmatch.fnmatchcase(os.path.basename(path), self.name)
+
+
+def name_pattern(word):
+    """The last name `word` spells, as a pattern: what is not written is `*`, and
+    an unquoted glob stays one."""
+    spelled = "".join("*" if p.value() is None else p.value() for p in word.globbed().parts)
+    return spelled.rstrip("/").rsplit("/", 1)[-1]
+
+
+def gh_words(invocation):
+    """The words of a gh command that are no option, past -R and its like."""
+    found, args, at = [], invocation.words[1:], 0
+    while at < len(args):
+        shape = args[at].shape()
+        at += 1
+        if shape in ("-R", "--repo", "--hostname"):
+            at += 1
+        elif not shape.startswith("-"):
+            found.append(shape)
+    return found
 
 
 def only_reads(invocation):
@@ -241,10 +303,14 @@ def written_by(line, at):
     name = invocation.name if invocation else ""
     args = invocation.words[1:] if invocation else []
 
-    def write(word, content=None, append=False):
+    def write(word, content=None):
         path, certain = line.path(at, word)
-        writes.append(Write(at, os.path.realpath(path) if certain else None,
-                            os.path.basename(path), content, append))
+        if certain:
+            writes.append(Write(at, os.path.realpath(path), os.path.basename(path), content))
+        elif word.value() is None or word.globs():
+            writes.append(Write(at, None, name_pattern(word), content))
+        else:
+            writes.append(Write(at, None, glob.escape(os.path.basename(path)), content))
 
     for redirect in command.redirects:
         target = redirect.writes()
@@ -258,16 +324,20 @@ def written_by(line, at):
                 content = " ".join(a.value() for a in args)
             elif name == "tee":
                 content = fed(command)
-        write(target, content, redirect.op in (">>", "&>>"))
+        write(target, content)
     plain = [a for a in args if not a.shape().startswith("-")]
     if name == "tee":
         for target in plain:
-            write(target, fed(command), any(a.value() in ("-a", "--append") for a in args))
+            write(target, fed(command))
     elif name in ("cp", "mv", "ln", "install", "rsync") and len(plain) > 1:
-        write(plain[-1])
+        # A target that ends in `/` is a folder, and only what goes into it is
+        # written.
+        if not plain[-1].shape().endswith("/"):
+            write(plain[-1])
         for source in plain[:-1]:
-            write(shellread.Word(plain[-1].parts + [shellread.Part(
-                "lit", "/" + os.path.basename(source.shape()))]))
+            tail = source.parts if source.value() is None else [
+                shellread.Part("lit", os.path.basename(source.shape()), source.quoted())]
+            write(shellread.Word(plain[-1].parts + [shellread.Part("lit", "/")] + tail))
     elif name in ("sed", "perl") and any(re.match(r"-[A-Za-z]*i|--in-place", a.shape()) for a in args):
         for target in plain:
             write(target)
@@ -277,6 +347,8 @@ def written_by(line, at):
                 write(a.after(3))
     for index, a in enumerate(args):
         shape = a.shape()
+        if name in NO_OUTPUT_OPTION:
+            break
         if shape in OUTPUT_OPTIONS and index + 1 < len(args):
             write(args[index + 1])
         elif shape.startswith(("--output=", "--out=", "--output-file=", "--output-document=")):
@@ -293,6 +365,7 @@ class Gh:
         self.command = invocation.command
         self.pieces, self.problems = [], []
         self.name = "gh"
+        self.writing = False
 
     def problem(self, reason):
         self.problems.append("%s: %s" % (self.name, reason))
@@ -328,7 +401,7 @@ class Gh:
         """The writes of this line that reach `path`."""
         name = os.path.basename(path)
         real = os.path.realpath(path)
-        found = [w for w in self.writes if (w.path == real if w.path else w.name == name)]
+        found = [w for w in self.writes if w.reaches(real)]
         for at in range(self.at):
             readings = self.line.readings[at]
             if not readings:
@@ -336,6 +409,9 @@ class Gh:
             invocation = readings[0]
             if invocation.name == "git":
                 if self.git_can_write(at, invocation, real):
+                    found.append(Write(at, None, name, None))
+            elif invocation.name == "gh":
+                if self.gh_can_write(at, invocation, real):
                     found.append(Write(at, None, name, None))
             elif not only_reads(invocation) and any(name in text for text in
                                                     self.mentions(at, invocation)):
@@ -356,6 +432,40 @@ class Gh:
             index += 2 if shape in ("-C", "-c") else 1
         if index >= len(args) or args[index].value() not in TREE_CHANGES:
             return False
+        return self.in_tree(folder, moved, path)
+
+    def gh_can_write(self, at, invocation, path):
+        """Whether this gh command writes where `path` is: the work tree it runs
+        in, or the folder it downloads into."""
+        words = gh_words(invocation)
+        folder, moved = self.line.places[at]
+        if tuple(words[:1]) in GH_TREE_CHANGES or tuple(words[:2]) in GH_TREE_CHANGES:
+            return self.in_tree(folder, moved, path)
+        if tuple(words[:2]) not in GH_DOWNLOADS:
+            return False
+        args = invocation.words[1:]
+        shapes = [a.shape() for a in args]
+        # One file, named: written_by has it.
+        if any(s in ("-O", "--output") or s.startswith("--output=") for s in shapes):
+            return False
+        named = False
+        for index, word in enumerate(args):
+            shape = shapes[index]
+            if shape in ("-D", "--dir") and index + 1 < len(args):
+                word = args[index + 1]
+            elif shape.startswith("--dir="):
+                word = word.after(len("--dir="))
+            else:
+                continue
+            if word.value() is None:
+                return True
+            folder, named = shellread.joined(folder, word, self.line.home), True
+        # A folder the download names need not exist yet; one a `cd` moved to
+        # that does not is one that cannot be told.
+        return path.startswith(os.path.realpath(folder) + os.sep) or (
+            not named and moved and not os.path.isdir(folder))
+
+    def in_tree(self, folder, moved, path):
         tree = work_tree(folder)
         if tree is None:
             # Where the command moved to cannot be told, so neither can its tree.
@@ -386,9 +496,8 @@ class Gh:
                                 "write the file in one and send it in the next." % label)
         for other in written:
             self.pieces.append(Piece(label + ", as this command writes it", other.content, numbered=True))
-        # Overwritten first and not appended to, what is there now is not sent.
-        if written and all(w.at < self.at for w in written) and not any(w.append for w in written):
-            return None
+        # What the file holds now is compared too: a write that stands first may
+        # never run -- after `&&`, in an `if`, a function, the background.
         candidates = [path] + [os.path.join(folder, word.value()) for folder in folders]
         texts = []
         for candidate in candidates:
@@ -408,7 +517,7 @@ class Gh:
         if not texts and not written:
             return self.problem("the file %s names is missing. %s." % (label, USE_A_FILE))
         for candidate, text in texts:
-            self.pieces.append(Piece(label, text, path=candidate))
+            self.pieces.append(Piece(label, text, path=candidate, rewritten=bool(written)))
         return None
 
     # --- options ----------------------------------------------------
@@ -469,10 +578,17 @@ class Gh:
         if parsed is None:
             return
         positionals, options = parsed
-        dynamic = [w for w in positionals if w.value() is None and not w.quoted()]
-        if len(positionals) > spec["positionals"] and (dynamic or spec["positionals"] == 0) \
-                and any(w.value() is None for w in positionals):
+        self.writing = True
+        if any(w.spreads() for w in args):
+            self.problem(MANY_WORDS)
+        dynamic = [w for w in positionals if w.value() is None and w.splits()]
+        if len(positionals) > spec["positionals"] and any(w.value() is None for w in positionals):
             self.problem("an argument is not written in the command, and could carry options.")
+        elif dynamic and (not any(name not in ("repo", "help") for name, _, _ in options)
+                          or spec["positionals"] == MANY and positionals[0].value() is not None):
+            # An unquoted variable may stand where a number goes, when the
+            # command's own options say what it writes.
+            self.problem(UNQUOTED)
         for name, kind, value in options:
             label = "--" + name
             if kind == "unknown":
@@ -507,6 +623,9 @@ class Gh:
                 if "#" in asset.shape():
                     label = asset.after(asset.shape().index("#") + 1)
                     self.inline("an asset's label", label, "a label written in the command")
+                elif asset.parts[-1].value() is None:
+                    self.problem("an asset is not written to its end, and could carry a label after "
+                                 "`#`. Write its file name out.")
 
     def template_folders(self):
         folder = work_tree(self.line.places[self.at][0])
@@ -524,8 +643,15 @@ class Gh:
         if parsed is None:
             return
         positionals, options = parsed
-        if len(positionals) > 1 and any(w.value() is None for w in positionals):
+        # Before the method is asked: an option that makes it a write can be in
+        # what is not written.
+        if any(w.spreads() for w in args):
+            self.problem(MANY_WORDS)
+        elif len(positionals) > 1 and any(w.value() is None for w in positionals):
             self.problem("an argument is not written in the command, and could carry options.")
+        elif any(w.splits() and all(p.value() is None for p in w.parts) for w in positionals):
+            # `$ARGS`, and not `$R/issues`, which is an address.
+            self.problem(UNQUOTED)
         fields, inputs, method = [], [], None
         for name, kind, value in options:
             if kind == "method" and value is not None:
@@ -545,9 +671,12 @@ class Gh:
         endpoint = positionals[0] if positionals else shellread.Word()
         if endpoint.shape().strip("/") == "graphql" and not self.mutates(fields, inputs):
             return
+        self.writing = True
         query = endpoint.shape().partition("?")[2]
         if query:
             self.pieces.append(Piece("the query of the address", query))
+        if address_holds_text_unwritten(endpoint):
+            self.unwritten("a value in the query of the address", "-F name=@file")
         for kind, word in fields:
             self.field(kind, word)
         for word in inputs:
@@ -650,6 +779,28 @@ def collect(line):
     return pieces, list(dict.fromkeys(problems))
 
 
+def wraps_a_write(line, depth=0):
+    """Whether a shell or eval of this line is handed a gh write as text."""
+    if depth >= shellread.WRAPPED:
+        return False
+    for at, readings in enumerate(line.readings):
+        for invocation in readings:
+            for text in shellread.payloads(invocation):
+                try:
+                    inner = shellread.Line(text, line.words, line.places[at][0], line.home)
+                except shellread.Unreadable:
+                    continue
+                for number, found in enumerate(inner.readings):
+                    if found and found[0].name == "gh":
+                        gh = Gh(inner, number, found[0], [])
+                        gh.look()
+                        if gh.writing:
+                            return True
+                if wraps_a_write(inner, depth + 1):
+                    return True
+    return False
+
+
 # --- the comparison ---------------------------------------------------------
 
 def encoded(text):
@@ -732,6 +883,9 @@ def report(found, hidden, guard_dir):
         print(entry, file=sys.stderr)
     if len(seen) > 40:
         print("  and %d more" % (len(seen) - 40), file=sys.stderr)
+    if any(piece.rewritten for piece, _, _ in found):
+        print("This command writes that file before sending it, and the write may never run. Write "
+              "it in one call and send it in the next.", file=sys.stderr)
     print("Take the value out. If it is public, its owner can add an exception in %s."
           % os.path.join(guard_dir, "settings.json"), file=sys.stderr)
 
@@ -755,7 +909,7 @@ def check(arguments, deadline):
     except shellread.Unreadable as error:
         raise Refused("the command could not be read: %s." % error)
     pieces, problems = collect(line)
-    if "--wrapped" in arguments:
+    if "--wrapped" in arguments or wraps_a_write(line):
         problems.append("a gh write inside a shell wrapper is refused, because its text cannot be "
                         "read through the quoted payload. Run it unwrapped.")
     if not pieces and not problems:
