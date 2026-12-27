@@ -797,6 +797,9 @@ def payloads(invocation):
         if shape.startswith("--"):
             at += 2 if shape in ("--init-file", "--rcfile") else 1
             continue
+        if "n" in shape:
+            # -n reads the commands and runs none.
+            return []
         given = given or "c" in shape
         standard = standard or "s" in shape
         at += 2 if shape[-1] in "oO" else 1

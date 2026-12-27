@@ -1786,6 +1786,7 @@ env-read-array-comment%env-guard/shellread.py%s/^                    if self\.pe
 env-read-braces-not-expanded%env-guard/shellread.py%s/^                    command\.words\.extend(braced(word))$/                    command.words.append(word)/%AG-284.1 AG-284.7 AG-284.9%caught
 env-read-braces-unbounded%env-guard/shellread.py%s/^        if len(out) + len(left) > BRACED:$/        if False:/%AG-284.4%caught
 env-read-shell-payload-not-taken%env-guard/shellread.py%s/^    if invocation\.name not in SHELLS:$/    if True:/%AG-284.15%caught
+env-read-shell-syntax-check-judged%env-guard/shellread.py%s/^        if "n" in shape:$/        if False:/%AG-284.15%caught
 env-read-c-in-a-cluster%env-guard/shellread.py%s/^        given = given or "c" in shape$/        given = given or shape == "-c"/%AG-284.15%caught
 env-read-shell-option-value%env-guard/shellread.py%s/^        at += 2 if shape\[-1\] in "oO" else 1$/        at += 1/%AG-284.15%caught
 env-read-shell-standard-input%env-guard/shellread.py%s/^    fed = \[r\.text() or r\.body .*$/    fed = []/%AG-284.15%caught
