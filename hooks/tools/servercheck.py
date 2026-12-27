@@ -301,24 +301,28 @@ ASCII_LOWER = envcompare.ASCII_LOWER
 # WHAT IN BRACES IS NO SLOT, a short list: {% %} and {# #}, a {{ }} that opens
 # as a block or a comment of a template, a JSON object or a dict by its quoted
 # key, and a pattern's counter. Each takes nothing from a name behind it.
+# {0} alone is a format string's slot: a counter of one number stands straight
+# behind the bracket it counts. One that more of a label follows, as in
+# prod[0-9]{2}-sql, is a part of that label and no name's start.
 # Everything else in braces is a slot: an expression can be written in more ways
 # than a pattern knows. The keyword test is asked behind the blank of one
 # repeat, which gives nothing back that another could take.
-KEYWORDS = r"if|else|elif|with|range|for|define|block|end(?:if|for|with|block|macro|call|filter|raw|set|unless|each)?"
+KEYWORDS = r"if|else|elif|elseif|with|range|for|define|block|end(?:if|for|with|block|macro|call|filter|raw|set|unless|each)?"
 TAGGED = re.compile(
     r"\{[%#]"
-    r"|\$?\{\{[-~\s]*(?:[#/^!]|(?:" + KEYWORDS + r")(?![\w.\[(:!|/-]))"
+    r"|\$?\{\{[-~\s]*(?:[#/^!>]|(?:" + KEYWORDS + r")(?![\w.\[(:!|/-]))"
     r"|\{\s*(?:\"[^\"\n]{0,100}\"|'[^'\n]{0,100}')\s*:"
-    r"|\{[0-9]+(?:,[0-9]*)?\}")
+    r"|(?:\{[0-9]+,[0-9]*\}|(?<=[\])])\{[0-9]+\})(?![\w-])")
 # A dotted name a slot gives for when it is not filled, which is what stands
 # there. In code it is written in quotes. Without them only ${NAME:name} and
-# ${env:N,name} say it, at the start of the slot; in ${self:a.b} the colon names
-# where a reference is read from.
+# ${env:N,name}, with a colon too and behind oc., say it, at the start of the
+# slot, each item of a list on its own; in ${self:a.b} the colon names where a
+# reference is read from.
 FALLBACK = r"((?:[\w-]+\.)+[\w-]+)(?![\w.\[(-])"
 QUOTED_FALLBACK = re.compile(r"(?::[-=?]?|,|\|\||\?\?|\bor\b|\belse\b|\bdefault\b)\s*\(?\s*[\"'`]" + FALLBACK)
 BARE_FALLBACK = re.compile(
-    r"\$\{(?:env:[\w.-]{1,80}\s*,"
-    r"|(?!(?:env|self|opt|ssm|file|cf|sls|aws|sys|var|param):)[A-Za-z_][\w.-]{0,80}:[-=?]?)\s*" + FALLBACK)
+    r"\$\{(?:(?:oc\.)?env:[\w.-]{1,80}\s*(?:,|:[-=?]?)"
+    r"|(?!(?:oc\.env|env|self|opt|ssm|file|cf|sls|aws|sys|var|param):)[A-Za-z_][\w.-]{0,80}:[-=?]?)")
 # {one.name,another.name}, as a shell expands it.
 LISTED = re.compile(r"\{\s*(?:[\w-]+\.)+[\w-]+(?:\s*,\s*(?:[\w-]+\.)+[\w-]+)+\s*\}")
 # A slot in a port's place is the port where its name says so; $ummer is not.
@@ -329,8 +333,12 @@ def fallbacks(text):
     """The names a brace form gives for what stands there."""
     if LISTED.fullmatch(text):
         return [name.strip() for name in text[1:-1].split(",")]
+    out = QUOTED_FALLBACK.findall(text)
     bare = BARE_FALLBACK.match(text)
-    return QUOTED_FALLBACK.findall(text) + ([bare.group(1)] if bare else [])
+    if bare:
+        items = (re.match(FALLBACK, item.lstrip()) for item in text[bare.end():].rstrip("}").split(","))
+        out.extend(item.group(1) for item in items if item)
+    return out
 
 
 def marked_inside(text, how):
@@ -360,7 +368,7 @@ def address_slot(match):
     if names:
         return ",".join(names)
     # What stands on each side of a tag is a server of its own, as in a list.
-    if TAGGED.match(text):
+    if TAGGED.match(match.string, match.start()):
         return ","
     if match.string[match.start() - 1:match.start()] == ":" and PORT_NAMED.search(text):
         return PORT_HOLE
@@ -373,7 +381,7 @@ def name_slot(match):
     if text:
         return text
     # What a tag or an object holds is text, the slots in it marked.
-    if TAGGED.match(match.group()):
+    if TAGGED.match(match.string, match.start()):
         return marked_inside(match.group(), name_slot)
     # <host>name and [x]name are a tag and a label, with the name behind them.
     first = match.group()[0]
@@ -700,7 +708,9 @@ def closed(token, quote, behind_backslash, bracket):
 
 
 def servers(authority):
-    return [part for part, kind, _ in envcompare.authority_parts(authority) if kind == "server"]
+    # A port's marker that stands in a host is a slot like any other there.
+    return [part.replace(PORT_HOLE, HOLE)
+            for part, kind, _ in envcompare.authority_parts(authority) if kind == "server"]
 
 
 def authority_of(text):

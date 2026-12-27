@@ -432,6 +432,9 @@ each with a reason. Read the order for using it there first.
 - A key looked up in a slot by a dotted name, such as
   `{cfg.get('database', 'db.host')}`, cannot be told from a default, and is
   reported.
+- A name straight behind some braces, with nothing between, can pass: a shell
+  list of plain words, `db-{a,b}.`, a JSON object with escaped quotes, and a
+  `{{ $name := … }}` of a template.
 - In a password that is not percent-encoded, as an address requires, a few
   shapes hide the server: digits followed by `/`, `?` or `#`, which read as a
   port; a bracket in a user name, or a `)` in a password inside `$( )`; and the

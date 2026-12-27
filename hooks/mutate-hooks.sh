@@ -1574,7 +1574,7 @@ server-check-project-id-unread%tools/servercheck.py%s/out\.append((PROJECT, (mat
 server-check-exceptions-not-applied%tools/servercheck.py%s/findings = \[f for f in findings if not excepted\.intersection(f\[3\])\]/findings = list(findings)/%AG-283.7%caught
 server-check-html-end-tag-closes-nothing%tools/servercheck.py%s/or TAG\.match(token, start)):/or False):/%AG-283.4%caught
 server-check-line-not-decoded%tools/servercheck.py%s/read = reading(line)/read = line/%AG-283.2 AG-283.3%caught
-server-check-escaped-slash-unread%tools/servercheck.py%s/return mark/return match.group()/%AG-283.2%caught
+server-check-escaped-slash-unread%tools/servercheck.py%s/return mark$/return match.group()/%AG-283.2%caught
 server-check-slot-swallows-a-name%tools/servercheck.py%s/if address_findings(read) or hosted_findings(read, read):/if False:/%AG-283.3%caught
 server-check-tag-read-as-a-slot%tools/servercheck.py%s/return " " if first in "<\[" and match\.string\[match\.end():match\.end() + 1\]\.isalnum() else HOLE/return HOLE/%AG-283.3%caught
 server-check-company-domain-unmasked%tools/servercheck.py%s/parts\.add(labels\[-3 if second else -2\])/pass/%AG-283.5%caught
@@ -1661,15 +1661,15 @@ server-check-shared-direction-region-not-read%tools/servercheck.py%s/|(?:us|eu|a
 server-check-shared-redns-not-read%tools/servercheck.py%s/|redns//%AG-283.4%caught
 server-check-shared-cloud-region-not-read%tools/servercheck.py%s/"|(?:aws|gcp|azure)-(\.+)")/"")/%AG-283.4%caught
 server-check-any-cloud-word-is-shared%tools/servercheck.py%s/return is_region(label) or bool(found) and (not found\.group(1) or is_region(found\.group(1)))/return is_region(label) or bool(found)/%AG-283.3%caught
-server-check-tag-keyword-behind-a-blank-unread%tools/servercheck.py%s/\[-~\\s\]\*(?:\[#\/\^!\]/[-~]*(?:[#\/^!]/%AG-283.3%caught
+server-check-tag-keyword-behind-a-blank-unread%tools/servercheck.py%s/\[-~\\s\]\*(?:\[#\/\^!>\]/[-~]*(?:[#\/^!>]/%AG-283.3%caught
 server-check-tag-if-unlisted%tools/servercheck.py%s/KEYWORDS = r"if|/KEYWORDS = r"/%AG-283.3%caught
 server-check-endpoint-read-as-a-tag%tools/servercheck.py%s/end(?:if|for|with|block|macro|call|filter|raw|set|unless|each)?"/end\\w*"/%AG-283.4%caught
-server-check-tag-before-a-name-is-a-slot%tools/servercheck.py%s/if TAGGED\.match(match\.group()):/if False:/%AG-283.3%caught
+server-check-tag-before-a-name-is-a-slot%tools/servercheck.py%/^def name_slot/,+9s/if TAGGED\.match(match\.string, match\.start()):/if False:/%AG-283.3%caught
 server-check-tag-between-servers-joins-them%tools/servercheck.py%s/return ","$/return HOLE/%AG-283.2%caught
-server-check-quoted-fallback-unread%tools/servercheck.py%s/return QUOTED_FALLBACK\.findall(text) + (/return [] + (/%AG-283.2%caught
-server-check-bare-fallback-unread%tools/servercheck.py%s/(\[bare\.group(1)\] if bare else \[\])/[]/%AG-283.2%caught
-server-check-reference-namespace-read-as-default%tools/servercheck.py%s/(?!(?:env|self|opt|ssm|file|cf|sls|aws|sys|var|param):)/(?!env:)/%AG-283.4%caught
-server-check-colon-outside-a-variable-read-as-default%tools/servercheck.py%s/r"\\\$\\{(?:env:/r"\\$?\\{(?:env:/%AG-283.4%caught
+server-check-quoted-fallback-unread%tools/servercheck.py%s/out = QUOTED_FALLBACK\.findall(text)/out = []/%AG-283.2%caught
+server-check-bare-fallback-unread%tools/servercheck.py%s/bare = BARE_FALLBACK\.match(text)/bare = None/%AG-283.2%caught
+server-check-reference-namespace-read-as-default%tools/servercheck.py%s/(?!(?:oc\\\.env|env|self|opt|ssm|file|cf|sls|aws|sys|var|param):)/(?!env:)/%AG-283.4%caught
+server-check-colon-outside-a-variable-read-as-default%tools/servercheck.py%s/r"\\\$\\{(?:(?:oc/r"\\$?\\{(?:(?:oc/%AG-283.4%caught
 server-check-listed-names-unread%tools/servercheck.py%s/if LISTED\.fullmatch(text):/if False:/%AG-283.2%caught
 server-check-call-read-as-a-fallback%tools/servercheck.py%s/(?!\[\\w\.\\\[(-\])"/"/%AG-283.4%caught
 server-check-any-slot-is-a-port%tools/servercheck.py%s/and PORT_NAMED\.search(text):/and text:/%AG-283.2%caught
@@ -1680,18 +1680,27 @@ server-check-slot-glued-to-a-database-port-read-on%tools/servercheck.py%s/|\[\\w
 server-check-slot-glued-to-a-port-behind-a-slot-read-on%tools/servercheck.py%/^SLOTTED = /,+1s/ue001)\\ue000\*)?/ue001))?/%AG-283.4%caught
 server-check-fallback-behind-else-unread%tools/servercheck.py%/^QUOTED_FALLBACK = /s/|\\belse\\b//%AG-283.2%caught
 server-check-fallback-in-backticks-unread%tools/servercheck.py%/^QUOTED_FALLBACK = /s/`\]" + FALLBACK/]" + FALLBACK/%AG-283.2%caught
-server-check-brace-read-by-a-backtracking-pattern%tools/servercheck.py%s/if TAGGED\.match(match\.group()):/if TAGGED.match(match.group()) or re.fullmatch(r"\\{a(?::|.(?<=:))*@", match.group()):/%AG-283.10%caught
+server-check-brace-read-by-a-backtracking-pattern%tools/servercheck.py%/^def name_slot/,+9s/if TAGGED\.match(match\.string, match\.start()):/if TAGGED.match(match.string, match.start()) or re.fullmatch(r"\\{a(?::|.(?<=:))*@", match.group()):/%AG-283.10%caught
 server-check-tag-statement-unread%tools/servercheck.py%s/r"\\{\[.#\]"/r"\\{#"/%AG-283.3%caught
 server-check-tag-comment-of-jinja-unread%tools/servercheck.py%s/r"\\{\[.#\]"/r"\\{\\x25"/%AG-283.3%caught
-server-check-tag-section-marks-unread%tools/servercheck.py%s/(?:\[#\/\^!\]|/(?:#|/%AG-283.3%caught
+server-check-tag-section-marks-unread%tools/servercheck.py%s/(?:\[#\/\^!>\]|/(?:#|/%AG-283.3%caught
 server-check-tag-behind-a-dollar-unread%tools/servercheck.py%s/r"|\\\$?\\{\\{/r"|\\{\\{/%AG-283.3%caught
 server-check-tag-object-unread%tools/servercheck.py%s/)\\s\*:"/)\\s*@:"/%AG-283.3%caught
-server-check-tag-counter-unread%tools/servercheck.py%s/r"|\\{\[0-9\]+/r"|\\{@[0-9]+/%AG-283.3%caught
+server-check-tag-counter-unread%tools/servercheck.py%s/r"|(?:\\{\[0-9\]+,/r"|(?:\\{@[0-9]+,/%AG-283.3%caught
 server-check-slot-inside-a-tag-not-marked%tools/servercheck.py%s/return marked_inside(match\.group(), name_slot)/return match.group()/%AG-283.4%caught
 server-check-word-port-read-as-a-slot%tools/servercheck.py%s/:\\ue001\\ue000\*|host:port"/:(?:\\ue001|port)\\ue000*|host:port"/%AG-283.2%caught
 server-check-words-host-port-read-on%tools/servercheck.py%s/|host:port", re\.IGNORECASE)/", re.IGNORECASE)/%AG-283.4%caught
 server-check-port-slot-not-a-server%tools/servercheck.py%s/(?:(?:\[0-9\]+|port|\\ue001)\\ue000\*|/(?:(?:[0-9]+|port)\\ue000*|/%AG-283.4%caught
-server-check-env-default-without-quotes-unread%tools/servercheck.py%s/(?:env:\[\\w\.-\]{1,80}\\s\*,"/(?:env@"/%AG-283.2%caught
+server-check-env-default-without-quotes-unread%tools/servercheck.py%s/(?:(?:oc\\\.)?env:\[/(?:env@[/%AG-283.2%caught
+server-check-counter-of-one-number-read-anywhere%tools/servercheck.py%s/(?<=\[\\\])\])//%AG-283.4%caught
+server-check-counter-behind-a-bracket-unread%tools/servercheck.py%s/(?<=\[\\\])\])/(?<=@)/%AG-283.3%caught
+server-check-counter-inside-a-label-cuts-it%tools/servercheck.py%s/(?!\[\\w-\])")/")/%AG-283.4%caught
+server-check-tag-elseif-unlisted%tools/servercheck.py%s/|elseif|/|/%AG-283.3%caught
+server-check-tag-partial-unread%tools/servercheck.py%s/(?:\[#\/\^!>\]/(?:[#\/^!]/%AG-283.3%caught
+server-check-env-default-with-a-colon-unread%tools/servercheck.py%s/(?:,|:\[-=?\]?)/,/%AG-283.2%caught
+server-check-oc-env-default-unread%tools/servercheck.py%s/(?:(?:oc\\\.)?env:/(?:env:/%AG-283.2%caught
+server-check-list-default-read-as-one-item%tools/servercheck.py%s/\.rstrip("}")\.split(","))/.rstrip("}").split(";"))/%AG-283.2%caught
+server-check-port-marker-in-a-host-kept%tools/servercheck.py%s/part\.replace(PORT_HOLE, HOLE)/part/%AG-283.4%caught
 selftest-anchor-that-matches-nothing%lib/command-scan.sh%s/CS_NO_SUCH_VARIABLE_IS_DEFINED_HERE/x/%FR-4%did-not-apply
 selftest-registered-against-the-wrong-requirement%lib/command-scan.sh%/^CS_WRAP_OPTION_WORDS=/s/nohup|//%GH-100%survived
 MUTATIONS

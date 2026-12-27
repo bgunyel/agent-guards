@@ -164,9 +164,10 @@ requirement AG-283.2 <<'REQ'
   ends nothing. A quote with the string going on behind it, joined to another,
   closes nothing. A name a slot gives for when it is not filled is what stands
   there: a dotted name in quotes behind a colon, a comma, `||`, `??`, `or`,
-  `else` or `default`, without quotes only in `${NAME:name}` and
-  `${env:N,name}` at the start of the slot, and each name of a list a shell
-  expands. What stands on each side of a tag is a server of its own. A slot
+  `else` or `default`, without quotes only in `${NAME:name}`,
+  `${env:N,name}`, `${env:N:name}` or `${env:N:-name}` and the same behind
+  `oc.`, at the start of the slot and each item of a list there, and each name
+  of a list a shell expands. What stands on each side of a tag is a server of its own. A slot
   joined to a port is part of the port, and a slot alone in a port's place is
   the port where its name says so: a password may start like a variable, and
   the word `port` behind a user is a password's.
@@ -339,8 +340,9 @@ requirement AG-283.3 <<'REQ'
   that looks like a placeholder and holds what a rule would find is no
   placeholder, and a tag or a label in front of a name is none. Nor is what is
   a tag of a template, `{% %}`, `{# #}` or a `{{ }}` that opens with a keyword,
-  `#`, `/`, `^`, `!` or `/*`, a JSON object or a dict by its quoted key, or a
-  pattern's counter such as `{1,20}`. A `*.` or a
+  `#`, `/`, `^`, `!`, `>` or `/*`, a JSON object or a dict by its quoted key,
+  or a pattern's counter, `{n,m}`, `{n,}` or `{n}` behind a `]` or a `)`, where
+  no more of a label follows it. `{0}` alone is a slot. A `*.` or a
   pattern's quantifier in front of a name adds no label, and names nobody only
   in front of what is nobody's: a region, a cell, a letter or a word of the
   service. A backslash
@@ -771,6 +773,37 @@ ag283_case - 'a name in code behind ??' 'redis://${process.env.REDIS_HOST ?? con
 ag283_case - 'a name in code in a ternary' 'redis://${x ? a.redis : config.redis.host}:6379'
 ag283_case - 'a file a reference is read from' 'redis://${file(./c.json):db.host}:6379'
 ag283_batch expressions 'an expression in braces'
+
+# THE SHORT LISTS THEMSELVES (review round 7 of PR #293).
+# {0} alone is a format string's slot, and a counter is told from it.
+req AG-283.4
+AG283_KV=redis${o}cache${o}windows${o}net
+ag283_case - 'a format slot inside a label' "\"https://{0}-kv${o}$AG283_KV\""
+ag283_case - 'a format slot as the first label' "redis://{0}${o}$AG283_DOM:6379"
+ag283_case - 'a format slot in front of a domain of a provider' "Server={0}${o}$AG283_AZ;"
+ag283_case - 'two format slots and one inside a label' "mongodb+srv://{0}:{1}@{2}-shard${o}abc12${o}mongodb${o}net"
+ag283_case - 'a counter a label goes on behind' "^prod[0-9]{2}-sql${q}.database${q}.windows${q}.net\$"
+# A port's marker that stands where a host does is a slot there, and ends nothing.
+ag283_case - 'a slot named port as the first label' "redis://:\${REDIS_PORT}${o}$AG283_DOM:6379/0"
+ag283_batch format 'a format string'
+
+req AG-283.3
+ag283_case 2 'a name behind a counter of one number' "[a-z]{2}${q}.$AG283_RDS"
+ag283_case 2 'a name behind a counter behind a group' "(x|y){3}${q}.$AG283_RDS"
+ag283_case 2 'a name behind a partial of Handlebars' "{{> partial }}$AG283_W"
+ag283_case 2 'a name behind an elseif of Azure Pipelines' "\${{ elseif eq(x,'y') }}$AG283_W"
+ag283_batch counted 'a name behind a counter or a tag'
+
+# A DEFAULT WITHOUT QUOTES, as OpenTelemetry, Log4j, Hydra and Spring write it,
+# and every item of a list there.
+req AG-283.2
+ag283_case 1 'a server a slot for the port of zero takes nothing from' "redis://$AG283_P:{0}/0?x=a@localhost"
+ag283_case 1 'a default of env with :-' "redis://\${env:REDIS_HOST:-$AG283_P}:6379"
+ag283_case 1 'a default of env with a colon' "jdbc:postgresql://\${env:DB_HOST:$AG283_P}:5432/app"
+ag283_case 1 'a default of oc.env' "redis://\${oc.env:REDIS_HOST,$AG283_P}:6379/0"
+ag283_case 1 'the second server of a list in a default' "jdbc:postgresql://\${DB_HOSTS:localhost:5432,$AG283_P:5432}/app"
+ag283_case 1 'and behind a server with no dot' "redis://\${REDIS_NODES:cache1:6379,$AG283_P:6379}"
+ag283_batch listdef 'a list in a default'
 
 # --- what is read -----------------------------------------------------------
 
@@ -1398,6 +1431,18 @@ tok 'a valid key leaves the hooks their verdicts' 'exit 0' \
 AG283_DOC="$SUITE_DIR/../docs/configuration.md"
 written 'the configuration document gives the key' "$AG283_DOC" 'server_exceptions'
 written 'and the order for using it' "$(prose "$AG283_DOC")" 'first update the installed plugin'
+
+req AG-283.2
+# Every server of such a list is named, so that excepting one does not pass the
+# other.
+ag283_repo two
+ag283_file two a.txt "redis://\${REDIS_NODES:$AG283_P:6379,two${o}$AG283_IO:6379}"
+ag283_config two "$(ag283_except "$AG283_P")"
+ag283_run two
+ag283_finds 'the other server of a list in a default, the first excepted' 'a.txt:1' 1
+ag283_config two "$(ag283_except "$AG283_P" "two${o}$AG283_IO")"
+ag283_run two
+tok 'and excepting both passes the list' 'exit 0' "exit $AG283_ST"
 
 # --- the workflow ------------------------------------------------------------
 
