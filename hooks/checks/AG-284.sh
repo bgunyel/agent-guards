@@ -24,7 +24,7 @@ AG284_OUT=
 AG284_ST=
 AG284_BROKEN=
 # Every value and part of one that no output may hold.
-AG284_SECRETS=(tok-made-up-4f7a9c21 Pw-Made-Up-8f3k2 db.example.invalid app_user_q7
+AG284_SECRETS=(tok-made-up-4f7a9c21 Pw-Made-Up-8f3k2 db.example.invalid app_user_q7 orders_q7
   cache.other.example.invalid)
 V=db.example.invalid
 

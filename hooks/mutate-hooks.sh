@@ -646,14 +646,19 @@ TOOLING='^(check-hooks[.]sh|mutate-hooks[.]sh|checks/([^/.][^/]*|[.][^/.][^/]*|[
 # 1.6 and 2.2: 411 s, 460 s, 449 s, each with 8641 check results on its
 # matrix line. The slowest is carried, and the size moves with it. The rate
 # under load was not taken again, and still stands on PR #260's runs.
-MEASURED_SECONDS_PER_RUN=460
+# RE-MEASURED on AG-284, whose checks took the suite past a quarter over 8641 and
+# turned the staleness check red: three full runs on that branch, at load
+# averages of 2.7, 2.5 and 2.4: 792 s, 799 s and 665 s, the last with 11820 check
+# results on its matrix line and the first two with 18 fewer. The slowest is
+# carried. The rate under load was not taken again.
+MEASURED_SECONDS_PER_RUN=799
 MEASURED_SECONDS_UNDER_LOAD=1272
 # The day it was taken, printed by --list beside it. It stood as a literal inside
 # that printf until the re-measurement above, which moved the rate and left the
 # printed date naming the previous measurement -- a second copy of one fact,
 # which went stale the first time the fact moved. So it is a constant here,
 # moved with the rate.
-MEASURED_ON=2026-12-02
+MEASURED_ON=2026-12-27
 # The suite's size when the rate was last CONFIRMED, as the number of check
 # results its OWN matrix line reports -- which is a little under the total it
 # prints, because the last findings are appended after the record is copied for
@@ -668,7 +673,7 @@ MEASURED_ON=2026-12-02
 # shape as correcting a stale count in prose rather than deriving it. It moves
 # here because the rate above was actually re-taken at this size, not because
 # the tree grew.
-MEASURED_AT_RESULTS=8641
+MEASURED_AT_RESULTS=11820
 
 # WHAT MAKES A ROW RUNNABLE, asked in one place because two callers need the
 # same answer and gave different ones. Pass one below refuses a row for each
@@ -1558,6 +1563,10 @@ env-gh-awk-always-a-reader%env-guard/ghtext.py%s/^        return not any(">" in 
 env-gh-indexed-field-taken-as-text%env-guard/ghtext.py%s/^    name = key\.partition("\[")\[0\]$/    name = key/%AG-284.4%caught
 env-gh-partly-written-query-refused%env-guard/ghtext.py%s/^    return shape if lead\.startswith(("{", "query")) else None$/    return None/%AG-284.4%caught
 env-bypass-naming-the-installer-runs-it%env-guard/hookoff.py%s/^    program, rest = invocation\.words\[0\], invocation\.words\[1:\]$/&\n    if any(installer(word) for word in rest): return True/%AG-284.9%caught
+env-gh-unparsed-command-permitted%env-guard/ghtext.py%s/^        raise Refused("the command could not be read:.*$/        return 0/%AG-284.4%caught
+env-gh-release-tag-and-labels-not-compared%env-guard/ghtext.py%s/^            self\.release_positionals(verb, positionals)$/            pass/%AG-284.1%caught
+env-gh-env-folder-not-followed%env-guard/shellread.py%s/^                here += options_of(invocation, "env", "-C", "--chdir")$/                here += []/%AG-284.4%caught
+env-bypass-config-env-attached-permitted%env-guard/hookoff.py%s/^        elif shape\.startswith("--config-env="):$/        elif False:/%AG-284.8%caught
 MUTATIONS
 )
 
