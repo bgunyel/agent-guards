@@ -549,7 +549,10 @@ EOF
 for form in "${AG284_FORMS[@]}"; do
   off_no 'skips the git hook' "${form//@/git commit -n -m x}"
 done
-off_no 'skips the git hook' 'git commit -{n,q} -m x'
+# Braces that make the option, and the subcommand with it: as one word neither is
+# an option.
+off_no 'skips the git hook' 'git commit {-n,-q} -m x'
+off_no 'skips the git hook' 'git {commit,-n} -m x'
 off_ok $'x="$(for f in a; do case $f in a) echo "it\'s";; esac; done)"\ngit commit -m x'
 off_ok 'git log --format={%h,%s}'
 # Each option of git's own that takes the next word, before the subcommand.
@@ -791,6 +794,8 @@ off_ok 'bash -n -c "git commit -n -m x"'
 off_ok $'sh -nc "git config --edit"'
 gh_no 'a gh write continued inside the payload' 'shell wrapper' $'bash -c "gh pr \\\n create --title t"'
 gh_no 'a gh write by eval of its words' 'shell wrapper' 'eval gh issue comment 5 --body b'
+# The reader finds no `gh` command here; the expression on the raw line does.
+gh_no 'a gh write behind a variable in the payload' 'shell wrapper' 'bash -c "$RUNNER gh issue comment 5 --body b"'
 gh_ok 'a read continued inside the payload' $'bash -c "gh pr \\\n view 5"'
 
 # ---------------------------------------------------------------------------
