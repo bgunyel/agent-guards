@@ -623,6 +623,11 @@ for c in -C --git-dir --work-tree --namespace --exec-path --attr-source; do
   off_no 'skips the git hook' "git $c x commit -n -m x"
 done
 
+# `env -S` holds the command in one word, behind another option of env too.
+for c in "env -S'git commit -n'" 'env --split-string="git commit -n"' "env -u FOO -S 'git commit -n'"; do
+  off_no 'skips the git hook' "$c"
+done
+
 # ---------------------------------------------------------------------------
 requirement AG-284.8 <<'REQ'
 - text: Changing `core.hooksPath` is refused, whatever the case of its letters: on
@@ -705,9 +710,6 @@ for c in 'env -u FOO HOME=/x git commit -m x' 'env -C sub HOME=/x git push origi
 done
 off_no 'core.hooksPath' \
   'env -u FOO GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/x git commit -m x'
-for c in "env -S'git commit -n'" 'env --split-string="git commit -n"' "env -u FOO -S 'git commit -n'"; do
-  off_no 'skips the git hook' "$c"
-done
 off_ok 'env -u FOO git commit -m x'
 off_ok "env -S 'git status'"
 # A single quote in ${...} is paired, inside double quotes too, so the line reads.
