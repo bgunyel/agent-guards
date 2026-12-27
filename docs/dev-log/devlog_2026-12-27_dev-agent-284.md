@@ -96,3 +96,31 @@ The review (rev-agent-284, at `754a952`) found six classes of command the guards
 - The narrow shapes of #297 are unchanged.
 
 Measured at `f3f4c72`: `bash hooks/check-hooks.sh`, 13,005 checks, none failing, 910 s at load 2.4; `check-servers.sh`, 472 files, 0 found.
+
+# 2026-12-28 00:25 +03 · dev-agent-284 — review round 2 of #296: newer `gh`, a wrapper's option, and the folder `gh` runs in
+
+The review (rev-agent-284, at `155ce64`) found three classes: option tables that describe `gh` 2.45 only, an assignment behind a wrapper's option, and a comparison run in the session's folder rather than where `gh` runs. It also asked for a false refusal on `${x%'"'}` to be fixed and git aliases to be stated. All are done in `9523720` and `7c54535`.
+
+## Where the fix had to be wider than the finding
+
+- **Refusing surplus arguments does not close the table class.** `issue edit` takes any number of arguments. With the table wrong again and only the surplus rule, the review's own `gh issue edit 5 --remove-milestone --body-file dirty.md` is permitted, so a value that is one of the command's options is refused too.
+- **A wrapper inside a wrapper hid `gh` altogether.** `nice -n 5 env -C <repo> gh …` was never read as a `gh` command. Following the inner wrapper also lifts the three-word bound for these two guards; `cs_split` keeps it (#200).
+- **Every folder of the line is compared in, not only `gh`'s.** A `cd` can be one that never runs.
+- **bash pairs a single quote in `${…}` after every operator,** not only the pattern ones the review listed.
+
+## Faults of the fix, found before the reply
+
+- The surplus rule refused 16 past `gh api … --output-file` reads; `gh` has no such option. Surplus is now not judged where an option is unknown.
+- `cd "$HOME/…"` counted as a folder that cannot be told. The assistant found it while timing the hooks.
+- **Two mutation rows survived** the run of 170. The assistant had put the checks they needed in AG-284.8's block, and both rows name AG-284.7. The assistant had checked that every mutant parses, and had not run the new rows before dispatching.
+
+## Cost
+
+Against `155ce64`, over 105,343 past commands: `gh` refuses 1 more of 16,658, an elided copy of a command in a transcript; the Bash guard none. 42 of 3,227 `gh` writes with text follow a folder that cannot be told, each already refused for another reason.
+
+## Still open
+
+- `gh`'s newer behaviour was read from its manual; no `gh` newer than 2.45.0 was run.
+- `sudo -i`, `sudo -H`, `su` and git aliases are stated as limits. #297 is unchanged here.
+
+Measured at `7c54535`: `bash hooks/check-hooks.sh`, 13,134 checks, none failing, 951 s; `check-servers.sh`, 472 files, 0 found.
