@@ -228,8 +228,9 @@ contents of a release asset (`gh release upload v1 .env` passes), `git pull
 a setting that makes git read further config (`include.path`), a git alias
 (`git ci -n` where `ci` is `commit`, or `git config alias.ci 'commit -n'`), a
 wrapper that changes the environment itself (`sudo -i`, `sudo -H`, `su`), a
-command handed on by `trap`, `su -c` or `find -exec sh -c`, and a program that
-writes the sent file without the command naming it.
+command handed on by `trap` or `su -c`, an argument of git or a path on the
+settings folder held in a variable the command does not assign, and a program
+that writes the sent file without the command naming it.
 
 ### Its limits
 

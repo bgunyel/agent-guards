@@ -26,11 +26,10 @@
 # each argument, quotes and here-documents applied. The words it strips from in
 # front of a command are asked of the library, cs_words.
 #
-# A COMMAND INSIDE A SHELL WRAPPER is refused outright when its line carries any
-# of this, as the boundary hooks do, since nothing can be read out of a quoted
-# payload -- reads among it, so a wrapped `git config --get core.hooksPath` is
-# refused and the unwrapped read is not. It reads raw text, so a wrapper on the
-# same line as a mention refuses it (docs/agent-rules.md, consequence 2).
+# A COMMAND HANDED TO A SHELL as text is read by the program as the shell would
+# read it, and refused for what it would be refused for unwrapped. Where the
+# program cannot read it whole -- a variable in it -- the expressions below, on
+# the raw line, decide: a wrapper on a line that carries any of this is refused.
 #
 # Nothing here prints the command, and tracing is off: the command can hold an
 # .env value.
@@ -74,6 +73,7 @@ carries() {  # carries [-i] <expression> -- is it in the command, quotes out?
 
 # Before the question whether there is anything to judge: a wrapped payload is
 # refused on what its line carries.
+CARRIED=
 printf '%s\n' "$COMMAND" | grep -qE "$CS_WRAPPER_RE"
 case $? in
   0)
@@ -83,8 +83,7 @@ case $? in
        || carries -i 'core\.hookspath|\.agent-guards|env-guard/install\.py|GIT_CONFIG_(KEY_|PARAMETERS)' \
        || { carries '(HOME|XDG_CONFIG_HOME|GIT_CONFIG_GLOBAL)=' \
             && carries 'git[[:space:]]([^;&|]*[[:space:]])?(am|cherry-pick|commit|merge|pull|push|rebase|revert)($|[^-A-Za-z0-9_])'; }; then
-      echo "Blocked: no-git-hook-off.sh: a shell wrapper on a line that would switch off or change the env guard's git hook. Nothing can be read out of a quoted payload; run it unwrapped." >&2
-      exit 2
+      CARRIED='--wrapped-carries 1'
     fi ;;
   1) ;;
   *) unreadable "grep failed" ;;
@@ -101,7 +100,7 @@ command -v python3 >/dev/null 2>&1 || unreadable "python3 is not on PATH"
   || unreadable "the wrapper words could not be read"
 STOP=
 command -v timeout >/dev/null 2>&1 && STOP='timeout -s KILL 4'
-printf '%s' "$PAYLOAD" | $STOP python3 -I -B "$PROGRAM" \
+printf '%s' "$PAYLOAD" | $STOP python3 -I -B "$PROGRAM" $CARRIED \
   --control "$CONTROL" --options "$OPTIONS" --operands "$OPERANDS"
 STATUS=$?
 case $STATUS in

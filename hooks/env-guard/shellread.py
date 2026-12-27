@@ -768,9 +768,30 @@ def assigned_by(word):
     return match.group(1), word.after(match.end())
 
 
-def strip(words, found, prefixes, assignments, wrapper=None):
+# The options of each wrapper that take the next word, where the value is not
+# attached. A wrapper or an option not here is what the further readings are for.
+SHORT_VALUED = {"doas": "uCa", "env": "uC", "flock": "wE", "ionice": "cnpPu", "nice": "n",
+                "stdbuf": "ioe", "sudo": "ughpCDrtURT", "time": "of", "timeout": "sk",
+                "xargs": "nILPdEsa"}
+WORD_VALUED = {"env": ("--chdir", "--unset"), "nice": ("--adjustment",),
+               "sudo": ("--chdir", "--group", "--user"), "timeout": ("--kill-after", "--signal")}
+# Read as a wrapper beside the library's: what follows it is a command.
+MORE_WRAPPERS = ("parallel",)
+
+
+def takes_next(wrapper, shape):
+    if shape.startswith("--"):
+        return shape in WORD_VALUED.get(wrapper, ())
+    for at, letter in enumerate(shape[1:], 1):
+        if letter in SHORT_VALUED.get(wrapper, ""):
+            return at == len(shape) - 1
+    return False
+
+
+def strip(words, found, prefixes, assignments, wrapper=None, consume=False):
     """Takes what stands in front of a command off `found`, into `prefixes` and
-    `assignments`. `wrapper` is the one whose options `found` may go on with."""
+    `assignments`. `wrapper` is the one whose options `found` may go on with.
+    With `consume`, an option known to take a value takes it too."""
 
     def options(wrapper):
         while found and found[0].shape().startswith("-"):
@@ -778,6 +799,8 @@ def strip(words, found, prefixes, assignments, wrapper=None):
             prefixes.append(word)
             match = SPLIT_STRING.match(word.shape()) if wrapper == "env" else None
             if not match:
+                if consume and found and takes_next(wrapper, word.shape()):
+                    prefixes.append(found.pop(0))
                 continue
             if len(word.shape()) > match.end():
                 text = word.after(match.end())
@@ -803,7 +826,7 @@ def strip(words, found, prefixes, assignments, wrapper=None):
         if name == "builtin" and len(found) > 1:
             del found[0]
             continue
-        if name in words.options or name in words.operands:
+        if name in words.options or name in words.operands or name in MORE_WRAPPERS:
             prefixes.append(found.pop(0))
             options(name)
             if name in words.operands and found:
@@ -812,8 +835,46 @@ def strip(words, found, prefixes, assignments, wrapper=None):
         break
 
 
+def handed_words(invocation):
+    """The commands another is given as words: after find's -exec, and after
+    `git bisect run`."""
+    if invocation.name not in ("find", "git"):
+        return
+    given = invocation.words[1:]
+    shapes = [w.shape() for w in given]
+    if invocation.name == "find":
+        for at, shape in enumerate(shapes):
+            if shape in ("-exec", "-execdir", "-ok", "-okdir"):
+                end = next((i for i in range(at + 1, len(shapes)) if shapes[i] in (";", "+")),
+                           len(shapes))
+                yield given[at + 1:end]
+    elif "bisect" in shapes:
+        at = shapes.index("bisect")
+        if shapes[at + 1:at + 2] == ["run"]:
+            yield given[at + 2:]
+
+
 def invocations(command, words):
-    """Every way to read `command`: none for a command with no word."""
+    """Every way to read `command`: none for a command with no word. The first
+    is the one the wrappers' known options give."""
+    out = readings_of(command, words)
+    found, prefixes = list(command.words), []
+    assignments = list(command.assignments)
+    strip(words, found, prefixes, assignments, consume=True)
+    if found and (not out or found[0] is not out[0].words[0]):
+        out.insert(0, Invocation(command, found, prefixes, assignments))
+    for invocation in list(out):
+        for handed in handed_words(invocation):
+            found, prefixes = list(handed), invocation.prefixes + invocation.words[:1]
+            assignments = list(invocation.assignments)
+            strip(words, found, prefixes, assignments, consume=True)
+            if found:
+                out.append(Invocation(command, found, prefixes, assignments))
+    return out
+
+
+def readings_of(command, words):
+    """Every way to read the words, with no wrapper's option given a value."""
     found, prefixes = list(command.words), []
     assignments = list(command.assignments)
     strip(words, found, prefixes, assignments)
@@ -823,8 +884,8 @@ def invocations(command, words):
     todo, seen = [(found, prefixes, assignments)] if prefixes else [], set()
     while todo:
         found, prefixes, assignments = todo.pop(0)
-        wrapper = next((basename(w) for w in reversed(prefixes)
-                        if basename(w) in words.options or basename(w) in words.operands), None)
+        wrapper = next((basename(w) for w in reversed(prefixes) if basename(w) in words.options
+                        or basename(w) in words.operands or basename(w) in MORE_WRAPPERS), None)
         for skip in range(1, min(FURTHER, len(found) - 1) + 1):
             rest, before = found[skip:], prefixes + found[:skip]
             given = list(assignments)
@@ -847,12 +908,53 @@ SHELLS = ("bash", "dash", "ksh", "sh", "zsh")
 WRAPPED = 4
 
 
+def whole(word):
+    return word.shape(), word.value() is not None
+
+
+def git_handed(args):
+    """The commands git is given as text: `submodule foreach`, `rebase -x`."""
+    shapes = [w.shape() for w in args]
+    at = 0
+    while at < len(shapes) and shapes[at].startswith("-"):
+        at += 2 if shapes[at] in ("-C", "-c") else 1
+    subcommand, rest = shapes[at:at + 1], args[at + 1:]
+    if subcommand == ["submodule"]:
+        inner = [w.shape() for w in rest]
+        if "foreach" not in inner:
+            return []
+        command = [w for w in rest[inner.index("foreach") + 1:] if not w.shape().startswith("-")]
+        if not command:
+            return []
+        return [(" ".join(w.shape() for w in command), all(w.value() is not None for w in command))]
+    if subcommand != ["rebase"]:
+        return []
+    found = []
+    for index, word in enumerate(rest):
+        shape = word.shape()
+        if shape.startswith("--exec="):
+            found.append(whole(word.after(len("--exec="))))
+        elif shape == "--exec" or re.match(r"-[A-Za-wyz]*x\Z", shape):
+            found.extend(whole(w) for w in rest[index + 1:index + 2])
+        elif shape.startswith("-x"):
+            found.append(whole(word.after(2)))
+    return found
+
+
 def payloads(invocation):
-    """The commands written in this one as text: what follows a shell's -c,
-    eval's words, and what a shell with no script reads from a here-document."""
+    """The commands written in this one as text, each with whether all of it is
+    written: what follows a shell's -c, eval's words, what a shell with no script
+    reads from a here-document, and what git or parallel is given to run."""
     args = invocation.words[1:]
     if invocation.name == "eval":
-        return [" ".join(w.shape() for w in args)] if args else []
+        if not args:
+            return []
+        return [(" ".join(w.shape() for w in args), all(w.value() is not None for w in args))]
+    if invocation.name == "git":
+        return git_handed(args)
+    first = invocation.words[0]
+    if any(basename(w) == "parallel" for w in invocation.prefixes) and " " in first.shape():
+        return [whole(first)]
     if invocation.name not in SHELLS:
         return []
     at, given, standard = 0, False, False
@@ -873,11 +975,29 @@ def payloads(invocation):
         standard = standard or "s" in shape
         at += 2 if shape[-1] in "oO" else 1
     if given:
-        return [args[at].shape()] if at < len(args) else []
+        return [whole(args[at])] if at < len(args) else []
     if at < len(args) and not standard:
         return []
-    fed = [r.text() or r.body for r in invocation.command.redirects if r.op in ("<<", "<<-", "<<<")]
-    return [text for text in fed if text]
+    fed = [(r.text() or r.body, r.text() is not None)
+           for r in invocation.command.redirects if r.op in ("<<", "<<-", "<<<")]
+    return [(text, written) for text, written in fed if text]
+
+
+def opaque(line, depth=0):
+    """Whether a command of this line is handed text that cannot be read whole:
+    a variable in it, one that does not read, or too deep."""
+    for at, readings in enumerate(line.readings):
+        for invocation in readings:
+            for text, written in payloads(invocation):
+                if not written or depth >= WRAPPED:
+                    return True
+                try:
+                    inner = Line(text, line.words, line.places[at][0], line.home)
+                except Unreadable:
+                    return True
+                if opaque(inner, depth + 1):
+                    return True
+    return False
 
 
 # --- where a command runs ---------------------------------------------------
@@ -915,7 +1035,7 @@ def moved_by(invocations_of_one, home):
         if invocation.name in MOVES:
             given = invocation.words[1:]
             args = [w for w in given if not w.shape().startswith("-")]
-            if args and invocation.name != "popd":
+            if args and invocation.name != "popd" and not args[0].shape().startswith("+"):
                 targets.append(args[0])
             elif invocation.name == "cd" and not any(w.shape() == "-" for w in given):
                 targets.append(Word([Part("lit", home)]))
@@ -931,6 +1051,8 @@ def within(scope, outer):
 def told(word):
     """Whether the command says which folder the word names: all of it written,
     `$HOME` in front of it aside, which joined() knows."""
+    if word.tilde() and word.shape().startswith("~-"):
+        return False
     parts = word.parts
     if parts and parts[0].kind == "variable" and parts[0].text in ("$HOME", "${HOME}"):
         parts = parts[1:]
@@ -944,8 +1066,12 @@ def joined(folder, word, home):
         if path == start or path.startswith(start + "/"):
             path = home + path[len(start):]
             break
-    if word.tilde() and (path == "~" or path.startswith("~/")):
-        path = home + path[1:]
+    if word.tilde():
+        if path == "~" or path.startswith("~/"):
+            path = home + path[1:]
+        else:
+            # ~name, as the shell reads it.
+            path = os.path.expanduser(path)
     return os.path.normpath(os.path.join(folder, path))
 
 

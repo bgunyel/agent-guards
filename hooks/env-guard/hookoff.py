@@ -2,7 +2,7 @@
 """The git hook of AG-282 is not switched off or changed from an agent's session
 (AG-284).
 
-    hookoff.py --control RE --options WORDS --operands WORDS
+    hookoff.py --control RE --options WORDS --operands WORDS [--wrapped-carries 1]
 
 no-git-hook-off.sh runs it with the Bash tool call on standard input. Exit 0,
 permit; exit 2, refuse. It refuses:
@@ -45,6 +45,10 @@ CHANGES = ("It changes core.hooksPath, which switches off the git hook that keep
            "person changes this one from their own terminal.")
 FOLDER_REFUSAL = ("It changes the settings folder of the env guard, ~/.agent-guards, which holds its "
                   "exceptions and its installed git hook. A person does that from their own terminal.")
+OPAQUE = ("a shell wrapper on a line that would switch off or change the env guard's git hook, "
+          "and what it is handed cannot be read whole. Run it unwrapped.")
+UNWRITTEN_ARGUMENT = ("An argument of this git command is not written, and could be --no-verify or "
+                      "-n. Quote it, as \"$branch\", or write it out.")
 INSTALLER = ("It runs the env guard's installer. A person runs that from their own terminal.")
 
 # The git commands that commit or push, so that hiding the user's configuration
@@ -130,6 +134,43 @@ def no_verify(sub, args):
                 if letter in ATTACHED[sub]:
                     break
     return False
+
+
+def argument_unwritten(sub, args):
+    """Whether this git command has an argument that can be any number of words,
+    an option among them."""
+    skip = False
+    for word in args:
+        lead, shape = word.lead(), word.shape()
+        if word.spreads():
+            return True
+        if skip:
+            skip = False
+        elif shape == "--":
+            return False
+        elif word.splits() and all(part.value() is None for part in word.parts):
+            return True
+        elif lead.startswith("--"):
+            name, equals, _ = lead[2:].partition("=")
+            skip = not equals and len(name) > 2 and any(o.startswith(name) for o in LONG_VALUED[sub])
+        elif lead.startswith("-") and len(shape) > 1:
+            for index, letter in enumerate(lead[1:], 1):
+                if letter in VALUED[sub]:
+                    skip = index == len(shape) - 1
+                    break
+                if letter in ATTACHED[sub]:
+                    break
+    return False
+
+
+def resolved(word, values):
+    """The word with each `$name` the line assigns replaced by what it assigns."""
+    parts = []
+    for part in word.parts:
+        match = re.match(r"\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?\Z", part.text) if part.kind == "variable" else None
+        value = values.get(match.group(1)) if match else None
+        parts.extend(value.parts if value else [part])
+    return shellread.Word(parts)
 
 
 def names_the_key(word):
@@ -307,7 +348,7 @@ def in_folder(line, at, word):
     return any(names_folder(part, "/".join(parts[:i]), line.home) for i, part in enumerate(parts))
 
 
-def changes_folder(line, at, invocation):
+def changes_folder(line, at, invocation, values):
     """The commands the append-only rule refuses on a protected file, on the
     settings folder."""
     args = invocation.words[1:]
@@ -316,7 +357,7 @@ def changes_folder(line, at, invocation):
     if invocation.name in ("sed", "perl") and not any(
             re.match(r"-[A-Za-z]*i|--in-place", a.shape()) for a in args):
         return False
-    return any(in_folder(line, at, a) for a in args)
+    return any(in_folder(line, at, resolved(a, values)) for a in args)
 
 
 def program_of(words, valued):
@@ -355,22 +396,25 @@ def problems(line, depth=0, hidden=()):
     """Why the line is refused. `hidden` are the variables that hide the user's
     configuration where the line is a shell's."""
     found, assigned = [], [((), name) for name in hidden]
+    # What the line has assigned so far, for a path held in a variable.
+    values = {}
     for at, command in enumerate(line.commands):
         readings = line.readings[at]
         for redirect in command.redirects:
             target = redirect.writes()
-            if target is not None and redirect.op not in (">>", "&>>") and in_folder(line, at, target):
+            if target is not None and redirect.op not in (">>", "&>>") \
+                    and in_folder(line, at, resolved(target, values)):
                 found.append(FOLDER_REFUSAL)
         for invocation in readings:
             for name, value in command.assignments + invocation.assignments:
                 if config_variables(name, value):
                     found.append(CHANGES)
-            if changes_folder(line, at, invocation):
+            if changes_folder(line, at, invocation, values):
                 found.append(FOLDER_REFUSAL)
             if runs_installer(line, at, invocation):
                 found.append(INSTALLER)
             earlier = [name for scope, name in assigned if shellread.within(command.scope, scope)]
-            for text in shellread.payloads(invocation) if depth < shellread.WRAPPED else ():
+            for text, _ in shellread.payloads(invocation) if depth < shellread.WRAPPED else ():
                 try:
                     inner = shellread.Line(text, line.words, line.places[at][0], line.home)
                 except shellread.Unreadable:
@@ -385,6 +429,8 @@ def problems(line, depth=0, hidden=()):
                 found.append(refused)
             if sub in NO_VERIFY and no_verify(sub, args):
                 found.append(SKIPS)
+            if sub in NO_VERIFY and argument_unwritten(sub, args):
+                found.append(UNWRITTEN_ARGUMENT)
             if sub == "clone" and clone_sets_the_key(args):
                 found.append(CHANGES)
             if sub == "config":
@@ -401,6 +447,7 @@ def problems(line, depth=0, hidden=()):
                 found.append(CHANGES)
             if name in HIDERS:
                 assigned.append((command.scope, name))
+            values[name] = resolved(value, values)
     return list(dict.fromkeys(found))
 
 
@@ -413,6 +460,7 @@ def main(argv):
         signal.signal(signal.SIGALRM, out_of_time)
         signal.alarm(LIMIT)
         arguments = dict(zip(argv[::2], argv[1::2]))
+        carried = "--wrapped-carries" in arguments
         payload = json.load(sys.stdin.buffer)
         command = payload["tool_input"]["command"]
         cwd = payload.get("cwd")
@@ -425,6 +473,9 @@ def main(argv):
             print("Blocked: %s: the command could not be read: %s." % (GUARD, error), file=sys.stderr)
             return 2
         found = problems(line)
+        # The expression on the raw line decides only what the reader cannot read.
+        if carried and shellread.opaque(line):
+            found.append(OPAQUE)
         for reason in found:
             print("Blocked: %s: %s" % (GUARD, reason), file=sys.stderr)
         return 2 if found else 0

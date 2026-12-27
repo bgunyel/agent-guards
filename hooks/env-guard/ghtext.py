@@ -267,7 +267,13 @@ OUTPUT_OPTIONS = ("-o", "--output", "--out", "--output-file", "--output-document
 NO_OUTPUT_OPTION = ("[", "[[", "egrep", "fgrep", "grep", "ls", "rg", "set", "test")
 # The gh commands that write files here: those that rewrite the work tree, and
 # those that download into a folder.
-GH_TREE_CHANGES = (("co",), ("pr", "checkout"), ("repo", "sync"))
+GH_TREE_CHANGES = (("co",), ("codespace", "cp"), ("pr", "checkout"), ("repo", "sync"),
+                   ("skill", "install"), ("skill", "update"))
+# ... and those that change it only with an option: a checkout asked for, or the
+# branch in use deleted.
+GH_TREE_OPTIONS = {("issue", "develop"): r"--checkout(=|\Z)|-[A-Za-z]*c",
+                   ("pr", "close"): r"--delete-branch(=|\Z)|-[A-Za-z]*d",
+                   ("pr", "merge"): r"--delete-branch(=|\Z)|-[A-Za-z]*d"}
 ARTIFACT_DOWNLOAD = ("issue", "artifact", "download")
 GH_DOWNLOADS = (("attestation", "download"), ("release", "download"), ("run", "download"),
                 ARTIFACT_DOWNLOAD)
@@ -334,11 +340,12 @@ def fed(command):
 
 
 def written_by(line, at):
-    """Every file command `at` writes."""
+    """Every file command `at` writes, by any way of reading it. What a
+    redirection is fed is told by the first."""
     command, writes = line.commands[at], []
-    invocation = line.readings[at][0] if line.readings[at] else None
-    name = invocation.name if invocation else ""
-    args = invocation.words[1:] if invocation else []
+    readings = line.readings[at]
+    name = readings[0].name if readings else ""
+    args = readings[0].words[1:] if readings else []
 
     def write(word, content=None):
         path, certain = line.path(at, word)
@@ -362,6 +369,15 @@ def written_by(line, at):
             elif name == "tee":
                 content = fed(command)
         write(target, content)
+    for invocation in readings:
+        written_by_words(command, invocation, write, name)
+    return writes
+
+
+def written_by_words(command, invocation, write, first):
+    """What one reading of a command writes by the words it is given. `first` is
+    the name the first reading has."""
+    name, args = invocation.name, invocation.words[1:]
     plain = [a for a in args if not a.shape().startswith("-")]
     if name == "tee":
         for target in plain:
@@ -384,13 +400,12 @@ def written_by(line, at):
                 write(a.after(3))
     for index, a in enumerate(args):
         shape = a.shape()
-        if name in NO_OUTPUT_OPTION:
+        if name in NO_OUTPUT_OPTION or first in NO_OUTPUT_OPTION:
             break
         if shape in OUTPUT_OPTIONS and index + 1 < len(args):
             write(args[index + 1])
         elif shape.startswith(("--output=", "--out=", "--output-file=", "--output-document=")):
             write(a.after(shape.index("=") + 1))
-    return writes
 
 
 class Gh:
@@ -443,15 +458,14 @@ class Gh:
             readings = self.line.readings[at]
             if not readings:
                 continue
+            # git and gh rewrite trees by any reading; which program a wrapper
+            # runs, and so whether it only reads, the first tells.
             invocation = readings[0]
-            if invocation.name == "git":
-                if self.git_can_write(at, invocation, real):
-                    found.append(Write(at, None, name, None))
-            elif invocation.name == "gh":
-                if self.gh_can_write(at, invocation, real):
-                    found.append(Write(at, None, name, None))
-            elif not only_reads(invocation) and any(name in text for text in
-                                                    self.mentions(at, invocation)):
+            if any(r.name == "git" and self.git_can_write(at, r, real) or
+                   r.name == "gh" and self.gh_can_write(at, r, real) for r in readings):
+                found.append(Write(at, None, name, None))
+            elif invocation.name not in ("git", "gh") and not only_reads(invocation) \
+                    and any(name in text for text in self.mentions(at, invocation)):
                 found.append(Write(at, None, name, None))
         return found
 
@@ -476,7 +490,9 @@ class Gh:
         in, or the folder it downloads into."""
         words = gh_words(invocation)
         folder, moved = self.line.places[at]
-        if tuple(words[:1]) in GH_TREE_CHANGES or tuple(words[:2]) in GH_TREE_CHANGES:
+        option = GH_TREE_OPTIONS.get(tuple(words[:2]))
+        if tuple(words[:1]) in GH_TREE_CHANGES or tuple(words[:2]) in GH_TREE_CHANGES or (
+                option and any(re.match(option, w.shape()) for w in invocation.words[1:])):
             return self.in_tree(folder, moved, path)
         if tuple(words[:2]) not in GH_DOWNLOADS and tuple(words[:3]) not in GH_DOWNLOADS:
             return False
@@ -669,9 +685,9 @@ class Gh:
         return self.read("an artifact's file", word)
 
     def added_arguments(self):
-        if any(shellread.basename(w) == "xargs" for w in self.invocation.prefixes):
-            self.problem("xargs adds arguments from its input, which cannot be read here. "
-                         "%s." % USE_A_FILE)
+        if any(shellread.basename(w) in ("parallel", "xargs") for w in self.invocation.prefixes):
+            self.problem("xargs or parallel adds arguments from its input, which cannot be read "
+                         "here. %s." % USE_A_FILE)
 
     def release_positionals(self, verb, positionals):
         """A tag being created is a release's title, and an asset's label is
@@ -855,16 +871,18 @@ def wraps_a_write(line, depth=0):
         return False
     for at, readings in enumerate(line.readings):
         for invocation in readings:
-            for text in shellread.payloads(invocation):
+            for text, _ in shellread.payloads(invocation):
                 try:
                     inner = shellread.Line(text, line.words, line.places[at][0], line.home)
                 except shellread.Unreadable:
                     continue
                 for number, found in enumerate(inner.readings):
-                    if found and found[0].name == "gh":
-                        gh = Gh(inner, number, found[0], [])
+                    for reading in found:
+                        if reading.name != "gh":
+                            continue
+                        gh = Gh(inner, number, reading, [])
                         gh.look()
-                        if gh.writing:
+                        if gh.writing or gh.problems:
                             return True
                 if wraps_a_write(inner, depth + 1):
                     return True
@@ -968,8 +986,11 @@ def folders_of(line, cwd):
     never runs."""
     found = {os.path.realpath(cwd): cwd}
     for folder, _ in line.places:
-        if os.path.isdir(folder):
-            found.setdefault(os.path.realpath(folder), folder)
+        # A pattern is every folder it matches, as the shell expands it.
+        matched = [folder] if os.path.isdir(folder) else glob.glob(folder)
+        for each in matched:
+            if os.path.isdir(each):
+                found.setdefault(os.path.realpath(each), each)
     return list(found.values())
 
 def check(arguments, deadline):
@@ -989,7 +1010,8 @@ def check(arguments, deadline):
     except shellread.Unreadable as error:
         raise Refused("the command could not be read: %s." % error)
     pieces, problems = collect(line)
-    if "--wrapped" in arguments or wraps_a_write(line):
+    # The expression on the raw line decides only what the reader cannot read.
+    if wraps_a_write(line) or "--wrapped" in arguments and shellread.opaque(line):
         problems.append("a gh write inside a shell wrapper is refused, because its text cannot be "
                         "read through the quoted payload. Run it unwrapped.")
     if not pieces and not problems:

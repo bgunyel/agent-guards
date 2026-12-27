@@ -18,11 +18,9 @@
 # the value of each argument, quotes and here-documents applied. The words it
 # strips from in front of a command are asked of the library, cs_words.
 #
-# A COMMAND INSIDE A SHELL WRAPPER is refused outright when it writes with gh, as
-# the boundary hooks do, since nothing can be read out of a quoted payload. The
-# question is the library's anchor, CS_WRAPPER_RE, and it reads raw text, so a
-# wrapper on the same line as a gh write refuses it too (docs/agent-rules.md,
-# consequence 2).
+# A COMMAND INSIDE A SHELL WRAPPER that writes with gh is refused. The program
+# reads what the shell is handed; where it cannot read it whole, the library's
+# anchor, CS_WRAPPER_RE, on the raw line decides.
 #
 # A COMPUTER WHERE THE ENV GUARD WAS NEVER SET UP has nothing to compare with,
 # and this permits. Where its git hook is installed and its settings are missing,

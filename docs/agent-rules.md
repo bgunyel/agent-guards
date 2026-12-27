@@ -106,7 +106,8 @@ covered: not text typed on github.com, not `curl`, not another tool that writes
 to GitHub, and not a person's own terminal. A gist, a repository's description
 or a label's, a project's title and readme, a repository variable, the inputs of
 `gh workflow run` and the contents of a release asset are not compared. A
-command handed on by `trap`, `su -c` or `find -exec sh -c` is not read.
+command handed on by `trap` or `su -c` is not read, and a path on the settings
+folder held in a variable the command does not assign is not seen.
 `include.path`, which makes git read further config, `git pull --no-verify`, a
 git alias (`git ci -n` where `ci` is `commit`, `git config alias.ci 'commit -n'`)
 and a wrapper that changes the environment itself (`sudo -i`, `sudo -H`, `su`)

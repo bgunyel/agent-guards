@@ -262,6 +262,17 @@ done
 gh_no 'and the folder the command starts in still counts' '--body: DB_URL' \
   "cd $AG284/outside && gh pr comment 5 -b $V"
 
+# Up from root's home to `/`, and no further: left as written, the path names no
+# folder.
+AG284_UP=$(python3 -c 'import os; print("/.." * os.path.expanduser("~root").rstrip("/").count("/"))')
+for c in "cd $AG284/outsi* && @" "cd $AG284/outsid? && @" "cd $AG284/[o]utside && @" "pushd $AG284/outsi* && @" \
+         "env -C $AG284/outsi* @" "cd $AG284/out*/sub && @" \
+         "cd ~root$AG284_UP$AG284/outside && @"; do
+  gh_no "${c//$AG284/<fixtures>}" '--body: OUT_HOST' "${c//@/$AG284_OUTSIDE}"
+done
+gh_ok 'a pattern that matches no folder' "cd $AG284/nomatch*; gh pr comment 5 -b b"
+gh_no "a write find is given to run" '--body: DB_URL' "find . -name a -exec gh issue comment 5 -b $V \;"
+
 # ---------------------------------------------------------------------------
 requirement AG-284.2 <<'REQ'
 - text: The text of a file a `gh` write names is read and compared:
@@ -347,6 +358,10 @@ $V
 EOF"
 gh_ok 'the here-string without one' "gh issue comment 5 -F - <<< 'nothing'"
 
+gh_ok 'a here-document that mentions a wrapper, on standard input' \
+  $'gh pr create --title t --body-file - <<\'EOF\'\nbash -c \'make test\'\nEOF'
+gh_ok 'and in a substitution' $'gh pr create --title t --body "$(cat <<\'EOF\'\nbash -c \'make test\'\nEOF\n)"'
+
 # ---------------------------------------------------------------------------
 requirement AG-284.4 <<'REQ'
 - text: A `gh` write whose text cannot be read is refused, and the message says to
@@ -355,8 +370,9 @@ requirement AG-284.4 <<'REQ'
   relative path after the command changes folder, an array or `"$@"`, an
   argument not written that could carry an option, a value in the query of an
   address, a release asset not written to its end, more arguments than the
-  command takes, an option's value that is itself an option, and text sent after
-  a change of folder that cannot be told. A variable that carries
+  command takes, an option's value that is itself an option, arguments `xargs`
+  or `parallel` adds, and text sent after a change of folder that cannot be
+  told. A variable that carries
   no text, an issue's number or a repository's name, is no reason to refuse.
 - from: AG-284
 - kind: defect-permitting
@@ -462,11 +478,16 @@ for c in 'gh issue edit $A $B --add-label x' 'gh pr merge $N --squash' 'gh pr co
   gh_ok "$c" "$c"
 done
 
+gh_no 'arguments parallel reads from its input' 'xargs or parallel' 'echo x | parallel gh issue comment 5 -b'
+for c in 'cd ~- && gh pr comment 5 -b b' 'pushd +1 && gh pr comment 5 -b b'; do
+  gh_no "$c" 'change of folder that cannot be told' "$c"
+done
+
 # ---------------------------------------------------------------------------
 requirement AG-284.5 <<'REQ'
 - text: A file the same call writes and sends is refused, with a message to use
   two calls, where the target is a variable or a pattern and where `git` or `gh`
-  rewrites the tree or folder it is in too. Text written that is itself in the
+  rewrites the tree or folder it is in too, behind a wrapper as well. Text written that is itself in the
   command is compared instead, and so is what the file holds now, since the
   write may never run.
 - from: AG-284
@@ -546,6 +567,19 @@ for c in 'make > "$S/build.log" 2>&1' 'cp notes.log "$S/"' 'grep -o "$re" clean.
   gh_ok "$c, then another file is sent" "$c; gh issue comment 5 -F clean.md"
 done
 
+# Behind a wrapper: by the reading its known options give, and by the others
+# where the wrapper has an option that is not known.
+for c in 'nice -n 5 git pull' 'sudo -u me git checkout x' 'env -u A git stash' 'env -u A gh pr checkout 5' \
+         'sudo --type t git pull' 'nice -n 5 cp dirty.md "$F"' 'sudo --type t cp dirty.md "$F"' \
+         'gh issue develop 5 --checkout' 'gh issue develop 5 -c' 'gh pr close 5 -d' \
+         'gh pr merge 5 --delete-branch' 'gh codespace cp remote:a .' 'gh skill update x'; do
+  gh_no "$c, then a file is sent" 'two calls' "$c && gh issue comment 5 -F clean.md"
+done
+for c in 'nice -n 5 cat clean.md' 'sudo -u me head clean.md' 'timeout -s KILL 5 cat clean.md' \
+         'gh issue develop 5' 'gh pr close 5'; do
+  gh_ok "$c, then the file is sent" "$c && gh issue comment 5 -F clean.md"
+done
+
 # ---------------------------------------------------------------------------
 requirement AG-284.6 <<'REQ'
 - text: Reads are not compared, `gh secret set` is not judged, setting names and
@@ -577,8 +611,10 @@ done
 requirement AG-284.7 <<'REQ'
 - text: Skipping the git hook is refused: `--no-verify` on `git commit`, `merge`,
   `am` and `push`, with the abbreviations git takes, and `-n` on `git commit` and
-  `git am`, also inside a cluster; `-n` where it means something else is
-  permitted, and so is a commit message or a `gh` text that mentions the option.
+  `git am`, also inside a cluster, also where `find -exec`, `parallel`, `git
+  submodule foreach`, `rebase -x` or `bisect run` hands the command on; so is an
+  argument of those four that is not written and can be several words; `-n`
+  where it means something else is permitted, and so is a commit message or a `gh` text that mentions the option.
 - from: AG-284
 - kind: defect-permitting
 - status: active
@@ -626,6 +662,27 @@ done
 # `env -S` holds the command in one word, behind another option of env too.
 for c in "env -S'git commit -n'" 'env --split-string="git commit -n"' "env -u FOO -S 'git commit -n'"; do
   off_no 'skips the git hook' "$c"
+done
+
+off_ok $'git commit -F - <<\'EOF\'\ngit push --no-verify\nbash -c \'x\'\nEOF'
+# Handed on to another command.
+for c in 'find . -exec git commit -n -m x \;' 'parallel git commit -n -m ::: x' \
+         "git submodule foreach 'git commit -n'" "git rebase -x 'git commit --amend --no-verify' main" \
+         "git rebase --exec='git commit -n' main" 'git bisect run git commit -n'; do
+  off_no 'skips the git hook' "$c"
+done
+for c in "git rebase -x 'make test' main" "git submodule foreach 'git status'" 'git bisect run make test' \
+         'find . -name a -exec grep -n x {} +'; do
+  off_ok "$c"
+done
+# An argument that is not written and can be any number of words.
+for c in 'args=(-n -m x); git commit "${args[@]}"' 'git commit -m "${msg[@]}"' 'git push $F origin b' \
+         'git push origin $b' 'git commit $OPTS -m x' 'git am $A p' 'git merge $H'; do
+  off_no 'argument of this git command is not written' "$c"
+done
+for c in 'git push origin "$b"' 'git push -q origin origin/$b' 'git commit -m "$msg"' 'git commit -am $MSG' \
+         'git commit --message $MSG' 'git commit -F "$f"' 'git commit -m x -- $FILES'; do
+  off_ok "$c"
 done
 
 # ---------------------------------------------------------------------------
@@ -722,7 +779,8 @@ off_no 'skips the git hook' "y=\"\${x%'\"'}\"; git commit -n -m x"
 # ---------------------------------------------------------------------------
 requirement AG-284.9 <<'REQ'
 - text: The env guard's settings folder, named or spelled as a pattern or in
-  braces bash expands to it, is not changed through Bash, by the commands the
+  braces bash expands to it, or held in a variable the command assigns, is not
+  changed through Bash, by the commands the
   append-only rule refuses on a protected file, and the installer is not run;
   reading the folder and the installer is permitted.
 - from: AG-284
@@ -768,6 +826,13 @@ for c in 'cat ~/.agent-guards/settings.json' 'ls -la ~/.agent-guards' 'echo x >>
          'python3 -m pytest tests hooks/env-guard/install.py'; do
   off_ok "$c"
 done
+
+for c in 'D=~/.agent-guards; rm -rf $D' 'B=$HOME; D=$B/.agent-guards; mv "$D" /tmp/x' \
+         'T=~/.agent-guards; echo x > "${T}/settings.json"' 'find . -exec rm -rf ~/.agent-guards {} +'; do
+  off_no 'settings folder' "$c"
+done
+off_ok 'D=/tmp/x; rm -rf $D'
+off_ok 'rm -rf "$D"'
 
 # ---------------------------------------------------------------------------
 requirement AG-284.10 <<'REQ'
@@ -836,10 +901,10 @@ done
 
 # ---------------------------------------------------------------------------
 requirement AG-284.15 <<'REQ'
-- text: A shell wrapper on a line that writes with `gh`, or that would switch off
-  or change the git hook, is refused; a command handed to a shell or to `eval` as
-  text is read too, and refused where it would be unwrapped; a wrapped command
-  that does neither is permitted.
+- text: A command handed to a shell or to `eval` as text is read, and refused
+  where it would write with `gh`, or switch off or change the git hook; where it
+  cannot be read whole, a shell wrapper on a line that would do either is
+  refused. A wrapped command that does neither is permitted.
 - from: AG-284
 - kind: defect-permitting
 - status: active
@@ -854,16 +919,33 @@ gh pr create --title t --body b
 EOF'
 gh_ok 'bash -c around a gh read' 'bash -c "gh issue list"'
 gh_ok 'bash -c with no gh' 'bash -c "make test"'
-for c in 'bash -c "git commit -n -m x"' 'sh -c "git push --no-verify origin b"' \
-         'bash -c "git config core.hooksPath /x"' 'bash -c "rm ~/.agent-guards/python"' \
-         'bash -c "HOME=/x git commit -m x"' 'eval "git am --no-v p"'; do
-  off_no 'shell wrapper' "$c"
-done
+off_no 'skips the git hook' 'bash -c "git commit -n -m x"'
+off_no 'skips the git hook' 'sh -c "git push --no-verify origin b"'
+off_no 'skips the git hook' 'eval "git am --no-v p"'
+off_no 'core.hooksPath' 'bash -c "git config core.hooksPath /x"'
+off_no 'settings folder' 'bash -c "rm ~/.agent-guards/python"'
+off_no 'can hide core.hooksPath' 'bash -c "HOME=/x git commit -m x"'
 off_ok 'bash -c "git status"'
 off_ok 'bash -c "git push -n origin b"'
 
-# A read the expression on the raw line refuses and the reader would not.
-off_no 'shell wrapper' 'bash -c "git config --get core.hooksPath"'
+# A read, wrapped, is the read it is unwrapped.
+off_ok 'bash -c "git config --get core.hooksPath"'
+gh_ok 'a wrapped api read' 'bash -c "gh api repos/o/r/pulls"'
+gh_ok 'a wrapped list with a search' 'bash -c "gh pr list --search new"'
+# What cannot be read whole is refused on what its line carries.
+for c in 'bash -c "$RUNNER git commit -n"' $'bash <<EOF\ngit commit -n -m $M\nEOF' \
+         "bash -c 'git commit -n \"'" "bash -c 'bash -c \"\$R git commit -n\"'" \
+         'eval eval eval eval eval eval git commit -n'; do
+  off_no 'cannot be read whole' "$c"
+done
+# Text that mentions a wrapper is no wrapper.
+gh_ok 'a wrapper on one line and a clean write on the next' $'bash -c \'make test\'\ngh pr create --title t --body b'
+# A `gh` the payload cannot name is still a `gh` in a shell.
+gh_no 'a subcommand in a variable, wrapped' 'shell wrapper' 'bash -c "gh $X"'
+gh_no 'a write behind an option the wrapper is not known to have, wrapped' 'shell wrapper' \
+  $'bash -c "sudo --type t gh pr \\\n create --title x"'
+gh_no 'a write in what submodule foreach runs' 'shell wrapper' "git submodule foreach 'gh pr comment 5 -b x'"
+gh_no 'a write in what parallel is given as one word' 'shell wrapper' "parallel 'gh issue comment {} -b x' ::: 5"
 # What that expression misses, read out of the payload.
 for c in 'bash -c "git commit -n; git push"' 'bash -c "(git commit -n)"' "bash -c \"git commit -anm'fix: x'\"" \
          $'bash -c "git commit \\\n --no-verify -m x"' "bash -c \"git commit -m 'a; b' -n\"" \
