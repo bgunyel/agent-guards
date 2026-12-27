@@ -54,3 +54,16 @@ one against the brief.
   and `push`.
 - A project's draft issue, a release's tag and its asset labels are compared,
   which the brief did not ask for.
+
+# 2026-12-27 · dev-agent-284 — `dev-06` merged in after #293, and the figures of the merged tree
+
+`origin/dev-06` at `8f9f2a6` (pull request #293, AG-283) was merged in as `b7251e3`. Two files conflicted, both only in pinned figures. The counts were taken again from the merged tree rather than added up: 339 text checks, 974 mutation rows, 972 expected caught. The harness's run rate is `dev-06`'s, 808 s: the assistant had re-measured it on this branch alone, and dropped that record.
+
+Measured at `1771e13`:
+
+- `bash hooks/check-hooks.sh`: 12,599 checks pass, none fails, in 798 s at load 3.3.
+- The 73 rows of AG-284, in CI
+  ([run 52114094342](https://github.com/bgunyel/agent-guards/actions/runs/52114094342)):
+  all caught.
+
+Still open is what the entry above lists.
