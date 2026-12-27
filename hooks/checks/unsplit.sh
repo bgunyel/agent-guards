@@ -6598,7 +6598,9 @@ unarmed 'and it stops short of what is deliberately left unguarded' \
 # Registered on Bash or at SessionStart, but about documents or commands rather
 # than about what an agent may do to this repository. Each name here is a
 # decision: these are the hooks the paragraph is correct to leave out.
-NOT_THE_BOUNDARY="append-only-docs.sh alembic-via-uv-group.sh pytest-via-uv-group.sh"
+# The two of AG-284 are about .env values, not about the repository operations
+# the paragraph speaks of; the document has a section of its own for them.
+NOT_THE_BOUNDARY="append-only-docs.sh alembic-via-uv-group.sh no-env-value-in-gh.sh no-git-hook-off.sh pytest-via-uv-group.sh"
 # Space-separated, because `present` separates on spaces and a newline between
 # two names is not the separator its pattern looks for -- every name but the
 # first would read as absent. The second sed drops anything after the path, so
@@ -6642,10 +6644,11 @@ set +f
 # absent matcher all reach the Edit tool, and asking for the literal string
 # "Edit|Write" would answer 1 while a second hook guarded edits under any of
 # them. So the matcher is used as what it is, a pattern, and the expectation is
-# the literal 1.
+# the literal 2: append-only-docs-edit.sh, and since AG-284 no-git-hook-off-edit.sh,
+# which the document names beside it.
 req FR-6 US-19
-tok 'one hook runs on an Edit, which is the number the section claims' \
-    '1' \
+tok 'two hooks run on an Edit, which is the number the section claims' \
+    '2' \
     "$(jq -r '[.hooks.PreToolUse[]? | select((.matcher // "*") as $m
                 | $m == "*" or $m == "" or ("Edit" | test($m)))
               | .hooks[]?] | length' "$SETTINGS" 2>/dev/null)"
@@ -8027,7 +8030,7 @@ section "=== issue #84: every hook refuses when lib/command-scan.sh does not loa
 # append-only hooks source the library for that function alone, and are driven
 # here with the rest because a file that cannot load its reader is the same
 # question.
-LIB_CONSUMERS="alembic-via-uv-group.sh append-only-docs-edit.sh append-only-docs.sh no-commit-to-main.sh no-git-push.sh no-pr-decisions.sh no-work-on-stale-branch.sh pytest-via-uv-group.sh"
+LIB_CONSUMERS="alembic-via-uv-group.sh append-only-docs-edit.sh append-only-docs.sh no-commit-to-main.sh no-env-value-in-gh.sh no-git-hook-off-edit.sh no-git-hook-off.sh no-git-push.sh no-pr-decisions.sh no-work-on-stale-branch.sh pytest-via-uv-group.sh"
 # Since #96 every Bash hook among them calls cs_within_cap as well, and
 # append-only-docs.sh takes that function from the library beside its reader.
 # Which consumers call it is read off their code rather than listed, for the
@@ -8529,8 +8532,8 @@ tok 'the intact library says nothing at all' \
 # permitting, which is an enumeration inside a message -- the shape the anchor's
 # own list enumeration was caught in one round earlier, and the reason that one
 # is read off the anchor's assignment. This one is read off the files: a hook
-# that sources the library and does not require cs_split is a hook the clause is
-# about, and if a seventh Bash hook is ever added in that shape the count in the
+# that sources the library and requires neither cs_split nor cs_words, which is
+# withdrawn with it (AG-284), is a hook the clause is about, and if a seventh Bash hook is ever added in that shape the count in the
 # message is wrong the day it lands. #169 merged the all-seven-hooks checks into
 # this branch, which is what made the clause worth deriving rather than reading.
 req GH-134.1
@@ -8540,11 +8543,11 @@ req GH-134.1
 NO_CS_SPLIT=$(for hook_file in "$HOOKS"/*.sh; do
   [[ ${hook_file#"$HOOKS"/} =~ $TOOLING ]] && continue
   grep -q 'lib/command-scan.sh' "$hook_file" || continue
-  grep -q 'command -v cs_split' "$hook_file" && continue
+  grep -qE 'command -v cs_(split|words)' "$hook_file" && continue
   printf '%s ' "${hook_file##*/}"
 done)
-tok 'exactly two hooks source the library and do not require cs_split' \
-    'append-only-docs-edit.sh append-only-docs.sh ' "$NO_CS_SPLIT"
+tok 'three hooks source the library and require neither cs_split nor cs_words' \
+    'append-only-docs-edit.sh append-only-docs.sh no-git-hook-off-edit.sh ' "$NO_CS_SPLIT"
 # On the lines: the withdrawal is a message the library prints, one `echo`, and
 # its words are code rather than a wrapped comment.
 written 'and the withdrawal names them as two, not as every consumer' \
@@ -9009,10 +9012,10 @@ farm_has "$WITH_JQ_BIN" jq \
 # The hooks, as literals, split by the field they read. The derivation at the end
 # of this section asserts these are every hook settings.json registers -- #84's
 # lesson, that the literal list is the claim and the files are the fact.
-INPUT_BASH_HOOKS="alembic-via-uv-group.sh append-only-docs.sh no-commit-to-main.sh no-git-push.sh no-pr-decisions.sh no-work-on-stale-branch.sh pytest-via-uv-group.sh"
-INPUT_EDIT_HOOKS="append-only-docs-edit.sh"
+INPUT_BASH_HOOKS="alembic-via-uv-group.sh append-only-docs.sh no-commit-to-main.sh no-env-value-in-gh.sh no-git-hook-off.sh no-git-push.sh no-pr-decisions.sh no-work-on-stale-branch.sh pytest-via-uv-group.sh"
+INPUT_EDIT_HOOKS="append-only-docs-edit.sh no-git-hook-off-edit.sh"
 
-echo "--- the seven Bash hooks, tool_input.command ---"
+echo "--- the Bash hooks, tool_input.command ---"
 req GH-95.1 FR-49
 for hook in $INPUT_BASH_HOOKS; do
   feed "$WITH_JQ_BIN" "$hook" ALLOW "$hook: control, the symlinked PATH with jq in it permits ls" \
@@ -9326,9 +9329,15 @@ BASH_HOOKS=$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[].
   exit 1
 }
 req GH-96.2
-tok 'every Bash hook runs under the 5 s timeout the 1 s bound is set against' \
-    '5' "$(jq -r '[.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[].timeout]
+tok 'every Bash hook but the gh guard runs under the 5 s timeout the 1 s bound is set against' \
+    '5' "$(jq -r '[.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[]
+                   | select(.command | endswith("/no-env-value-in-gh.sh") | not) | .timeout]
                   | unique | map(tostring) | join(" ")' "$SETTINGS")"
+# It waits on the comparison of AG-282, which searches work trees, and stops
+# itself long before this (AG-284.12).
+tok 'and the gh guard under 30 s, its 1 s bound being asked all the same' \
+    '30' "$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[]
+                   | select(.command | endswith("/no-env-value-in-gh.sh")) | .timeout' "$SETTINGS")"
 
 # The hooks that call cs_within_cap, derived off their code in the load-contract
 # section, are the Bash hooks settings.json registers -- no more, since the Edit
@@ -9341,6 +9350,21 @@ else
   fail static 'the hooks that call cs_within_cap are not the Bash hooks settings.json registers\n         call it: |%s|\n         Bash:    |%s|' \
     "$CAPPED" "$BASH_HOOKS"
 fi
+# The computer the shared sections run no-env-value-in-gh.sh on (AG-284): one
+# where the env guard is set up, over a made-up .env, since on any other it
+# permits everything and a row about it would say nothing. SUITE_HOME is put
+# back after each section.
+SUITE_HOME=${HOME:-}
+ENV_GUARD_HOME="$FIXTURES/env-guard-home"
+mkdir -p "$ENV_GUARD_HOME/src/app"
+env -i HOME="$ENV_GUARD_HOME" PATH="$PATH" GIT_CONFIG_NOSYSTEM=1 git -C "$ENV_GUARD_HOME/src/app" init -q
+printf 'A_SETTING=zz-made-up-suite-value-zz\n' > "$ENV_GUARD_HOME/src/app/.env"
+env -i HOME="$ENV_GUARD_HOME" PATH="$PATH" GIT_CONFIG_NOSYSTEM=1 \
+  python3 "$HOOKS/env-guard/install.py" --folder "$ENV_GUARD_HOME/src" --apply >/dev/null 2>&1
+[ -r "$ENV_GUARD_HOME/.agent-guards/settings.json" ] || {
+  echo "the set-up env guard fixture was not installed; the gh guard's rows below would prove nothing" >&2
+  exit 1
+}
 for hook in $BASH_HOOKS; do
   if [ ! -x "$HOOKS/$hook" ]; then
     fail static 'settings.json runs %s, which is not an executable file beside this suite' "$hook"
@@ -9455,6 +9479,7 @@ tok 'the #128 shape is within the cap' \
 req GH-96.1
 
 for hook in $BASH_HOOKS; do
+  cap_home "$hook"
   req GH-96.1
   dir=$(cap_dir "$hook")
   refused=$(cap_refused "$hook")
@@ -11665,7 +11690,7 @@ req GH-107.1
 TEXT_CHECK_ARGS=$(text_check_faults "${SUITE_FILES[@]}")
 TEXT_CHECK_BAD=$(printf '%s\n' "$TEXT_CHECK_ARGS" | grep -v '^COUNT ')
 tok 'this suite makes as many text checks as it expects' \
-    '329' "${TEXT_CHECK_ARGS##*COUNT }"
+    '330' "${TEXT_CHECK_ARGS##*COUNT }"
 if [ -z "$TEXT_CHECK_BAD" ]; then
   pass static 'every text check names its file through a variable, so an override moves what it reads'
 else
@@ -11837,7 +11862,7 @@ MUT_ROWS=$(awk '/^MUTATIONS=\$\(cat <</ { f = 1; next }
 # moves when a mutation is registered, which is the edit it is here to make
 # visible.
 tok 'the registry holds as many mutations as this suite expects' \
-    '693' "$(printf '%s\n' "$MUT_ROWS" | grep -c '%')"
+    '757' "$(printf '%s\n' "$MUT_ROWS" | grep -c '%')"
 MUT_BAD=
 MUT_OUTCOMES=
 mapfile -t MUT_REQ_SPLIT < <(requirements_split "$HOOKS/requirements.md")
@@ -11966,7 +11991,7 @@ tok 'one registered mutation is expected not to apply' \
 tok 'and one is expected to survive, being registered against the wrong requirement' \
     '1' "$(printf '%s' "$MUT_OUTCOMES" | grep -c '^survived$')"
 tok 'and every other registered mutation is expected to be caught' \
-    '691' "$(printf '%s' "$MUT_OUTCOMES" | grep -c '^caught$')"
+    '755' "$(printf '%s' "$MUT_OUTCOMES" | grep -c '^caught$')"
 
 # ISSUE #148: EVERY COUNT ABOUT THE REGISTRY IS DERIVED BY `--list`, AND THE
 # DISTINCTION THAT SAYS WHICH NUMBERS THIS FILE STILL WRITES AS LITERALS.
@@ -13196,6 +13221,7 @@ cap_guard 'heredoc body, lines holding four separators' 200 \
   "$(printf '%s\n' "$XH_BODY" | grep -c '; .* && .* | .* || ')"
 req GH-109.1
 for hook in $BASH_HOOKS; do
+  cap_home "$hook"
   dir=$(cap_dir "$hook")
   refused=$(cap_refused "$hook")
   [ -n "$refused" ] || continue
@@ -13990,7 +14016,10 @@ PreToolUse|Bash|command|"${CLAUDE_PLUGIN_ROOT}"/hooks/append-only-docs.sh|5
 PreToolUse|Bash|command|"${CLAUDE_PLUGIN_ROOT}"/hooks/no-git-push.sh|5
 PreToolUse|Bash|command|"${CLAUDE_PLUGIN_ROOT}"/hooks/no-pr-decisions.sh|5
 PreToolUse|Bash|command|"${CLAUDE_PLUGIN_ROOT}"/hooks/no-work-on-stale-branch.sh|5
+PreToolUse|Bash|command|"${CLAUDE_PLUGIN_ROOT}"/hooks/no-env-value-in-gh.sh|30
+PreToolUse|Bash|command|"${CLAUDE_PLUGIN_ROOT}"/hooks/no-git-hook-off.sh|5
 PreToolUse|Edit|Write|command|"${CLAUDE_PLUGIN_ROOT}"/hooks/append-only-docs-edit.sh|5
+PreToolUse|Edit|Write|command|"${CLAUDE_PLUGIN_ROOT}"/hooks/no-git-hook-off-edit.sh|5
 SessionStart|-|command|"${CLAUDE_PLUGIN_ROOT}"/hooks/report-stale-branches.sh|50'
 REGISTRATION=$(jq -r '.hooks | to_entries[] | .key as $e | .value[] | (.matcher // "-") as $m
                       | .hooks[] | "\($e)|\($m)|\(.type)|\(.command)|\(.timeout)"' "$SETTINGS" 2>/dev/null)
@@ -14017,7 +14046,7 @@ else
     "$(printf '%s\n' "$XH_UNEXPECTED" | sed 's/^/         /')"
 fi
 
-echo "--- all seven Bash hooks at once: a permitted spelling is permitted by every one ---"
+echo "--- every Bash hook at once: a permitted spelling is permitted by every one ---"
 # Every check above runs ONE hook. The harness runs every hook registered for
 # Bash on every command, and permits the command only if all of them do. So a
 # spelling CLAUDE.md's boundary section tells an agent to use, or that a refusal
@@ -14112,11 +14141,14 @@ XH_HOOKS=$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[].co
   exit 1
 }
 req GH-109.5
-tok 'the cross-hook checks run seven hooks, in registered order' \
-    'no-commit-to-main.sh alembic-via-uv-group.sh pytest-via-uv-group.sh append-only-docs.sh no-git-push.sh no-pr-decisions.sh no-work-on-stale-branch.sh' \
+tok 'the cross-hook checks run nine hooks, in registered order' \
+    'no-commit-to-main.sh alembic-via-uv-group.sh pytest-via-uv-group.sh append-only-docs.sh no-git-push.sh no-pr-decisions.sh no-work-on-stale-branch.sh no-env-value-in-gh.sh no-git-hook-off.sh' \
     "$(printf '%s\n' "$XH_HOOKS" | tr '\n' ' ' | sed 's/ $//')"
 need_worktree "$WT_WORK" 'work'
 need_worktree "$WT_STALE" 'stale'
+# Set up, so that the gh guard of AG-284 compares these spellings rather than
+# abstaining from them.
+export HOME="$ENV_GUARD_HOME"
 # THE CROSS-HOOK PROJECT DECLARES BOTH uv GROUPS (AG-5). A group hook
 # whose group is not declared exits before it reads the command (AG-1.5), so
 # in a project with no configuration these checks reached the pytest and
@@ -14212,6 +14244,8 @@ says_not "$ON_MAIN" no-commit-to-main.sh 'Push your dev-NN branch' \
 says_not "$ON_MAIN" no-commit-to-main.sh 'git push' \
   'and says no git push, so this section has no spelling of it to run through the seven hooks' \
   'git push origin main'
+
+export HOME="$SUITE_HOME"
 
 echo "--- every hook settings.json registers is run by a tagged check ---"
 # A hook registered and never run by any check is a hook this suite says nothing

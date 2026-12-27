@@ -2,11 +2,14 @@
 # Where a command starts, where its arguments end, and how many commands a
 # string holds. Sourced by no-git-push.sh, no-pr-decisions.sh, since issue #43
 # no-commit-to-main.sh, since #44 no-work-on-stale-branch.sh, and since #69
-# pytest-via-uv-group.sh and alembic-via-uv-group.sh, and since #95
-# append-only-docs.sh and append-only-docs-edit.sh -- which is every hook there
-# is. The last two source it for cs_tool_input alone, the reader every hook
-# shares, and not for the tokeniser; since #96 append-only-docs.sh takes THE LINE
-# CAP from it as well. Issue #63 found this line naming three of
+# pytest-via-uv-group.sh and alembic-via-uv-group.sh, since #95
+# append-only-docs.sh and append-only-docs-edit.sh, and since AG-284
+# no-env-value-in-gh.sh, no-git-hook-off.sh and no-git-hook-off-edit.sh -- which
+# is every hook there is. The two append-only hooks source it for cs_tool_input
+# alone, the reader every hook shares, and not for the tokeniser; since #96
+# append-only-docs.sh takes THE LINE CAP from it as well. The three of AG-284
+# read a command with env-guard/shellread.py and take from here the reader, the
+# cap, the wrapper anchor and the wrapper words, not the tokeniser. Issue #63 found this line naming three of
 # the four there were then, the same way it found CLAUDE.md's boundary section
 # naming two of them: a hook is added, and the sentence saying which hooks there
 # are is not revised with it. #69 found it a second time from the other end --
@@ -232,7 +235,10 @@
 #     (#96); append-only-docs.sh calls those two and cs_join (#156), and
 #     append-only-docs-edit.sh only cs_tool_input. cs_within_cap calls cs_join,
 #     which only the two hooks that call it directly require, no-pr-decisions.sh
-#     and append-only-docs.sh; for the rest cs_within_cap answers for it, by
+#     and append-only-docs.sh; no-env-value-in-gh.sh and no-git-hook-off.sh
+#     call cs_words beside cs_tool_input and cs_within_cap, and
+#     no-git-hook-off-edit.sh calls only cs_tool_input. For the rest
+#     cs_within_cap answers for cs_join, by
 #     failing when any part of its pipeline does. cs_normalise calls
 #     cs_drop_heredocs, which no required list names (#182), and cs_join:
 #     cs_join is answered by cs_within_cap, as above, and cs_drop_heredocs by the library
@@ -2299,6 +2305,26 @@ cs_split() {
     }'
 }
 
+# The words that stand in front of a command, for a hook that reads a command
+# with something other than cs_split and has to strip the same ones (AG-284):
+# the control words, the wrappers with options and the wrappers with an operand,
+# a line each. A second copy of a list in such a hook would be #79's defect, so
+# it asks here; and it is withdrawn with cs_split, so a list that is missing or
+# malformed refuses there as it does everywhere.
+cs_words() {  # stdout: CS_CONTROL_WORDS, CS_WRAP_OPTION_WORDS, CS_WRAP_OPERAND_WORDS
+  printf '%s\n' "$CS_CONTROL_WORDS" "$CS_WRAP_OPTION_WORDS" "$CS_WRAP_OPERAND_WORDS"
+}
+
+# The words that stand in front of a command, for a hook that reads a command
+# with something other than cs_split and has to strip the same ones (AG-284):
+# the control words, the wrappers with options and the wrappers with an operand,
+# a line each. A second copy of a list in such a hook would be #79's defect, so
+# it asks here; and it is withdrawn with cs_split, so a list that is missing or
+# malformed refuses there as it does everywhere.
+cs_words() {  # stdout: CS_CONTROL_WORDS, CS_WRAP_OPTION_WORDS, CS_WRAP_OPERAND_WORDS
+  printf '%s\n' "$CS_CONTROL_WORDS" "$CS_WRAP_OPTION_WORDS" "$CS_WRAP_OPERAND_WORDS"
+}
+
 # THE WORD LIST IS PART OF THE LOAD. With either half of the prefix-word list
 # empty, cs_split is withdrawn, so that the load guard of every consumer that
 # calls cs_split -- and each of those requires it -- refuses by name. The two #95
@@ -2480,8 +2506,8 @@ if [ -z "$CS_WRAP_OPTION_WORDS" ] || [ -z "$CS_WRAP_OPERAND_WORDS" ] \
   # list. The first version of this line claimed a refusal on the one path where
   # there is none, printed on every Edit and Write. Review of PR #172.
   [ -z "$CS_INVALID_LIST" ] \
-    || echo "lib/command-scan.sh: $CS_INVALID_LIST. cs_split is withdrawn, so every consumer that requires it refuses; the two document hooks need only cs_tool_input, cs_within_cap, cs_join and cs_config and are unaffected." >&2
-  unset -f cs_split
+    || echo "lib/command-scan.sh: $CS_INVALID_LIST. cs_split is withdrawn, so every consumer that requires it refuses; the two document hooks need only cs_tool_input, cs_within_cap, cs_join and cs_config and are unaffected, as is no-git-hook-off-edit.sh, which needs only cs_tool_input." >&2
+  unset -f cs_split cs_words
 fi
 
 # THE LINE CAP. A command holding a line longer than 16 KB -- 16384 bytes, once

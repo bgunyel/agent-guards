@@ -172,6 +172,25 @@ STOOD=${STOOD:-$(pwd)}
 
 echo "== branch lifecycle =="
 
+# THE ENV GUARD (AG-284), in one line and only where `gh` text is not compared as
+# it should be: the guard permits where it was never set up, so a session is told.
+# How the computer stands is asked of the guard itself, ghtext.py, so that the
+# report and the refusal cannot answer it differently. Before the exits below,
+# since it is a fact about the computer and not about this repository, and before
+# the cd, since it is found beside this file. A local read, with no budget among
+# those above.
+ENV_GUARD="$(dirname "$0")/env-guard/ghtext.py"
+ENV_STATE=
+if command -v python3 >/dev/null 2>&1; then
+  [ ! -r "$ENV_GUARD" ] || ENV_STATE=$(python3 -I -B "$ENV_GUARD" state 2>/dev/null)
+elif [ -n "${HOME:-}" ] && [ ! -e "$HOME/.agent-guards" ]; then
+  ENV_STATE=never
+fi
+case $ENV_STATE in
+  never) echo "gh text: NOT COMPARED with .env values -- the env guard of AG-282 was never set up on this computer." ;;
+  broken) echo "gh text: REFUSED -- the env guard's git hook is installed and its settings are missing; its owner runs the installer again." ;;
+esac
+
 # The three ways this file can have nothing to report, each said out loud. See
 # IT NEVER EXITS WITHOUT SAYING WHY above. The git test is `command -v` and not
 # the rev-parse below it, because the two causes are different sentences: a

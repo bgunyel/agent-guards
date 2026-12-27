@@ -1489,6 +1489,70 @@ env-guard-line-between-double-quotes-dropped%env-guard/envcompare.py%s/out\.appe
 env-guard-dotted-plain-json-key-compared%env-guard/envcompare.py%s/if key_candidates(inner, ""):$/if not IDENTIFIER.match(inner):/%AG-282.5%caught
 selftest-anchor-that-matches-nothing%lib/command-scan.sh%s/CS_NO_SUCH_VARIABLE_IS_DEFINED_HERE/x/%FR-4%did-not-apply
 selftest-registered-against-the-wrong-requirement%lib/command-scan.sh%/^CS_WRAP_OPTION_WORDS=/s/nohup|//%GH-100%survived
+env-gh-nothing-compared%env-guard/ghtext.py%s/^    found, hidden = compare(pieces, guard_dir, cwd, deadline)$/    found, hidden = [], set()/%AG-284.1 AG-284.2 AG-284.3 AG-284.5%caught
+env-gh-inline-text-not-taken%env-guard/ghtext.py%s/^            self\.pieces\.append(Piece(label, value))$/            pass/%AG-284.1%caught
+env-gh-create-title-not-text%env-guard/ghtext.py%s/^        0, text="t\/title b\/body", file="F\/body-file T\/template -\/recover"/        0, text="b\/body", file="F\/body-file T\/template -\/recover"/%AG-284.1%caught
+env-gh-file-text-not-read%env-guard/ghtext.py%s/^            texts\.append((candidate, data\.decode("utf-8", "surrogateescape")))$/            texts.append((candidate, ""))/%AG-284.2%caught
+env-gh-template-not-looked-for%env-guard/ghtext.py%s/^                folders = self\.template_folders() if name == "template" else ()$/                folders = ()/%AG-284.2%caught
+env-gh-path-with-a-value-shown%env-guard/ghtext.py%s/^            where += " " + (HIDDEN_PATH if piece in hidden else piece\.path)$/            where += " " + piece.path/%AG-284.2%caught
+env-gh-standard-input-text-dropped%env-guard/ghtext.py%s/^            self\.pieces\.append(Piece(label, text, numbered=True))$/            pass/%AG-284.3%caught
+env-gh-heredoc-substitution-unread%env-guard/shellread.py%s/^            return here_text(self\.commands)$/            return None/%AG-284.3%caught
+env-gh-unwritten-value-permitted%env-guard/ghtext.py%s/^            self\.unwritten("the value of " + label, option)$/            pass/%AG-284.4%caught
+env-gh-cd-does-not-unsettle-a-path%env-guard/shellread.py%s/^        return joined(folder, word, self\.home), written and (absolute or not moved)$/        return joined(folder, word, self.home), written/%AG-284.4%caught
+env-gh-missing-file-permitted%env-guard/ghtext.py%s/^            return self\.problem("the file .s names is missing.*$/            return None/%AG-284.4%caught
+env-gh-special-file-read%env-guard/ghtext.py%s/^                if not stat\.S_ISREG(os\.fstat(handle)\.st_mode):$/                if False:/%AG-284.4%caught
+env-gh-editor-permitted%env-guard/ghtext.py%s/^            elif kind == "editor":$/            elif kind == "editor-never":/%AG-284.4%caught
+env-gh-xargs-permitted%env-guard/ghtext.py%s/^            self\.problem("xargs adds arguments/            str("xargs adds arguments/%AG-284.4%caught
+env-gh-option-before-subcommand-permitted%env-guard/ghtext.py%s/^                    if any(w\.value() is None or w\.value() in WRITING_WORDS for w in args\[at:\]):$/                    if False:/%AG-284.4%caught
+env-gh-variable-number-field-refused%env-guard/ghtext.py%s/^        if value\.value() is None and not_text(key):$/        if False:/%AG-284.4%caught
+env-gh-variable-text-field-permitted%env-guard/ghtext.py%s/^        if value\.value() is None and not_text(key):$/        if value.value() is None:/%AG-284.4%caught
+env-gh-same-call-write-not-looked-for%env-guard/ghtext.py%s/^        written = self\.written_here(path)$/        written = []/%AG-284.5%caught
+env-gh-unknown-writer-not-suspected%env-guard/ghtext.py%s/^            elif invocation\.name not in READS and any(name in text for text in$/            elif False and any(name in text for text in/%AG-284.5%caught
+env-gh-redirect-not-a-write%env-guard/ghtext.py%s/^        target = redirect\.writes()$/        target = None/%AG-284.5%caught
+env-gh-api-read-compared%env-guard/ghtext.py%s/^        if method in ("GET", "HEAD"):$/        if method == "NONE":/%AG-284.6%caught
+env-gh-graphql-query-taken-as-write%env-guard/ghtext.py%s/^        if endpoint\.shape()\.strip("\/") == "graphql" and not self\.mutates(fields, inputs):$/        if False:/%AG-284.6%caught
+env-gh-wrapper-permitted%no-env-value-in-gh.sh%s/^       0) WRAPPED=--wrapped ;;$/       0) ;;/%AG-284.15%caught
+env-gh-substituted-commands-not-read%env-guard/shellread.py%s/^                self\.commands\.append(command)$/                self.commands.append(command) if not command.scope else None/%AG-284.1%caught
+env-gh-prefix-words-not-stripped%env-guard/shellread.py%s/^        if name in words\.options or name in words\.operands:$/        if False:/%AG-284.1 AG-284.7%caught
+env-gh-control-words-not-stripped%env-guard/shellread.py%s/^        if not first\.quoted() and words\.control\.match(first\.shape()):$/        if False:/%AG-284.1 AG-284.7%caught
+env-gh-traced%no-env-value-in-gh.sh%s/^set +x$/:/%AG-284.14%caught
+env-gh-traceback-shown%env-guard/ghtext.py%s/^    except BaseException as error:$/    except KeyboardInterrupt as error:/%AG-284.14%caught
+env-gh-finding-quotes-the-text%env-guard/ghtext.py%s/^        entry = "  .s: .s" . (where, name)$/        entry = "  " + where + name + piece.text/%AG-284.14%caught
+env-gh-settings-folder-not-passed%env-guard/envcompare.py%s/^    if len(argv) == 3 and argv\[1\] == "--settings":$/    if len(argv) == 3 and argv[1] == "--settings-no":/%AG-284.1%caught
+env-gh-missing-comparison-not-asked%env-guard/ghtext.py%s/^    if not os\.path\.isfile(program):$/    if False:/%AG-284.11%caught
+env-gh-failed-comparison-permitted%env-guard/ghtext.py%s/^    raise Refused("the comparison program failed.*$/    return [], set()/%AG-284.11%caught
+env-gh-cannot-check-permitted%env-guard/ghtext.py%s/^        raise Refused(\*\["it could not check.*$/        return [], set()/%AG-284.11%caught
+env-gh-missing-guard-program-permitted%no-env-value-in-gh.sh%s/^\[ -r "$PROGRAM" \] || unreadable "env-guard\/ghtext\.py is missing from the plugin"$/[ -r "$PROGRAM" ] || exit 0/%AG-284.11%caught
+env-gh-limit-past-the-kill%env-guard/ghtext.py%s/^LIMIT = 20$/LIMIT = 40/%AG-284.12%caught
+env-gh-never-set-up-refused%env-guard/ghtext.py%s/^    if standing == "never":$/    if standing == "no":/%AG-284.13%caught
+env-gh-missing-settings-read-as-never%env-guard/ghtext.py%s/^    if os\.path\.lexists(os\.path\.join(folder, "hooks")):$/    if False:/%AG-284.13 AG-284.17%caught
+env-gh-installed-hookspath-read-as-never%env-guard/ghtext.py%s/^    if asked\.returncode == 1:$/    if asked.returncode in (0, 1):/%AG-284.13 AG-284.17%caught
+env-report-silent-on-never-set-up%report-stale-branches.sh%s/^  never) echo "gh text: NOT COMPARED.*$/  never) ;;/%AG-284.17%caught
+env-words-kept-when-a-list-is-broken%lib/command-scan.sh%s/^  unset -f cs_split cs_words$/  unset -f cs_split/%AG-284.16%caught
+env-gh-load-guard-short%no-env-value-in-gh.sh%s/^   || ! command -v cs_words >\/dev\/null 2>&1; then$/; then/%AG-284.16%caught
+env-bypass-load-guard-short%no-git-hook-off.sh%s/^   || ! command -v cs_words >\/dev\/null 2>&1; then$/; then/%AG-284.16%caught
+env-bypass-no-verify-permitted%env-guard/hookoff.py%s/^            if len(name) >= NO_VERIFY\[sub\] and "no-verify"\.startswith(name):$/            if False:/%AG-284.7%caught
+env-bypass-short-n-permitted%env-guard/hookoff.py%s/^                if letter == "n" and sub in NO_VERIFY_SHORT:$/                if False:/%AG-284.7%caught
+env-bypass-n-refused-on-push-and-merge%env-guard/hookoff.py%s/^NO_VERIFY_SHORT = ("commit", "am")$/NO_VERIFY_SHORT = ("commit", "am", "push", "merge")/%AG-284.7%caught
+env-bypass-message-read-as-options%env-guard/hookoff.py%/^                if letter in VALUED\[sub\]:$/{n;s/^.*$/                    skip = False/}%AG-284.7%caught
+env-bypass-config-key-case-kept%env-guard/hookoff.py%s/^    return value is None or value\.lower() == KEY$/    return value is None or value == KEY/%AG-284.8%caught
+env-bypass-command-line-key-case-kept%env-guard/hookoff.py%s/^        return key\.lower() == KEY$/        return key == KEY/%AG-284.8%caught
+env-bypass-config-writes-permitted%env-guard/hookoff.py%s/^    writes = actions & CONFIG_WRITES or len(positionals) > 1$/    writes = False/%AG-284.8%caught
+env-bypass-config-reads-refused%env-guard/hookoff.py%s/or len(positionals) > 1$/or len(positionals) > 0/%AG-284.8%caught
+env-bypass-section-changes-permitted%env-guard/hookoff.py%s/^    if actions & CONFIG_SECTIONS:$/    if False:/%AG-284.8%caught
+env-bypass-config-edit-permitted%env-guard/hookoff.py%s/^    if "edit" in actions:$/    if False:/%AG-284.8%caught
+env-bypass-environment-variables-permitted%env-guard/hookoff.py%s/^        return names_the_key(value)$/        return False/%AG-284.8%caught
+env-bypass-hidden-config-permitted%env-guard/hookoff.py%s/^                if environment_of(invocation) or earlier:$/                if False:/%AG-284.8%caught
+env-bypass-settings-folder-permitted%env-guard/hookoff.py%s/^    return FOLDER in line\.path(at, word)\[0\]\.split("\/")$/    return False/%AG-284.9%caught
+env-bypass-installer-permitted%env-guard/hookoff.py%s/^            if runs_installer(line, at, invocation):$/            if False:/%AG-284.9%caught
+env-bypass-cd-not-followed%env-guard/shellread.py%s/^            for target in moved_by(readings):$/            for target in []:/%AG-284.4 AG-284.9%caught
+env-bypass-wrapper-permitted%no-git-hook-off.sh%/a shell wrapper on a line/{n;s/exit 2/exit 0/}%AG-284.15%caught
+env-bypass-traced%no-git-hook-off.sh%s/^set +x$/:/%AG-284.14%caught
+env-edit-settings-folder-permitted%no-git-hook-off-edit.sh%s/^    \*\/\.agent-guards\/\*)$/    *\/.agent-guards-none\/*)/%AG-284.10%caught
+env-edit-git-folder-config-permitted%no-git-hook-off-edit.sh%s/^    \*\/\.git\/config|.*) return 0 ;;$/    __none__) return 0 ;;/%AG-284.10%caught
+env-edit-bare-config-permitted%no-git-hook-off-edit.sh%s/^      if \[ -f "$dir\/HEAD" \] .*$/      if false; then/%AG-284.10%caught
+env-edit-links-not-followed%no-git-hook-off-edit.sh%s/^REAL=$(resolved "$ABS")$/REAL=$ABS/%AG-284.10%caught
+env-edit-linked-user-config-permitted%no-git-hook-off-edit.sh%s/ && \[ "$path" != "$(resolved "$user")" \]//%AG-284.10%caught
 MUTATIONS
 )
 

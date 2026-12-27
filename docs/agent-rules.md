@@ -69,6 +69,41 @@ directions, and that this paragraph names every hook that carries it. These
 hooks see only the Bash tool, so a person's own terminal is not subject to any
 of this.
 
+## Values from `.env` files
+
+Nothing from an `.env` file leaves the computer, except the values on a list of
+exceptions that only the computer's owner edits. A git hook the owner installs
+once per computer holds commits and pushes to that (the README says how), and in
+an agent's session with this plugin two more things are refused.
+
+**A `gh` command whose text holds any part of an `.env` value**
+(`no-env-value-in-gh.sh`): the title or text of a pull request, issue, comment,
+review or release, closing comments and `gh api` writes included, and the files
+those options name. Text the guard cannot read is refused, so write it to a file
+and name the file: a variable, the output of a command, piped input, an editor,
+a path the command changes folder before, or a file the same command writes.
+The file's path is written out, not held in a variable. A computer where the git
+hook was never installed has nothing to compare with, and the guard permits;
+the session-start report says so.
+
+**Switching the git hook off** (`no-git-hook-off.sh` and, for `Edit` and
+`Write`, `no-git-hook-off-edit.sh`): `--no-verify`, `git commit -n` and
+`git am -n`; any change to `core.hooksPath`, on the command line, through
+`git config` or the environment; an edit of a git config file; a change to
+`~/.agent-guards`; and running the installer. Reading the configuration and
+setting other keys are permitted. A person does the rest from their own
+terminal. This applies whether or not the computer is set up.
+
+**The limits.** Only an agent's commands in a session with the plugin are
+covered: not text typed on github.com, not `curl`, not another tool that writes
+to GitHub, and not a person's own terminal. A gist, a repository's description
+or a label's is not compared. `>>` onto a file of the settings folder is
+permitted, as it is onto a protected history file, and so are `chmod` and `ln`
+there. A git config file is guarded against `Edit` and `Write` and the `git
+config` command, not against a shell command that rewrites it. A program that
+writes a file without the command naming it is not seen. As with the other
+guards, these stop mistakes, not adversaries.
+
 ## Where a worktree branch starts
 
 A new worktree branch starts at the active dev branch's tip, which is
@@ -144,8 +179,10 @@ last time.
 4. **A base written after a command substitution is not seen as that
    command's**, because the tokeniser cuts on its parens; name the base first.
 
-5. **Nothing guards `.claude/settings.json` or the hook files themselves.** The
-   only `Edit|Write` hook, `append-only-docs-edit.sh`, guards the folders
+5. **Nothing guards `.claude/settings.json` or the hook files themselves.** Of
+   the two `Edit|Write` hooks, `no-git-hook-off-edit.sh` guards git config files
+   and the env guard's settings folder (see *Values from `.env` files*), and
+   `append-only-docs-edit.sh` guards the folders
    `.claude/agent-guards.json` declares — wherever they stand in a path, a
    linked worktree's under `.claude/worktrees/` among them — and that file
    itself, which an agent may not edit or create
@@ -317,8 +354,8 @@ spelling of that fast-forward, is refused on a `dev-NN` branch by
 
 Nothing refuses a remote force-move or deletion of the active dev branch's ref
 at all, and the wording of this entry was one clause short of naming either
-until clause-and-effect#143 measured it. Both pass all seven registered Bash
-hooks whenever they are spelled through `gh api` rather than as a push, and
+until clause-and-effect#143 measured it. Both pass every registered Bash
+hook whenever they are spelled through `gh api` rather than as a push, and
 `dev-NN` carries no ruleset to refuse them afterwards the way a protected
 `main` does. So does a write to `origin`'s contents that advances the same ref,
 and so does a REST merge of any branch into it — an endpoint no hook names at

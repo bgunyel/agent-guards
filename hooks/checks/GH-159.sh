@@ -279,6 +279,13 @@ r159_cases() {  # r159_cases <hook>
       done
       printf '%s\n' "Edit docs/design/e.md ALLOW a design document" \
                     "Edit docs/research/e.md ALLOW a research document" ;;
+    no-git-hook-off-edit.sh)
+      printf '%s\n' \
+        "Edit .git/config BLOCK the repository's git config" \
+        "Write .git/config BLOCK the repository's git config" \
+        "Write .agent-guards/settings.json BLOCK a file of a settings folder" \
+        "Edit docs/design/e.md ALLOW an ordinary document" \
+        "Edit docs/dev-log/e.md ALLOW a history entry, which is another hook's rule" ;;
   esac
 }
 

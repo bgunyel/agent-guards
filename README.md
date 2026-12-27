@@ -25,9 +25,17 @@ Before every Bash call:
 | `append-only-docs.sh` | `rm`, `mv`, `cp`, `sed -i`, `>` and the like on an existing file in a protected folder | Writing a new file; appending with `>>` |
 | `pytest-via-uv-group.sh` | `pytest` outside the repository's test dependency group | `uv run --group <test group> pytest …` |
 | `alembic-via-uv-group.sh` | `alembic` outside the repository's migrations group | `uv run --group <migrations group> alembic …` |
+| `no-env-value-in-gh.sh` | A `gh` write whose title or text holds any part of an `.env` value, or cannot be read | Reads, `gh secret set`, setting names, excepted values; everything on a computer where the env guard was never installed |
+| `no-git-hook-off.sh` | Skipping or switching off the env guard's git hook: `--no-verify`, `git commit -n`, changing `core.hooksPath` or `~/.agent-guards`, running the installer | Reading the configuration, setting other keys, `-n` where it means something else |
 
 Before every Edit and Write: `append-only-docs-edit.sh` refuses changing an
 existing file in a protected folder; a new file is allowed.
+`no-git-hook-off-edit.sh` refuses changing a git config file or a file in
+`~/.agent-guards`.
+
+The last three keep `.env` values on the computer; they are described under
+[In an agent's session](#in-an-agents-session). The two that read Bash commands
+need Python 3.8 or later.
 
 At the start of every session: `report-stale-branches.sh` reports branches and
 worktrees whose work is over and, to a session standing in the main checkout,
@@ -177,12 +185,41 @@ A person turns it off for the whole computer with
 `git config --global --unset core.hooksPath`, and removes it by deleting
 `~/.agent-guards` as well. `git commit --no-verify` skips the commit check for
 one commit (the push still checks it), and `git push --no-verify` skips the push
-check. Nothing yet stops an agent from doing any of these (AG-284).
+check. In an agent's session with the plugin, each of these is refused.
+
+### In an agent's session
+
+The plugin closes the two ways around the git hook that an agent has.
+
+**Text sent with `gh`** does not pass through git. `no-env-value-in-gh.sh`
+compares the title and text of every pull request, issue, comment, review and
+release a `gh` command writes, closing comments and `gh api` writes included,
+and the files those name, with the same comparison program. A quoted
+here-document is read as the text it sends. What it cannot read it refuses: a
+variable, the output of a command, piped input, an editor, a missing file, a
+relative path after `cd`, and a file the same command writes. The file's path
+has to be written out, not held in a variable. Where the git hook was never
+installed it permits, and the session-start report says so; where the hook is
+installed and its settings are missing, it refuses. It stops itself after 20
+seconds and refuses, under the 30 the plugin registers.
+
+**Switching the hook off.** `no-git-hook-off.sh` and
+`no-git-hook-off-edit.sh` refuse `--no-verify` on `commit`, `merge`, `am` and
+`push`, `git commit -n` and `git am -n`, every change to `core.hooksPath`
+(`git -c`, `git config`, the environment), an edit of a git config file, a
+change to `~/.agent-guards`, and running the installer. This applies whether or
+not the computer is set up. A person does these from their own terminal.
+
+Only an agent's `gh` in a session with the plugin is covered: not text typed on
+github.com, not `curl`, not another tool that writes to GitHub. Also not
+covered: gists, the descriptions of repositories and labels, `git pull
+--no-verify`, `>>`, `chmod` or `ln` on the settings folder, a shell command that
+rewrites a git config file by hand, and a program that writes the sent file
+without the command naming it.
 
 ### Its limits
 
-- Text typed on github.com is outside the check, and so for now is the text an
-  agent sends with `gh` (AG-284).
+- Text typed on github.com is outside the check.
 - A repository that sets its own `core.hooksPath`, as some hook managers do, is
   not covered. The installer lists them.
 - Cherry-pick, revert, rebase, `am`, and a commit made with `--no-verify` are
