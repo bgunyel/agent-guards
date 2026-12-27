@@ -320,6 +320,12 @@ gh_ok 'variables in an api address and a number field' \
 gh_ok 'a variable in a label' 'gh issue edit 5 --add-label "$LABEL"'
 gh_ok 'a relative path after cd in a subshell' '(cd sub && ls); gh issue comment 5 -F clean.md'
 gh_ok 'an option before the subcommand that reads' 'gh -h'
+gh_ok 'a label and a reviewer in variables' \
+  'gh api repos/o/r/issues/1/labels -f "labels[]=$L" -f "reviewers[]=$R" -f assignees[]="$A"'
+gh_ok 'a graphql query with a variable in it' \
+  'gh api graphql -f query="{ repository(owner: \"$OWNER\", name: \"r\") { id } }"'
+gh_ok 'and one that opens with the word query' 'gh api graphql -f query="query { user(login: \"$U\") { id } }"'
+gh_no 'a graphql mutation with a variable in it' 'file' 'gh api graphql -f query="mutation { $M }"'
 
 # ---------------------------------------------------------------------------
 requirement AG-284.5 <<'REQ'
@@ -367,6 +373,15 @@ open('clean.md', 'w').write('x')
 PY"
 gh_ok 'a read of the file in the same call' 'test -s clean.md && cat clean.md && gh issue comment 5 -F clean.md'
 gh_ok 'the file removed afterwards' 'gh issue comment 5 -F clean.md && rm clean.md.bak'
+cp "$AG284_SET/src/app/clean.md" "$AG284_SET/outside.md"
+gh_ok 'git changes the work tree, and the file sent is outside it' \
+  "git checkout -b feature && git pull && gh pr create --title t -F $AG284_SET/outside.md"
+gh_no 'git -C changes the tree the file is in' 'two calls' \
+  "git -C $AG284_SET/src/app merge side && gh issue comment 5 -F $AG284_SET/src/app/clean.md"
+gh_ok 'awk and sort read the file' \
+  "awk 'END{print NR}' clean.md && sort clean.md && gh issue comment 5 -F clean.md"
+gh_no 'an awk program that redirects writes it' 'two calls' \
+  "awk 'BEGIN{print 1 > \"clean.md\"}' && gh issue comment 5 -F clean.md"
 
 # ---------------------------------------------------------------------------
 requirement AG-284.6 <<'REQ'
@@ -509,14 +524,17 @@ done
 for c in 'python3 hooks/env-guard/install.py --apply' 'python3 hooks/env-guard/install.py' \
          "python3 -B $HOOKS/env-guard/install.py --folder /x --apply" './hooks/env-guard/install.py' \
          'cd hooks/env-guard && python3 install.py --apply' 'uv run python hooks/env-guard/install.py' \
-         'env python3.12 ./env-guard/install.py'; do
+         'env python3.12 ./env-guard/install.py' 'uv run --group test python -W error hooks/env-guard/install.py' \
+         'uv run hooks/env-guard/install.py --apply'; do
   off_no 'installer' "$c"
 done
 # `>>` is permitted on the folder as on a protected file, which is the rule named.
 for c in 'cat ~/.agent-guards/settings.json' 'ls -la ~/.agent-guards' 'echo x >> ~/.agent-guards/notes' \
          'sed -n 1p ~/.agent-guards/settings.json' 'cat hooks/env-guard/install.py' \
          'grep -n apply hooks/env-guard/install.py' 'python3 install.py' 'rm -rf ~/source/agent-guards/x' \
-         'rm notes.agent-guards' 'git log --oneline -- hooks/env-guard/install.py'; do
+         'rm notes.agent-guards' 'git log --oneline -- hooks/env-guard/install.py' \
+         'uv run ruff check hooks/env-guard/install.py' 'python3 -m py_compile hooks/env-guard/install.py' \
+         'python3 -m pytest tests hooks/env-guard/install.py'; do
   off_ok "$c"
 done
 

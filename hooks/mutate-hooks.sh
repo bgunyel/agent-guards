@@ -1507,7 +1507,7 @@ env-gh-option-before-subcommand-permitted%env-guard/ghtext.py%s/^               
 env-gh-variable-number-field-refused%env-guard/ghtext.py%s/^        if value\.value() is None and not_text(key):$/        if False:/%AG-284.4%caught
 env-gh-variable-text-field-permitted%env-guard/ghtext.py%s/^        if value\.value() is None and not_text(key):$/        if value.value() is None:/%AG-284.4%caught
 env-gh-same-call-write-not-looked-for%env-guard/ghtext.py%s/^        written = self\.written_here(path)$/        written = []/%AG-284.5%caught
-env-gh-unknown-writer-not-suspected%env-guard/ghtext.py%s/^            elif invocation\.name not in READS and any(name in text for text in$/            elif False and any(name in text for text in/%AG-284.5%caught
+env-gh-unknown-writer-not-suspected%env-guard/ghtext.py%s/^            elif not only_reads(invocation) and any(name in text for text in$/            elif False and any(name in text for text in/%AG-284.5%caught
 env-gh-redirect-not-a-write%env-guard/ghtext.py%s/^        target = redirect\.writes()$/        target = None/%AG-284.5%caught
 env-gh-api-read-compared%env-guard/ghtext.py%s/^        if method in ("GET", "HEAD"):$/        if method == "NONE":/%AG-284.6%caught
 env-gh-graphql-query-taken-as-write%env-guard/ghtext.py%s/^        if endpoint\.shape()\.strip("\/") == "graphql" and not self\.mutates(fields, inputs):$/        if False:/%AG-284.6%caught
@@ -1553,6 +1553,11 @@ env-edit-git-folder-config-permitted%no-git-hook-off-edit.sh%s/^    \*\/\.git\/c
 env-edit-bare-config-permitted%no-git-hook-off-edit.sh%s/^      if \[ -f "$dir\/HEAD" \] .*$/      if false; then/%AG-284.10%caught
 env-edit-links-not-followed%no-git-hook-off-edit.sh%s/^REAL=$(resolved "$ABS")$/REAL=$ABS/%AG-284.10%caught
 env-edit-linked-user-config-permitted%no-git-hook-off-edit.sh%s/ && \[ "$path" != "$(resolved "$user")" \]//%AG-284.10%caught
+env-gh-git-taken-to-write-anywhere%env-guard/ghtext.py%s/^        return path\.startswith(os\.path\.realpath(tree) + os\.sep)$/        return True/%AG-284.5%caught
+env-gh-awk-always-a-reader%env-guard/ghtext.py%s/^        return not any(">" in word\.shape() for word in invocation\.words\[1:\])$/        return True/%AG-284.5%caught
+env-gh-indexed-field-taken-as-text%env-guard/ghtext.py%s/^    name = key\.partition("\[")\[0\]$/    name = key/%AG-284.4%caught
+env-gh-partly-written-query-refused%env-guard/ghtext.py%s/^    return shape if lead\.startswith(("{", "query")) else None$/    return None/%AG-284.4%caught
+env-bypass-naming-the-installer-runs-it%env-guard/hookoff.py%s/^    program, rest = invocation\.words\[0\], invocation\.words\[1:\]$/&\n    if any(installer(word) for word in rest): return True/%AG-284.9%caught
 MUTATIONS
 )
 

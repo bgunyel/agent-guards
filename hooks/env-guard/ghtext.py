@@ -166,14 +166,24 @@ API = table(1, field="F/field", raw="f/raw-field", input="-/input", method="X/me
 # The fields of a `gh api` write that hold an identifier or a setting of the
 # write, not text: one of these that is a variable is no reason to refuse.
 NOT_TEXT = frozenset((
-    "base", "commit_id", "draft", "head", "issue", "line", "maintainer_can_modify", "make_latest",
-    "milestone", "number", "org", "owner", "page", "per_page", "position", "pr", "prerelease",
-    "repo", "sha", "side", "start_line", "start_side", "state", "state_reason", "in_reply_to"))
+    "assignee", "assignees", "base", "branch", "commit_id", "draft", "head", "in_reply_to", "issue",
+    "label", "labels", "line", "maintainer_can_modify", "make_latest", "milestone", "number", "org",
+    "owner", "page", "per_page", "position", "pr", "prerelease", "ref", "repo", "reviewers", "sha",
+    "side", "start_line", "start_side", "state", "state_reason", "tag_name", "target_commitish",
+    "team_reviewers"))
 IDENTIFIER_FIELD = re.compile(r"(?:\A|_)(?:id|number)\Z|[a-z]I[Dd]\Z|\Aid\Z")
 
 
+def as_query(word):
+    """A query only partly written in the command, or None where what is written
+    does not show it is a query and not a mutation."""
+    lead, shape = word.lead().lstrip(), word.shape()
+    return shape if lead.startswith(("{", "query")) else None
+
+
 def not_text(key):
-    return key in NOT_TEXT or bool(IDENTIFIER_FIELD.search(key))
+    name = key.partition("[")[0]
+    return name in NOT_TEXT or bool(IDENTIFIER_FIELD.search(name))
 
 
 # --- the text of one gh command ---------------------------------------------
@@ -181,7 +191,8 @@ def not_text(key):
 READS = ("cat", "head", "tail", "wc", "ls", "test", "[", "[[", "grep", "egrep", "fgrep", "rg",
          "diff", "cmp", "stat", "file", "less", "more", "echo", "printf", "cd", "pwd", "pushd",
          "popd", "true", "false", ":", "git", "gh", "rm", "chmod", "mkdir", "touch", "sleep",
-         "export", "set", "unset", "read", "jq", "sha256sum", "md5sum", "tee", "sed")
+         "export", "set", "unset", "read", "jq", "sha256sum", "md5sum", "tee", "sed", "awk",
+         "cut", "du", "nl", "realpath", "sort")
 # git subcommands that rewrite files of the work tree.
 TREE_CHANGES = ("am", "apply", "checkout", "cherry-pick", "merge", "mv", "pull", "rebase",
                 "reset", "restore", "revert", "stash", "switch", "submodule", "worktree")
@@ -195,6 +206,24 @@ class Write:
     def __init__(self, at, path, name, content, append=False):
         self.at, self.path, self.name = at, path, name
         self.content, self.append = content, append
+
+
+def only_reads(invocation):
+    """Whether a command leaves the files it names as they are. An awk program
+    that redirects writes one."""
+    if invocation.name == "awk":
+        return not any(">" in word.shape() for word in invocation.words[1:])
+    return invocation.name in READS
+
+
+def work_tree(folder):
+    """The work tree `folder` is in, or None."""
+    while not os.path.exists(os.path.join(folder, ".git")):
+        parent = os.path.dirname(folder)
+        if parent == folder:
+            return None
+        folder = parent
+    return folder
 
 
 def fed(command):
@@ -306,12 +335,32 @@ class Gh:
                 continue
             invocation = readings[0]
             if invocation.name == "git":
-                if any(w.value() in TREE_CHANGES for w in invocation.words[1:3]):
+                if self.git_can_write(at, invocation, real):
                     found.append(Write(at, None, name, None))
-            elif invocation.name not in READS and any(name in text for text in
-                                                      self.mentions(at, invocation)):
+            elif not only_reads(invocation) and any(name in text for text in
+                                                    self.mentions(at, invocation)):
                 found.append(Write(at, None, name, None))
         return found
+
+    def git_can_write(self, at, invocation, path):
+        """Whether this git command rewrites a work tree `path` is in: the one it
+        runs in, or the one -C names. git writes no file outside one."""
+        args = invocation.words[1:]
+        folder, moved = self.line.places[at]
+        index = 0
+        while index < len(args) and args[index].shape().startswith("-"):
+            shape = args[index].shape()
+            if shape == "-C" and index + 1 < len(args):
+                folder = shellread.joined(folder, args[index + 1], self.line.home)
+                moved = True
+            index += 2 if shape in ("-C", "-c") else 1
+        if index >= len(args) or args[index].value() not in TREE_CHANGES:
+            return False
+        tree = work_tree(folder)
+        if tree is None:
+            # Where the command moved to cannot be told, so neither can its tree.
+            return moved and not os.path.isdir(folder)
+        return path.startswith(os.path.realpath(tree) + os.sep)
 
     def mentions(self, at, invocation):
         """What a command is given that can name a file it writes: its words,
@@ -460,14 +509,9 @@ class Gh:
                     self.inline("an asset's label", label, "a label written in the command")
 
     def template_folders(self):
-        folder = self.line.places[self.at][0]
-        while True:
-            if os.path.exists(os.path.join(folder, ".git")):
-                break
-            parent = os.path.dirname(folder)
-            if parent == folder:
-                return ()
-            folder = parent
+        folder = work_tree(self.line.places[self.at][0])
+        if folder is None:
+            return ()
         return tuple(os.path.join(folder, below) for below in
                      ("", ".github", ".github/PULL_REQUEST_TEMPLATE", "docs",
                       "PULL_REQUEST_TEMPLATE", "docs/PULL_REQUEST_TEMPLATE"))
@@ -529,15 +573,16 @@ class Gh:
                 return True
             if key == "query":
                 if path is None:
-                    queries.append(value.value())
+                    queries.append(value.value() if value.value() is not None else as_query(value))
                 else:
-                    queries.append(self.peek(path))
+                    queries.append(self.text_of(path))
         for word in inputs:
-            queries.append(self.peek(word))
+            queries.append(self.text_of(word))
         return not queries or any(q is None or re.search(r"\bmutation\b", q) for q in queries)
 
-    def peek(self, word):
-        """The text a file word holds, for telling a query from a mutation."""
+    def text_of(self, word):
+        """The text of the file `word` names, for telling a query from a
+        mutation; None where it cannot be read."""
         probe = Gh(self.line, self.at, self.invocation, self.writes)
         probe.read("a query", word)
         if probe.problems or not probe.pieces:

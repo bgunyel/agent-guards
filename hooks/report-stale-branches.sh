@@ -175,7 +175,8 @@ echo "== branch lifecycle =="
 # THE ENV GUARD (AG-284), in one line and only where `gh` text is not compared as
 # it should be: the guard permits where it was never set up, so a session is told.
 # How the computer stands is asked of the guard itself, ghtext.py, so that the
-# report and the refusal cannot answer it differently. Before the exits below,
+# report and the refusal answer it alike; where there is no python3 to ask, both
+# take a computer with no settings folder for one never set up. Before the exits below,
 # since it is a fact about the computer and not about this repository, and before
 # the cd, since it is found beside this file. A local read, with no budget among
 # those above.
@@ -188,7 +189,7 @@ elif [ -n "${HOME:-}" ] && [ ! -e "$HOME/.agent-guards" ]; then
 fi
 case $ENV_STATE in
   never) echo "gh text: NOT COMPARED with .env values -- the env guard of AG-282 was never set up on this computer." ;;
-  broken) echo "gh text: REFUSED -- the env guard's git hook is installed and its settings are missing; its owner runs the installer again." ;;
+  broken) echo "gh text: REFUSED -- the env guard is installed here and its settings are missing or cannot be read; its owner runs the installer again." ;;
 esac
 
 # The three ways this file can have nothing to report, each said out loud. See

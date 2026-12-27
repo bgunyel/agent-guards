@@ -90,16 +90,18 @@ the session-start report says so.
 `Write`, `no-git-hook-off-edit.sh`): `--no-verify`, `git commit -n` and
 `git am -n`; any change to `core.hooksPath`, on the command line, through
 `git config` or the environment; an edit of a git config file; a change to
-`~/.agent-guards`; and running the installer. Reading the configuration and
+`~/.agent-guards` through `Edit`, `Write`, `rm`, `mv`, `cp`, `truncate`, `tee`,
+`sed -i`, `perl -i` or a `>` redirect; and running the installer. Reading the configuration and
 setting other keys are permitted. A person does the rest from their own
 terminal. This applies whether or not the computer is set up.
 
 **The limits.** Only an agent's commands in a session with the plugin are
 covered: not text typed on github.com, not `curl`, not another tool that writes
 to GitHub, and not a person's own terminal. A gist, a repository's description
-or a label's is not compared. `>>` onto a file of the settings folder is
-permitted, as it is onto a protected history file, and so are `chmod` and `ln`
-there. A git config file is guarded against `Edit` and `Write` and the `git
+or a label's is not compared. `git pull --no-verify` is not refused. In the
+settings folder, `>>` is permitted, as it is onto a protected history file, and
+so is any command outside the list above, `chmod`, `ln`, `find -delete` and `dd`
+among them. A git config file is guarded against `Edit` and `Write` and the `git
 config` command, not against a shell command that rewrites it. A program that
 writes a file without the command naming it is not seen. As with the other
 guards, these stop mistakes, not adversaries.

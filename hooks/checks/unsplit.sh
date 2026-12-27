@@ -6637,9 +6637,9 @@ for hook in $(grep -oE '[A-Za-z0-9_-]+\.sh' "$PARAGRAPH" | sort -u); do
 done
 set +f
 
-# The section also makes a claim of count -- "the only Edit|Write hook" -- and a
-# second one would falsify it as quietly as a fourth Bash hook falsified the
-# sentence above. The question is how many hooks would run on an Edit, not how
+# The section also makes a claim of count -- it said "the only Edit|Write hook",
+# and since AG-284 says two -- and one more would falsify it as quietly as a
+# fourth Bash hook falsified the sentence above. The question is how many hooks would run on an Edit, not how
 # many are registered under that one spelling of the matcher: `Edit`, `*` and an
 # absent matcher all reach the Edit tool, and asking for the literal string
 # "Edit|Write" would answer 1 while a second hook guarded edits under any of
@@ -8528,13 +8528,13 @@ tok 'and the line does not claim a refusal it cannot promise' \
 tok 'the intact library says nothing at all' \
     '' "$(cs_diagnostic_of "$HOOKS/lib/command-scan.sh")"
 # AND THE CLAUSE ABOUT WHO IS UNAFFECTED, derived rather than believed. The
-# line ends by naming "the two document hooks" as the consumers that go on
-# permitting, which is an enumeration inside a message -- the shape the anchor's
+# line ends by naming "the two document hooks", and since AG-284 the Edit guard of
+# that issue, as the consumers that go on permitting, which is an enumeration inside a message -- the shape the anchor's
 # own list enumeration was caught in one round earlier, and the reason that one
 # is read off the anchor's assignment. This one is read off the files: a hook
 # that sources the library and requires neither cs_split nor cs_words, which is
-# withdrawn with it (AG-284), is a hook the clause is about, and if a seventh Bash hook is ever added in that shape the count in the
-# message is wrong the day it lands. #169 merged the all-seven-hooks checks into
+# withdrawn with it (AG-284), is a hook the clause is about, and if another hook
+# is ever added in that shape the message is wrong the day it lands. #169 merged the all-seven-hooks checks into
 # this branch, which is what made the clause worth deriving rather than reading.
 req GH-134.1
 # $TOOLING is excluded by name: mutate-hooks.sh names the library in its registry
@@ -11862,7 +11862,7 @@ MUT_ROWS=$(awk '/^MUTATIONS=\$\(cat <</ { f = 1; next }
 # moves when a mutation is registered, which is the edit it is here to make
 # visible.
 tok 'the registry holds as many mutations as this suite expects' \
-    '757' "$(printf '%s\n' "$MUT_ROWS" | grep -c '%')"
+    '762' "$(printf '%s\n' "$MUT_ROWS" | grep -c '%')"
 MUT_BAD=
 MUT_OUTCOMES=
 mapfile -t MUT_REQ_SPLIT < <(requirements_split "$HOOKS/requirements.md")
@@ -11991,7 +11991,7 @@ tok 'one registered mutation is expected not to apply' \
 tok 'and one is expected to survive, being registered against the wrong requirement' \
     '1' "$(printf '%s' "$MUT_OUTCOMES" | grep -c '^survived$')"
 tok 'and every other registered mutation is expected to be caught' \
-    '755' "$(printf '%s' "$MUT_OUTCOMES" | grep -c '^caught$')"
+    '760' "$(printf '%s' "$MUT_OUTCOMES" | grep -c '^caught$')"
 
 # ISSUE #148: EVERY COUNT ABOUT THE REGISTRY IS DERIVED BY `--list`, AND THE
 # DISTINCTION THAT SAYS WHICH NUMBERS THIS FILE STILL WRITES AS LITERALS.
@@ -13185,7 +13185,7 @@ report_says "$ENV_NO_GH_BIN" "$ENV_OFFLINE_REPORT" \
   'active dev branch: none' \
   'and with no dev ref fetched the active dev branch is none, not a guess'
 
-section "=== issue #109: timing, what a refusal says, the registration, and all seven hooks at once ==="
+section "=== issue #109: timing, what a refusal says, the registration, and every Bash hook at once ==="
 # Four kinds of check #103's audit found the suite without (Q3), each of which
 # had already let something through. They are grouped here by kind rather than
 # spread over the sections of the hooks they read, because each asks one
@@ -14242,7 +14242,7 @@ says_not "$ON_MAIN" no-commit-to-main.sh 'Push your dev-NN branch' \
   'the push-to-main refusal no longer names the push no-git-push.sh refuses' \
   'git push origin main'
 says_not "$ON_MAIN" no-commit-to-main.sh 'git push' \
-  'and says no git push, so this section has no spelling of it to run through the seven hooks' \
+  'and says no git push, so this section has no spelling of it to run through the Bash hooks' \
   'git push origin main'
 
 export HOME="$SUITE_HOME"

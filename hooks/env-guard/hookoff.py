@@ -83,6 +83,9 @@ CONFIG_SUBCOMMANDS = ("edit", "get", "list", "remove-section", "rename-section",
 
 PYTHON = re.compile(r"(python|pypy)(\d(\.\d+)?)?\Z")
 RUNNERS = ("hatch", "pdm", "pipenv", "poetry", "rye", "uv", "uvx")
+# The options of `uv run` and its like that take the next word.
+RUNNER_VALUED = ("--directory", "--env-file", "--extra", "--group", "--only-group", "--package",
+                 "--project", "--python", "--with", "--with-requirements", "-p")
 
 
 def long_option(name, known):
@@ -251,14 +254,35 @@ def changes_folder(line, at, invocation):
     return any(in_folder(line, at, a) for a in args)
 
 
-def runs_installer(line, at, invocation):
-    def installer(word):
-        return line.path(at, word)[0].endswith("/env-guard/install.py")
+def program_of(words, valued):
+    """(the program or script the words name, the words after it), past options.
+    None for one given as a module or as text: that runs no file named here."""
+    at = 0
+    while at < len(words):
+        shape = words[at].shape()
+        if shape.startswith(("-c", "-m")):
+            break
+        if not shape.startswith("-") or shape == "-":
+            return words[at], words[at + 1:]
+        at += 2 if shape in valued else 1
+    return None, []
 
-    if installer(invocation.words[0]):
+
+def runs_installer(line, at, invocation):
+    """Whether this runs env-guard/install.py. Naming it, to read or lint it,
+    does not."""
+    def installer(word):
+        return word is not None and line.path(at, word)[0].endswith("/env-guard/install.py")
+
+    program, rest = invocation.words[0], invocation.words[1:]
+    if invocation.name in RUNNERS:
+        if rest and rest[0].value() == "run":
+            rest = rest[1:]
+        program, rest = program_of(rest, RUNNER_VALUED)
+    if installer(program):
         return True
-    if PYTHON.match(invocation.name) or invocation.name in RUNNERS:
-        return any(installer(word) for word in invocation.words[1:])
+    if program is not None and PYTHON.match(shellread.basename(program)):
+        return installer(program_of(rest, ("-W", "-X"))[0])
     return False
 
 

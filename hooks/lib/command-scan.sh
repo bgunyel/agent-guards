@@ -2315,19 +2315,10 @@ cs_words() {  # stdout: CS_CONTROL_WORDS, CS_WRAP_OPTION_WORDS, CS_WRAP_OPERAND_
   printf '%s\n' "$CS_CONTROL_WORDS" "$CS_WRAP_OPTION_WORDS" "$CS_WRAP_OPERAND_WORDS"
 }
 
-# The words that stand in front of a command, for a hook that reads a command
-# with something other than cs_split and has to strip the same ones (AG-284):
-# the control words, the wrappers with options and the wrappers with an operand,
-# a line each. A second copy of a list in such a hook would be #79's defect, so
-# it asks here; and it is withdrawn with cs_split, so a list that is missing or
-# malformed refuses there as it does everywhere.
-cs_words() {  # stdout: CS_CONTROL_WORDS, CS_WRAP_OPTION_WORDS, CS_WRAP_OPERAND_WORDS
-  printf '%s\n' "$CS_CONTROL_WORDS" "$CS_WRAP_OPTION_WORDS" "$CS_WRAP_OPERAND_WORDS"
-}
-
 # THE WORD LIST IS PART OF THE LOAD. With either half of the prefix-word list
-# empty, cs_split is withdrawn, so that the load guard of every consumer that
-# calls cs_split -- and each of those requires it -- refuses by name. The two #95
+# empty, cs_split is withdrawn, and cs_words with it (AG-284), so that the load
+# guard of every consumer that calls either -- and each of those requires what it
+# calls -- refuses by name. The two #95
 # consumers call only cs_tool_input and, for append-only-docs.sh, cs_within_cap,
 # and neither reads the list, so they are not reached.
 #
@@ -2363,9 +2354,10 @@ cs_words() {  # stdout: CS_CONTROL_WORDS, CS_WRAP_OPTION_WORDS, CS_WRAP_OPERAND_
 # needs is written out instead. CS_WRAPPER_RE reads the prefix words through
 # CS_WRAP_WORDS and, since #134, CS_SEPARATORS and CS_CONTROL_WORDS as well, and
 # it is not withdrawn. What makes that harmless is that every hook that reads
-# the anchor -- the four boundary hooks -- also calls cs_split and requires it,
-# so withdrawing cs_split refuses there before the anchor's answer is asked. A
-# consumer that read the anchor and not cs_split would reopen this.
+# the anchor also calls a function that is -- the four boundary hooks cs_split,
+# and since AG-284 no-env-value-in-gh.sh and no-git-hook-off.sh cs_words -- and
+# requires it, so it refuses there before the anchor's answer is asked. A
+# consumer that read the anchor and neither would reopen this.
 #
 # It must stand AFTER cs_split's definition, since `unset -f` on a function not
 # yet defined does nothing and the definition then restores it. That is a

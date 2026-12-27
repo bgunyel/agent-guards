@@ -207,13 +207,16 @@ seconds and refuses, under the 30 the plugin registers.
 `no-git-hook-off-edit.sh` refuse `--no-verify` on `commit`, `merge`, `am` and
 `push`, `git commit -n` and `git am -n`, every change to `core.hooksPath`
 (`git -c`, `git config`, the environment), an edit of a git config file, a
-change to `~/.agent-guards`, and running the installer. This applies whether or
+change to `~/.agent-guards` through `Edit`, `Write`, `rm`, `mv`, `cp`,
+`truncate`, `tee`, `sed -i`, `perl -i` or a `>` redirect, and running the
+installer. This applies whether or
 not the computer is set up. A person does these from their own terminal.
 
 Only an agent's `gh` in a session with the plugin is covered: not text typed on
 github.com, not `curl`, not another tool that writes to GitHub. Also not
 covered: gists, the descriptions of repositories and labels, `git pull
---no-verify`, `>>`, `chmod` or `ln` on the settings folder, a shell command that
+--no-verify`, any other command on the settings folder (`>>`, `chmod`, `ln`,
+`find -delete`, `dd`), a shell command that
 rewrites a git config file by hand, and a program that writes the sent file
 without the command naming it.
 

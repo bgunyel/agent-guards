@@ -154,7 +154,6 @@ class Command:
         self.words, self.assignments, self.redirects = [], [], []
         # The subshells and substitutions it stands in, outermost first.
         self.scope = scope
-        self.piped = False
 
     def __repr__(self):
         return "Command(%r)" % [w.shape() for w in self.words]
@@ -186,19 +185,18 @@ class Reader:
         if self.depth > DEPTH:
             raise Unreadable("nested too deeply")
         command = Command(scope)
-        cases, piped = 0, False
+        cases = 0
 
-        def flush(next_piped=False):
-            nonlocal command, cases, piped
+        def flush():
+            nonlocal command, cases
             if command.words or command.redirects or command.assignments:
                 first = command.words[0].value() if command.words else None
                 if first == "case":
                     cases += 1
                 elif first == "esac":
                     cases = max(cases - 1, 0)
-                command.piped = piped
                 self.commands.append(command)
-            command, piped = Command(scope), next_piped
+            command = Command(scope)
 
         while True:
             while self.peek() in (" ", "\t"):
@@ -217,8 +215,7 @@ class Reader:
                 newline = self.text.find("\n", self.at)
                 self.at = self.end if newline < 0 else newline
             elif c == "\n":
-                # A pipe at the end of a line goes on to the next.
-                flush(piped and not (command.words or command.redirects))
+                flush()
                 self.at += 1
                 self.bodies(closer)
             elif c == ")":
@@ -238,12 +235,8 @@ class Reader:
             elif self.redirect(command, scope):
                 continue
             elif c in ";&|":
-                pipe = c == "|" and self.peek(1) != "|"
-                if c + self.peek(1) in ("&&", "||", "|&"):
-                    self.at += 2
-                else:
-                    self.at += 1
-                flush(pipe)
+                self.at += 2 if c + self.peek(1) in ("&&", "||", "|&") else 1
+                flush()
             else:
                 word = self.word(scope)
                 match = ASSIGNMENT.match(word.lead()) if not command.words else None
