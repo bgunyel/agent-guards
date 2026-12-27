@@ -67,3 +67,32 @@ Measured at `1771e13`:
   all caught.
 
 Still open is what the entry above lists.
+
+# 2026-12-27 21:15 +03 · dev-agent-284 — review round 1 of #296: every class was wider than the cases found
+
+The review (rev-agent-284, at `754a952`) found six classes of command the guards permit and should not, and 17 rules with no check that fails without them. All of its cases reproduced. Fixed in `d77feff`, `54215cd` and `f3f4c72`.
+
+## Sweeping each class found more than the review listed
+
+- **Misread shell.** The assistant ran 105 shell forms through bash with a marker command and through `shellread.py`. Beside the review's two, the reader lost what followed `((cmd); …)`, which bash reads as two subshells, `$[…]`, a subscript holding `<<`, and a here-document delimiter split by a backslash. A comment inside an array was refused as unreadable.
+- **Arguments passed over.** A quoted extra argument (`gh pr comment 5 "$FLAG"`) was permitted.
+- **Wrappers.** The expressions on the raw line were not widened. A command handed to a shell or to `eval` as text is now read by the same reader, and the expressions stay for what it cannot read.
+
+## Three faults of the fix itself, each found before the reply
+
+- **Refusing too much.** The assistant's first rule for `gh api` refused `R=repos/o/r; gh api $R/actions/runs`. Replaying past commands showed 33 newly refused; narrowed, 3.
+- **Judging what does not run.** Reading shell payloads refused `bash -n -c`. Also found by the replay.
+- **Two mutation rows survived** the first CI run of 136 (52130362461): braces had no case under AG-284.7 that needed expanding, and payload reading had taken over every check of the raw-line expression for `gh`. The assistant had added such a check for the other guard and not for this one.
+
+## Cost, over 105,237 past commands
+
+`gh`: 3 of 16,596 newly refused, each cleared by quoting one variable. Bash guard: 62 newly refused, 61 of which fail `bash -n` and reach the reader only because the pre-filter widened, and one a real `git clone -c core.hooksPath`. The replay compares no file contents, so it does not measure the new comparison of a file on disk that the same command overwrites.
+
+## Still open
+
+- An unquoted variable as an option's value (`--add-label $L`) can still split into more options. Not refused.
+- A whole address in a variable (`gh api -X POST "$URL"`) can carry a query. Not refused.
+- A command handed on by `trap`, `su -c` or `find -exec sh -c`, and `include.path`, are now named as limits.
+- The narrow shapes of #297 are unchanged.
+
+Measured at `f3f4c72`: `bash hooks/check-hooks.sh`, 13,005 checks, none failing, 910 s at load 2.4; `check-servers.sh`, 472 files, 0 found.
