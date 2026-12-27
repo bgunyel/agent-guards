@@ -1,0 +1,113 @@
+# The server check as a reusable workflow (AG-283). A repository calls it from
+# its own CI, pinned to a release tag:
+#
+#   jobs:
+#     agent-guards-servers:
+#       uses: bgunyel/agent-guards/.github/workflows/server-check.yml@<release tag>
+#
+# and it fails when a file of the pull request's head commit, or of the pushed
+# commit, names a real-looking database server. What fails and what passes is
+# hooks/tools/check-servers.sh, which this runs, and the README's "Check for
+# server names". The log names the file and the line, never the server.
+#
+# THE HEAD COMMIT AND NOT THE MERGE. actions/checkout takes the merge result of
+# a pull request by default, which does not hold a file the base has removed
+# since, though the branch that was pushed does. So the commit is named.
+#
+# THE CHECK RUNS THE CODE OF THE PINNED RELEASE, as config-check.yml does, and
+# says why there: agent-guards is checked out by `job.workflow_repository` at
+# `job.workflow_sha`, and an empty one is refused rather than defaulted.
+#
+# THE CHECK NAME IS `server-check` AND STAYS THAT. A caller's ruleset would
+# require it as `<caller job> / server-check`.
+#
+# THE SAME ISOLATION AS config-check.yml: a read-only token, no credential left
+# by either checkout, and the check run under `env -i` in a network namespace
+# with only a downed loopback.
+name: server check
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  server-check:
+    name: server-check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: refuse an unknown agent-guards commit
+        env:
+          AG_REPOSITORY: ${{ job.workflow_repository }}
+          AG_SHA: ${{ job.workflow_sha }}
+        run: |
+          if [ -z "$AG_REPOSITORY" ] || [ -z "$AG_SHA" ]; then
+            echo "::error::job.workflow_repository or job.workflow_sha is empty, so which agent-guards to run is unknown"
+            exit 1
+          fi
+          echo "agent-guards: $AG_REPOSITORY, called at $AG_SHA (a commit, or the tag object of a release tag)"
+
+      - name: check out the commit under check
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: repo
+          persist-credentials: false
+
+      - name: check out agent-guards at the commit this workflow was called at
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: agent-guards
+          persist-credentials: false
+
+      - name: name the agent-guards commit that runs
+        env:
+          AG_REPOSITORY: ${{ job.workflow_repository }}
+          AG_SHA: ${{ job.workflow_sha }}
+        run: |
+          commit=$(git -C agent-guards rev-parse HEAD) || exit 1
+          echo "agent-guards commit that runs: $commit"
+          {
+            echo '### agent-guards'
+            echo
+            echo "\`$AG_REPOSITORY\` at commit \`$commit\`, called at \`$AG_SHA\`"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: refuse a credential the check could reach
+        run: |
+          if [ -n "${GITHUB_TOKEN:-}${GH_TOKEN:-}" ]; then
+            echo "::error::a token is in the check's environment"
+            exit 1
+          fi
+          for d in repo agent-guards; do
+            found=0
+            git -C "$d" config --get-regexp '^http\..*\.extraheader$' || found=$?
+            [ "$found" -eq 1 ] || { echo "::error::checkout left a credential in $d, or git config exited $found"; exit 1; }
+          done
+
+      - name: run the server check
+        env:
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set +e
+          sudo unshare --net -- sudo -u "$(id -un)" \
+            env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 \
+            bash agent-guards/hooks/tools/check-servers.sh repo "$COMMIT" \
+            2>&1 | tee "$RUNNER_TEMP/server-check.log"
+          status=${PIPESTATUS[0]}
+          {
+            echo '### agent-guards server check'
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/server-check.log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "check-servers.sh exited $status"
+          exit "$status"
