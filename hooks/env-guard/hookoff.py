@@ -51,6 +51,9 @@ INSTALLER = ("It runs the env guard's installer. A person runs that from their o
 # from one hides core.hooksPath.
 COMMITS = frozenset(("am", "cherry-pick", "commit", "merge", "pull", "push", "rebase", "revert"))
 HIDERS = ("HOME", "XDG_CONFIG_HOME", "GIT_CONFIG_GLOBAL")
+# env's options that empty the environment, and that unset from it, in a cluster.
+EMPTIES = re.compile(r"-\Z|-[v0]*i|--ignore-environment\Z")
+UNSETS = re.compile(r"-[v0]+u")
 # The shortest beginning of --no-verify git takes on each command (git 2.43:
 # beside it commit and push have --no-verbose, merge has
 # --no-verify-signatures, and am has neither).
@@ -243,10 +246,20 @@ def environment_of(invocation):
               if name in HIDERS]
     wrapper = any(shellread.basename(w) == "env" for w in invocation.prefixes)
     if wrapper:
-        if any(w.shape() in ("-", "-i", "--ignore-environment") for w in invocation.prefixes):
+        if any(EMPTIES.match(w.shape()) for w in invocation.prefixes):
             hidden.append("HOME")
         hidden += [w.value() for w in shellread.options_of(invocation, "env", "-u", "--unset")
                    if w is not None and w.value() in HIDERS]
+        # -u in a cluster: `-vu HOME`, `-vuHOME`.
+        for at, word in enumerate(invocation.prefixes):
+            clustered = UNSETS.match(word.shape())
+            if not clustered:
+                continue
+            name = word.shape()[clustered.end():]
+            if not name and at + 1 < len(invocation.prefixes):
+                name = invocation.prefixes[at + 1].shape()
+            if name in HIDERS:
+                hidden.append(name)
     return hidden
 
 

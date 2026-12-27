@@ -45,6 +45,13 @@ UNKNOWN_OPTION = "it has an option this guard does not know, so what it sends ca
 USE_A_FILE = "Write the text to a file, in a call before this one, and name the file"
 MANY_WORDS = ('an argument is an array or "$@", which bash makes into as many words as it holds, '
               "options among them. Write the arguments out.")
+SURPLUS = ("it has more arguments than the command takes, so an option may have been misread, "
+           "and what it sends cannot be told.")
+MISREAD = ("%s takes the next word as its value, and that word is one of the command's options, so "
+           "what the command sends cannot be told. Attach a value that begins with `-` with `=`.")
+MOVED_UNREAD = ("it sends text after a change of folder that cannot be told from the command, so the "
+                ".env values there cannot be compared. Write the folder's path out, or change folder "
+                "in a call before this one.")
 UNQUOTED = ('an argument is not written in the command, and could carry options. Quote it, as "$N", '
             "or write it out.")
 
@@ -116,7 +123,7 @@ def table(positionals, text="", file="", value="", switch="", editor="", **more)
 
 MANY = 1000
 METADATA = ("-/add-assignee -/add-label -/add-project -/add-reviewer -/remove-assignee "
-            "-/remove-label -/remove-project -/remove-reviewer m/milestone -/remove-milestone")
+            "-/remove-label -/remove-project -/remove-reviewer m/milestone")
 COMMENT = table(1, text="b/body", file="F/body-file", editor="e/editor",
                 switch="-/edit-last w/web -/delete-last -/yes -/create-if-none")
 RELEASE_TEXT = dict(text="t/title n/notes", file="F/notes-file")
@@ -128,7 +135,8 @@ WRITES = {
         0, text="t/title b/body", file="F/body-file T/template -/recover", editor="e/editor",
         value="a/assignee B/base H/head l/label m/milestone p/project r/reviewer",
         switch="d/draft f/fill -/fill-first -/fill-verbose -/no-maintainer-edit w/web -/dry-run"),
-    ("pr", "edit"): table(1, text="t/title b/body", file="F/body-file", value="B/base " + METADATA),
+    ("pr", "edit"): table(1, text="t/title b/body", file="F/body-file", value="B/base " + METADATA,
+                          switch="-/remove-milestone"),
     ("pr", "comment"): COMMENT,
     ("pr", "review"): table(1, text="b/body", file="F/body-file",
                             switch="a/approve c/comment r/request-changes"),
@@ -148,7 +156,7 @@ WRITES = {
         MANY, text="t/title b/body", file="F/body-file",
         value=METADATA + " -/parent -/type -/add-sub-issue -/remove-sub-issue -/add-blocked-by "
               "-/remove-blocked-by -/add-blocking -/remove-blocking",
-        switch="-/remove-parent -/remove-type"),
+        switch="-/remove-milestone -/remove-parent -/remove-type"),
     ("issue", "comment"): COMMENT,
     ("issue", "close"): table(1, text="c/comment", value="r/reason -/duplicate-of"),
     ("issue", "reopen"): table(1, text="c/comment"),
@@ -165,9 +173,25 @@ WRITES = {
         value="-/id -/project-id -/field-id -/number -/date -/single-select-option-id "
               "-/iteration-id -/format q/jq t/template",
         switch="-/clear"),
+    ("discussion", "create"): table(0, text="t/title b/body", file="F/body-file",
+                                    value="c/category l/label"),
+    ("discussion", "edit"): table(1, text="t/title b/body", file="F/body-file",
+                                  value="c/category -/add-label -/remove-label"),
+    ("discussion", "comment"): table(1, text="b/body", file="F/body-file",
+                                     switch="-/delete -/edit -/yes"),
+    # An artifact of an issue: each file is sent whole.
+    ("issue", "artifact create"): table(MANY, text="b/body -/name", file="F/body-file",
+                                        value="-/type"),
+    ("issue", "artifact edit"): table(2, text="b/body -/name", file="F/body-file",
+                                      value="-/restore-version"),
+    # Its task description becomes the text of a pull request.
+    ("agent-task", "create"): table(1, file="F/from-file", value="b/base a/custom-agent",
+                                    switch="-/follow"),
 }
+GROUPS = ("agent-task", "discussion", "issue", "pr", "project", "release")
+GROUP_ALIASES = {"agent": "agent-task", "agents": "agent-task", "agent-tasks": "agent-task"}
 ALIASES = {"new": "create"}
-WRITING_WORDS = frozenset([verb for _, verb in WRITES] + list(ALIASES) + ["api"])
+WRITING_WORDS = frozenset([verb.split()[-1] for _, verb in WRITES] + list(ALIASES) + ["api"])
 API = table(1, field="F/field", raw="f/raw-field", input="-/input", method="X/method",
             value="-/cache H/header -/hostname q/jq p/preview t/template",
             switch="i/include -/paginate -/silent -/slurp -/verbose")
@@ -180,6 +204,17 @@ NOT_TEXT = frozenset((
     "side", "start_line", "start_side", "state", "state_reason", "tag_name", "target_commitish",
     "team_reviewers"))
 IDENTIFIER_FIELD = re.compile(r"(?:\A|_)(?:id|number)\Z|[a-z]I[Dd]\Z|\Aid\Z")
+
+
+def reads_as_option(spec, word):
+    """Whether a word about to be taken as an option's value is one of the
+    command's options, as it is where the table takes a switch for one with a
+    value."""
+    shape = word.shape()
+    if shape.startswith("--"):
+        return shape[2:].partition("=")[0] in spec["long"]
+    return (len(shape) > 1 and shape[0] == "-" and shape[1] in spec["short"]
+            and not any(c.isspace() for c in shape))
 
 
 def as_query(word):
@@ -233,7 +268,9 @@ NO_OUTPUT_OPTION = ("[", "[[", "egrep", "fgrep", "grep", "ls", "rg", "set", "tes
 # The gh commands that write files here: those that rewrite the work tree, and
 # those that download into a folder.
 GH_TREE_CHANGES = (("co",), ("pr", "checkout"), ("repo", "sync"))
-GH_DOWNLOADS = (("attestation", "download"), ("release", "download"), ("run", "download"))
+ARTIFACT_DOWNLOAD = ("issue", "artifact", "download")
+GH_DOWNLOADS = (("attestation", "download"), ("release", "download"), ("run", "download"),
+                ARTIFACT_DOWNLOAD)
 
 
 class Write:
@@ -441,7 +478,7 @@ class Gh:
         folder, moved = self.line.places[at]
         if tuple(words[:1]) in GH_TREE_CHANGES or tuple(words[:2]) in GH_TREE_CHANGES:
             return self.in_tree(folder, moved, path)
-        if tuple(words[:2]) not in GH_DOWNLOADS:
+        if tuple(words[:2]) not in GH_DOWNLOADS and tuple(words[:3]) not in GH_DOWNLOADS:
             return False
         args = invocation.words[1:]
         shapes = [a.shape() for a in args]
@@ -545,6 +582,8 @@ class Gh:
                 value = word.after(len(name) + 3) if equals else None
                 if value is None and kind not in ("switch", "editor"):
                     value, at = (args[at], at + 1) if at < len(args) else (None, at)
+                    if value is not None and reads_as_option(spec, value):
+                        return self.problem(MISREAD % ("--" + name))
                 options.append((name, kind, value))
             elif lead.startswith("-") and shape != "-":
                 index = 1
@@ -564,6 +603,8 @@ class Gh:
                             value = word.after(start)
                         elif at < len(args):
                             value, at = args[at], at + 1
+                            if reads_as_option(spec, value):
+                                return self.problem(MISREAD % ("--" + name))
                         options.append((name, kind, value))
                         break
                     options.append((name, kind, None))
@@ -582,8 +623,10 @@ class Gh:
         if any(w.spreads() for w in args):
             self.problem(MANY_WORDS)
         dynamic = [w for w in positionals if w.value() is None and w.splits()]
-        if len(positionals) > spec["positionals"] and any(w.value() is None for w in positionals):
-            self.problem("an argument is not written in the command, and could carry options.")
+        if len(positionals) > spec["positionals"]:
+            written = all(w.value() is not None for w in positionals)
+            self.problem(SURPLUS if written else
+                         "an argument is not written in the command, and could carry options.")
         elif dynamic and (not any(name not in ("repo", "help") for name, _, _ in options)
                           or spec["positionals"] == MANY and positionals[0].value() is not None):
             # An unquoted variable may stand where a number goes, when the
@@ -606,7 +649,24 @@ class Gh:
                 self.read(label, value, folders)
         if group == "release":
             self.release_positionals(verb, positionals)
+        elif group == "agent-task":
+            for word in positionals:
+                self.inline("the task description", word, "--from-file")
+        elif verb == "artifact create":
+            for word in positionals[1:]:
+                self.artifact(word)
         self.added_arguments()
+
+    def artifact(self, word):
+        """A file or a link an artifact is made from, `#name` after it."""
+        shape = word.shape()
+        if re.match(r"https?://", shape):
+            return self.inline("an artifact's link", word, "a link written in the command")
+        if "#" in shape:
+            at = shape.index("#")
+            self.inline("an artifact's name", word.after(at + 1), "a name written in the command")
+            word = word.before(at)
+        return self.read("an artifact's file", word)
 
     def added_arguments(self):
         if any(shellread.basename(w) == "xargs" for w in self.invocation.prefixes):
@@ -647,8 +707,12 @@ class Gh:
         # what is not written.
         if any(w.spreads() for w in args):
             self.problem(MANY_WORDS)
-        elif len(positionals) > 1 and any(w.value() is None for w in positionals):
-            self.problem("an argument is not written in the command, and could carry options.")
+        elif len(positionals) > 1 and not any(kind == "unknown" for _, kind, _ in options):
+            # With an option gh does not know the extra one is its value, and gh
+            # stops at the option.
+            written = all(w.value() is not None for w in positionals)
+            self.problem(SURPLUS if written else
+                         "an argument is not written in the command, and could carry options.")
         elif any(w.splits() and all(p.value() is None for p in w.parts) for w in positionals):
             # `$ARGS`, and not `$R/issues`, which is an address.
             self.problem(UNQUOTED)
@@ -734,7 +798,7 @@ class Gh:
         """Read the words after `gh`."""
         args = self.invocation.words[1:]
         path, at = [], 0
-        while at < len(args) and len(path) < 2:
+        while at < len(args) and len(path) < (3 if path == ["issue", "artifact"] else 2):
             word = args[at]
             at += 1
             shape = word.shape()
@@ -754,10 +818,14 @@ class Gh:
             path.append(word.value())
             if path == ["api"]:
                 return self.api(args[at:])
-            if len(path) == 1 and path[0] not in ("pr", "issue", "release", "project"):
-                return None
-        if len(path) == 2:
-            group, verb = path[0], ALIASES.get(path[1], path[1])
+            if len(path) == 1:
+                path[0] = GROUP_ALIASES.get(path[0], path[0])
+                if path[0] not in GROUPS:
+                    return None
+        if len(path) > 1:
+            group, verb = path[0], ALIASES.get(path[-1], path[-1])
+            if len(path) == 3:
+                verb = "artifact " + verb
             if (group, verb) in WRITES:
                 self.subcommand(group, verb, args[at:])
         return None
@@ -773,6 +841,8 @@ def collect(line):
                 continue
             gh = Gh(line, at, invocation, writes)
             gh.look()
+            if gh.pieces and line.unknown[at]:
+                gh.problem(MOVED_UNREAD)
             # A later reading of the same command repeats only what it adds.
             pieces.extend(gh.pieces)
             problems.extend(gh.problems)
@@ -892,6 +962,16 @@ def report(found, hidden, guard_dir):
 
 # --- the hook ---------------------------------------------------------------
 
+def folders_of(line, cwd):
+    """The folders whose `.env` files count: the one the line starts in, and
+    each one a command of it runs in. Every one, since a move can be one that
+    never runs."""
+    found = {os.path.realpath(cwd): cwd}
+    for folder, _ in line.places:
+        if os.path.isdir(folder):
+            found.setdefault(os.path.realpath(folder), folder)
+    return list(found.values())
+
 def check(arguments, deadline):
     home = os.environ.get("HOME", "")
     standing = state(home)
@@ -919,7 +999,11 @@ def check(arguments, deadline):
                       "missing, so there is nothing to compare with. Its owner runs the installer again.")
     if problems:
         raise Refused(*problems)
-    found, hidden = compare(pieces, guard_dir, cwd, deadline)
+    found, hidden = [], set()
+    for folder in folders_of(line, cwd):
+        more, paths = compare(pieces, guard_dir, folder, deadline)
+        found += more
+        hidden |= paths
     if not found:
         return 0
     report(found, hidden, guard_dir)

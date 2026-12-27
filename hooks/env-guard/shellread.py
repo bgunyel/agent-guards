@@ -106,6 +106,17 @@ class Word:
             written.append(value)
         return "".join(written)
 
+    def before(self, count):
+        """The first `count` characters of its shape, as a word."""
+        parts = []
+        for part in self.parts:
+            if count <= 0:
+                break
+            value = part.value()
+            parts.append(part if value is None else Part("lit", value[:count], part.quoted))
+            count -= len(part.text if value is None else value)
+        return Word(parts)
+
     def quoted(self):
         return any(part.quoted for part in self.parts)
 
@@ -638,11 +649,14 @@ class Reader:
                 elif c == "$" and self.peek(1) == "{":
                     depth += 1
                     self.at += 2
-                elif c == "'" and not quoted:
+                # bash pairs a single quote here, inside double quotes too.
+                elif c == "'":
                     close = self.text.find("'", self.at + 1)
                     if close < 0:
                         raise Unreadable("a ' that is never closed")
                     self.at = close + 1
+                elif c == "$" and self.peek(1) == "'":
+                    self.ansi()
                 elif c == "$" and self.peek(1) == "(":
                     self.dollar(scope, quoted)
                 elif c == "`":
@@ -728,46 +742,101 @@ class Invocation:
 FURTHER = 3
 
 
-def invocations(command, words):
-    """Every way to read `command`: none for a command with no word."""
-    found, prefixes = list(command.words), []
-    assignments = list(command.assignments)
+# env's option that holds a command in one word: -S, in a cluster too.
+SPLIT_STRING = re.compile(r"-[iv0]*S|--split-string(=|\Z)")
 
-    def assignment():
-        if not found:
-            return False
-        match = ASSIGNMENT.match(found[0].lead())
-        if not match or found[0].parts[0].quoted:
-            return False
-        assignments.append((match.group(1), found[0].after(match.end())))
-        del found[0]
-        return True
 
-    def options():
+def split_words(text):
+    """The words `env -S` makes of one, read as the shell would cut them."""
+    reader, found = Reader(text, []), []
+    try:
+        while reader.at < reader.end:
+            if reader.peek() in META:
+                reader.at += 1
+            else:
+                found.append(reader.word(()))
+    except Unreadable:
+        return []
+    return found
+
+
+def assigned_by(word):
+    """(name, value) where the word is an assignment, else None."""
+    match = ASSIGNMENT.match(word.lead())
+    if not match or word.parts[0].quoted:
+        return None
+    return match.group(1), word.after(match.end())
+
+
+def strip(words, found, prefixes, assignments, wrapper=None):
+    """Takes what stands in front of a command off `found`, into `prefixes` and
+    `assignments`. `wrapper` is the one whose options `found` may go on with."""
+
+    def options(wrapper):
         while found and found[0].shape().startswith("-"):
-            prefixes.append(found.pop(0))
+            word = found.pop(0)
+            prefixes.append(word)
+            match = SPLIT_STRING.match(word.shape()) if wrapper == "env" else None
+            if not match:
+                continue
+            if len(word.shape()) > match.end():
+                text = word.after(match.end())
+            elif found:
+                text = found.pop(0)
+            else:
+                continue
+            found[0:0] = split_words(text.shape())
 
+    if wrapper:
+        options(wrapper)
     while found:
-        if assignment():
+        pair = assigned_by(found[0])
+        if pair:
+            assignments.append(pair)
+            del found[0]
             continue
         first = found[0]
         if not first.quoted() and words.control.match(first.shape()):
             del found[0]
             continue
         name = basename(first)
+        if name == "builtin" and len(found) > 1:
+            del found[0]
+            continue
         if name in words.options or name in words.operands:
             prefixes.append(found.pop(0))
-            options()
+            options(name)
             if name in words.operands and found:
                 found.pop(0)
             continue
         break
+
+
+def invocations(command, words):
+    """Every way to read `command`: none for a command with no word."""
+    found, prefixes = list(command.words), []
+    assignments = list(command.assignments)
+    strip(words, found, prefixes, assignments)
     out = []
     if found:
         out.append(Invocation(command, found, prefixes, assignments))
-    if prefixes:
+    todo, seen = [(found, prefixes, assignments)] if prefixes else [], set()
+    while todo:
+        found, prefixes, assignments = todo.pop(0)
+        wrapper = next((basename(w) for w in reversed(prefixes)
+                        if basename(w) in words.options or basename(w) in words.operands), None)
         for skip in range(1, min(FURTHER, len(found) - 1) + 1):
-            out.append(Invocation(command, found[skip:], prefixes + found[:skip], assignments))
+            rest, before = found[skip:], prefixes + found[:skip]
+            given = list(assignments)
+            taken = len(before)
+            strip(words, rest, before, given, wrapper)
+            if not rest or id(rest[0]) in seen:
+                continue
+            seen.add(id(rest[0]))
+            out.append(Invocation(command, rest, before, given))
+            # A wrapper stood among them, and its option can have a value too.
+            if len(before) > taken:
+                todo.append((rest, before, given))
     return out
 
 
@@ -839,18 +908,33 @@ def options_of(invocation, wrapper, *names):
     return values
 
 
-def moved_by(invocations_of_one):
+def moved_by(invocations_of_one, home):
     """The folders a command moves to, as words; None where it does not say."""
     targets = []
     for invocation in invocations_of_one:
         if invocation.name in MOVES:
-            args = [w for w in invocation.words[1:] if not w.shape().startswith("-")]
-            targets.append(args[0] if args and invocation.name != "popd" else None)
+            given = invocation.words[1:]
+            args = [w for w in given if not w.shape().startswith("-")]
+            if args and invocation.name != "popd":
+                targets.append(args[0])
+            elif invocation.name == "cd" and not any(w.shape() == "-" for w in given):
+                targets.append(Word([Part("lit", home)]))
+            else:
+                targets.append(None)
     return targets
 
 
 def within(scope, outer):
     return scope[:len(outer)] == outer
+
+
+def told(word):
+    """Whether the command says which folder the word names: all of it written,
+    `$HOME` in front of it aside, which joined() knows."""
+    parts = word.parts
+    if parts and parts[0].kind == "variable" and parts[0].text in ("$HOME", "${HOME}"):
+        parts = parts[1:]
+    return all(part.value() is not None for part in parts)
 
 
 def joined(folder, word, home):
@@ -873,21 +957,30 @@ class Line:
         self.commands = parse(text)
         self.readings = [invocations(command, words) for command in self.commands]
         self.words, self.cwd, self.home = words, cwd, home
-        # (folder, moved) for each command, in order.
-        self.places = []
+        # (folder, moved) for each command, in order, and whether a move to
+        # the folder could not be read.
+        self.places, self.unknown = [], []
         moves = []
         for command, readings in zip(self.commands, self.readings):
-            folder, moved = cwd, False
+            folder, moved, unknown = cwd, False, False
             here = [target for scope, target in moves if within(command.scope, scope)]
-            for invocation in readings[:1]:
-                here += options_of(invocation, "env", "-C", "--chdir")
-                here += options_of(invocation, "sudo", "-D", "--chdir")
+            # A wrapper behind another is found only in a further reading.
+            # The value of -C is with its option only in a further reading.
+            here += max((options_of(r, "env", "-C", "--chdir") + options_of(r, "sudo", "-D", "--chdir")
+                         for r in readings), default=[],
+                        key=lambda given: (sum(value is not None for value in given), len(given)))
             for target in here:
                 moved = True
+                # A later move by an absolute path settles where it is again.
+                if target is None or not told(target):
+                    unknown = True
+                elif target.tilde() or target.shape().startswith(("/", "$HOME", "${HOME}")):
+                    unknown = False
                 if target is not None:
                     folder = joined(folder, target, home)
             self.places.append((folder, moved))
-            for target in moved_by(readings):
+            self.unknown.append(unknown)
+            for target in moved_by(readings, home):
                 moves.append((command.scope, target))
 
     def path(self, index, word):

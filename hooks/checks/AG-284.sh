@@ -25,7 +25,7 @@ AG284_ST=
 AG284_BROKEN=
 # Every value and part of one that no output may hold.
 AG284_SECRETS=(tok-made-up-4f7a9c21 Pw-Made-Up-8f3k2 db.example.invalid app_user_q7 orders_q7
-  cache.other.example.invalid)
+  cache.other.example.invalid outside.example.invalid)
 V=db.example.invalid
 
 ag284_env() {  # ag284_env <command>...
@@ -126,8 +126,10 @@ requirement AG-284.1 <<'REQ'
 - text: In an agent's session a value from an `.env` file, or any part of one, is
   refused in the title and in the text of a pull request, an issue, a comment, a
   review and a release, written in the command in any spelling `gh` has for it
-  and in any shell form that runs it, and the refusal names the option and the
-  setting, never the value.
+  and in any shell form that runs it, in a discussion, an issue's artifact and
+  an agent's task too, and compared with the `.env` files of the folder the
+  command starts in and of each folder it moves to; the refusal names the option
+  and the setting, never the value.
 - from: AG-284
 - kind: defect-permitting
 - status: active
@@ -223,6 +225,43 @@ gh_ok 'an apostrophe in a case arm inside a substitution reads' \
   $'x="$(for f in a; do case $f in a) echo "it\'s";; esac; done)"\ngh issue comment 5 --body ok'
 gh_ok 'a comment in an array reads' $'a=(\n # it\'s\n x\n)\ngh issue comment 5 --body ok'
 
+# Commands a newer gh has that send text too.
+gh_no 'a new discussion' '--body: DB_URL' "gh discussion create -t x -b $V"
+gh_no 'its title' '--title: DB_URL' "gh discussion create -t $V -b x"
+gh_no 'an edit of one' '--body: DB_URL' "gh discussion edit 5 --body $V"
+gh_no 'a comment on one' '--body: DB_URL' "gh discussion comment 5 --body $V"
+gh_no 'a comment on one from a file' 'dirty.md, line 2: DB_URL' 'gh discussion comment 5 -F dirty.md'
+gh_no 'the content of an artifact' '--body: DB_URL' "gh issue artifact create 5 --body $V --name n"
+gh_no 'the name of an artifact' '--name: DB_URL' "gh issue artifact create 5 --body x --name $V"
+gh_no 'a file an artifact is made from' 'dirty.md, line 2: DB_URL' 'gh issue artifact create 5 dirty.md'
+gh_no 'such a file under a name' 'dirty.md, line 2: DB_URL' 'gh issue artifact new 5 "dirty.md#notes"'
+gh_no 'and the name itself' "name: DB_URL" "gh issue artifact create 5 \"clean.md#$V\""
+gh_no 'a link an artifact holds' "link: DB_URL" "gh issue artifact create 5 https://x.example.invalid/$V"
+gh_no 'an edit of an artifact' '--body: DB_URL' "gh issue artifact edit 5 1 --body $V"
+gh_no 'the task of an agent' 'description: DB_URL' "gh agent-task create 'look at $V'"
+gh_no 'the task of an agent from a file' 'dirty.md, line 2: DB_URL' 'gh agent-task create -F dirty.md'
+gh_no 'by the group'"'"'s other names' 'description: DB_URL' "gh agent create 'look at $V'"
+for c in 'gh discussion create -t x -b y -c Ideas -l a' 'gh discussion view 5' 'gh discussion comment 5 --delete --yes' \
+         'gh issue artifact create 5 clean.md' 'gh issue artifact list 5' 'gh agent-task create "fix the typo"' \
+         'gh agent-task list' 'gh pr edit 5 --remove-milestone --body b' 'gh issue edit 5 --remove-milestone'; do
+  gh_ok "$c" "$c"
+done
+
+# A repository outside the configured folders: its .env counts where the command
+# goes there.
+mkdir -p "$AG284/outside/sub"
+ag284_env git -C "$AG284/outside" init -q || AG284_BROKEN="$AG284_BROKEN|repo outside"
+printf 'OUT_HOST=outside.example.invalid\n' > "$AG284/outside/.env"
+AG284_OUTSIDE="gh pr comment 5 -b outside.example.invalid"
+gh_ok 'a value of a repository nobody is in' "$AG284_OUTSIDE"
+for c in "cd $AG284/outside && @" "(cd $AG284/outside && @)" $'cd '"$AG284/outside"$'\n@' \
+         "env -C $AG284/outside @" "nice -n 5 env -C $AG284/outside @" "builtin cd $AG284/outside && @" \
+         "pushd $AG284/outside && @" "cd $AG284/outside && false && cd /tmp; @"; do
+  gh_no "${c//$'\n'/ / }" '--body: OUT_HOST' "${c//@/$AG284_OUTSIDE}"
+done
+gh_no 'and the folder the command starts in still counts' '--body: DB_URL' \
+  "cd $AG284/outside && gh pr comment 5 -b $V"
+
 # ---------------------------------------------------------------------------
 requirement AG-284.2 <<'REQ'
 - text: The text of a file a `gh` write names is read and compared:
@@ -315,7 +354,9 @@ requirement AG-284.4 <<'REQ'
   variable, an editor, a file that is missing, too large or no regular file, a
   relative path after the command changes folder, an array or `"$@"`, an
   argument not written that could carry an option, a value in the query of an
-  address, and a release asset not written to its end. A variable that carries
+  address, a release asset not written to its end, more arguments than the
+  command takes, an option's value that is itself an option, and text sent after
+  a change of folder that cannot be told. A variable that carries
   no text, an issue's number or a repository's name, is no reason to refuse.
 - from: AG-284
 - kind: defect-permitting
@@ -393,6 +434,27 @@ printf '%s%s%s' "$AG284_BIG" "$AG284_BIG" x > "$AG284_SET/src/app/big.md"
 gh_no 'a file too large to compare' 'too large' 'gh issue comment 5 -F big.md'
 rm -f -- "$AG284_SET/src/app/big.md"
 unset AG284_BIG
+# More arguments than the command takes: an option was misread.
+for c in "gh pr comment 5 x" 'gh pr close 5 x' 'gh pr create --title t --body b x' 'gh api repos/o/r/issues x'; do
+  gh_no "$c" 'more arguments than the command takes' "$c"
+done
+# A value that is one of the command's options: the table has a switch wrong.
+gh_no 'an option taken as a long option'"'"'s value' 'takes the next word' \
+  'gh issue edit 5 --milestone --body-file dirty.md'
+gh_no "and as a short option's" 'takes the next word' 'gh issue edit 5 -m --body-file dirty.md'
+gh_ok 'a title that begins with a hyphen and has a space' 'gh pr create --title "-b is the flag" --body b'
+gh_ok 'a value attached with =' 'gh pr create --title=-x --body b'
+gh_ok 'an unknown option on a read, and its value' 'gh api repos/o/r --output-file out.txt'
+# A folder that cannot be told, before a command that sends text.
+for c in 'cd "$X" && gh pr comment 5 -b b' 'cd $(git rev-parse --show-toplevel) && gh pr create -t t -b b' \
+         'cd - && gh pr comment 5 -b b' 'env -C "$X" gh pr comment 5 -b b'; do
+  gh_no "$c" 'change of folder that cannot be told' "$c"
+done
+for c in 'cd "$X" && gh issue edit 5 --add-label x' "cd \"\$X\" && cd $AG284_SET/src/app && gh pr comment 5 -b b" \
+         'cd && gh pr comment 5 -b b' 'cd "$HOME/src/app" && gh pr comment 5 -b b' '(cd "$X"); gh pr comment 5 -b b' 'gh pr comment 5 -b b; cd "$X"'; do
+  gh_ok "$c" "$c"
+done
+
 for c in 'gh issue edit $A $B --add-label x' 'gh pr merge $N --squash' 'gh pr comment "$N" --body b' \
          'gh release upload "$TAG" "$DIR/app.tgz"' 'gh release create v1 dist/*.tgz' \
          'gh api -X DELETE "repos/o/r/git/x?ref=$B"' 'gh api -X POST "repos/o/r/issues?per_page=$N" -f title=t' \
@@ -474,7 +536,8 @@ for c in 'F=clean.md; cat dirty.md > "$F"' 'cat dirty.md > cl*.md' 'cp dirty.md 
          'cat dirty.md | tee "$F"' 'cp "$SRC" clean.md' 'cp "$SRC" .' 'cat dirty.md > "$D/clean.md"' \
          'curl -o "$F" https://example.invalid/x' 'cp dirty.md {clean,other}.md' \
          'less -o clean.md dirty.md' 'gh pr checkout 5' 'gh co 5' 'gh repo sync' 'gh release download v1' \
-         'gh run download 1 -D .' 'gh release download v1 --dir="$D"' 'gh -R o/r attestation download x'; do
+         'gh run download 1 -D .' 'gh release download v1 --dir="$D"' 'gh -R o/r attestation download x' \
+         'gh issue artifact download 5'; do
   gh_no "$c, then a file is sent" 'two calls' "$c && gh issue comment 5 -F clean.md"
 done
 for c in 'make > "$S/build.log" 2>&1' 'cp notes.log "$S/"' 'grep -o "$re" clean.md' \
@@ -566,8 +629,9 @@ requirement AG-284.8 <<'REQ'
   git's command line, by `git clone` and `gh repo clone` for the repository they
   make, by every `git config` that sets, adds, replaces or unsets it
   or removes or renames the `core` section, by `git config --edit`, and through
-  the environment, `HOME`, `XDG_CONFIG_HOME` and `GIT_CONFIG_GLOBAL` for a git
-  command that commits or pushes among them. Reading it and setting other keys
+  the environment, behind a wrapper's options and in `env -S` too, `HOME`,
+  `XDG_CONFIG_HOME` and `GIT_CONFIG_GLOBAL` for a git command that commits or
+  pushes among them. Reading it and setting other keys
   are permitted.
 - from: AG-284
 - kind: defect-permitting
@@ -630,6 +694,28 @@ done
 for c in am cherry-pick pull rebase revert; do
   off_no 'can hide core.hooksPath' "HOME=/x git $c x"
 done
+
+# The value of a wrapper's option does not end the look for an assignment.
+for c in 'env -u FOO HOME=/x git commit -m x' 'env -C sub HOME=/x git push origin b' \
+         'sudo -u me HOME=/x git push origin b' 'nice -n 5 env HOME=/x git commit -m x' \
+         'nice -n 5 env -u A HOME=/x git commit -m x' "env -S 'HOME=/x git commit -m x'" \
+         "env -iS 'git commit -m x'" 'env -vi git commit -m x' 'env -vu HOME git commit -m x' \
+         'env -vuHOME git commit -m x' 'builtin export HOME=/x && git commit -m x'; do
+  off_no 'can hide core.hooksPath' "$c"
+done
+off_no 'core.hooksPath' \
+  'env -u FOO GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/x git commit -m x'
+for c in "env -S'git commit -n'" 'env --split-string="git commit -n"' "env -u FOO -S 'git commit -n'"; do
+  off_no 'skips the git hook' "$c"
+done
+off_ok 'env -u FOO git commit -m x'
+off_ok "env -S 'git status'"
+# A single quote in ${...} is paired, inside double quotes too, so the line reads.
+for c in "y=\"\${x%'\"'}\"; git status" "y=\"\${x#'\"'}\"; git status" "y=\"\${x%%'\"'}\"; git status" \
+         "y=\"\${x//'\"'}\"; git status" "y=\"\${x:-'}'}\"; git status" "y=\"\${x%\$'\\''}\"; git status"; do
+  off_ok "$c"
+done
+off_no 'skips the git hook' "y=\"\${x%'\"'}\"; git commit -n -m x"
 
 # ---------------------------------------------------------------------------
 requirement AG-284.9 <<'REQ'

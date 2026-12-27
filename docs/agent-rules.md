@@ -78,8 +78,11 @@ an agent's session with this plugin two more things are refused.
 
 **A `gh` command whose text holds any part of an `.env` value**
 (`no-env-value-in-gh.sh`): the title or text of a pull request, issue, comment,
-review or release, closing comments and `gh api` writes included, and the files
-those options name. Text the guard cannot read is refused, so write it to a file
+review, release, discussion, issue artifact or agent task, closing comments and
+`gh api` writes included, and the files those options name. It is compared with
+the `.env` files of the configured folders, of the folder the command starts in
+and of each folder it moves to; after a `cd` whose target cannot be told it is
+refused. Text the guard cannot read is refused, so write it to a file
 and name the file: a variable, the output of a command, piped input, an editor,
 a path the command changes folder before, or a file the same command writes or
 may write, its target a variable or a pattern. An array, `"$@"` or an unquoted
@@ -104,7 +107,9 @@ to GitHub, and not a person's own terminal. A gist, a repository's description
 or a label's, a project's title and readme, a repository variable, the inputs of
 `gh workflow run` and the contents of a release asset are not compared. A
 command handed on by `trap`, `su -c` or `find -exec sh -c` is not read.
-`include.path`, which makes git read further config, and `git pull --no-verify`
+`include.path`, which makes git read further config, `git pull --no-verify`, a
+git alias (`git ci -n` where `ci` is `commit`, `git config alias.ci 'commit -n'`)
+and a wrapper that changes the environment itself (`sudo -i`, `sudo -H`, `su`)
 are not refused. In the
 settings folder, `>>` is permitted, as it is onto a protected history file, and
 so is any command outside the list above, `chmod`, `ln`, `find -delete` and `dd`

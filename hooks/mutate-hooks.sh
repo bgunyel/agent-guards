@@ -1703,7 +1703,7 @@ server-check-list-default-read-as-one-item%tools/servercheck.py%s/\.rstrip("}")\
 server-check-port-marker-in-a-host-kept%tools/servercheck.py%s/part\.replace(PORT_HOLE, HOLE)/part/%AG-283.4%caught
 selftest-anchor-that-matches-nothing%lib/command-scan.sh%s/CS_NO_SUCH_VARIABLE_IS_DEFINED_HERE/x/%FR-4%did-not-apply
 selftest-registered-against-the-wrong-requirement%lib/command-scan.sh%/^CS_WRAP_OPTION_WORDS=/s/nohup|//%GH-100%survived
-env-gh-nothing-compared%env-guard/ghtext.py%s/^    found, hidden = compare(pieces, guard_dir, cwd, deadline)$/    found, hidden = [], set()/%AG-284.1 AG-284.2 AG-284.3 AG-284.5%caught
+env-gh-nothing-compared%env-guard/ghtext.py%s/^    for folder in folders_of(line, cwd):$/    for folder in []:/%AG-284.1 AG-284.2 AG-284.3 AG-284.5%caught
 env-gh-inline-text-not-taken%env-guard/ghtext.py%s/^            self\.pieces\.append(Piece(label, value))$/            pass/%AG-284.1%caught
 env-gh-create-title-not-text%env-guard/ghtext.py%s/^        0, text="t\/title b\/body", file="F\/body-file T\/template -\/recover"/        0, text="b\/body", file="F\/body-file T\/template -\/recover"/%AG-284.1%caught
 env-gh-file-text-not-read%env-guard/ghtext.py%s/^            texts\.append((candidate, data\.decode("utf-8", "surrogateescape")))$/            texts.append((candidate, ""))/%AG-284.2%caught
@@ -1759,7 +1759,7 @@ env-bypass-environment-variables-permitted%env-guard/hookoff.py%s/^        retur
 env-bypass-hidden-config-permitted%env-guard/hookoff.py%s/^                if environment_of(invocation) or earlier:$/                if False:/%AG-284.8%caught
 env-bypass-settings-folder-permitted%env-guard/hookoff.py%s/^    return any(names_folder(.*$/    return False/%AG-284.9%caught
 env-bypass-installer-permitted%env-guard/hookoff.py%s/^            if runs_installer(line, at, invocation):$/            if False:/%AG-284.9%caught
-env-bypass-cd-not-followed%env-guard/shellread.py%s/^            for target in moved_by(readings):$/            for target in []:/%AG-284.4 AG-284.9%caught
+env-bypass-cd-not-followed%env-guard/shellread.py%s/^            for target in moved_by(readings, home):$/            for target in []:/%AG-284.4 AG-284.9%caught
 env-bypass-wrapper-permitted%no-git-hook-off.sh%/a shell wrapper on a line/{n;s/exit 2/exit 0/}%AG-284.15%caught
 env-bypass-traced%no-git-hook-off.sh%s/^set +x$/:/%AG-284.14%caught
 env-edit-settings-folder-permitted%no-git-hook-off-edit.sh%s/^    \*\/\.agent-guards\/\*)$/    *\/.agent-guards-none\/*)/%AG-284.10%caught
@@ -1774,7 +1774,7 @@ env-gh-partly-written-query-refused%env-guard/ghtext.py%s/^    return shape if l
 env-bypass-naming-the-installer-runs-it%env-guard/hookoff.py%s/^    program, rest = invocation\.words\[0\], invocation\.words\[1:\]$/&\n    if any(installer(word) for word in rest): return True/%AG-284.9%caught
 env-gh-unparsed-command-permitted%env-guard/ghtext.py%s/^        raise Refused("the command could not be read:.*$/        return 0/%AG-284.4%caught
 env-gh-release-tag-and-labels-not-compared%env-guard/ghtext.py%s/^            self\.release_positionals(verb, positionals)$/            pass/%AG-284.1%caught
-env-gh-env-folder-not-followed%env-guard/shellread.py%s/^                here += options_of(invocation, "env", "-C", "--chdir")$/                here += []/%AG-284.4%caught
+env-gh-env-folder-not-followed%env-guard/shellread.py%s/options_of(r, "env", "-C", "--chdir") + /[] + /%AG-284.4%caught
 env-read-arithmetic-after-reserved-word%env-guard/shellread.py%s/^                if self\.peek(1) == "(" and not behind(command\.words, ("for",)) \\$/                if self.peek(1) == "(" and not command.words \\/%AG-284.1 AG-284.7%caught
 env-read-subshells-taken-as-arithmetic%env-guard/shellread.py%s/^            if opener == "(" and c == ")" and depth == 2 and self\.peek(1) != ")":$/            if False:/%AG-284.1 AG-284.7%caught
 env-read-dollar-bracket-unread%env-guard/shellread.py%s/^        if following == "\[":$/        if False:/%AG-284.1 AG-284.7%caught
@@ -1792,7 +1792,7 @@ env-read-shell-option-value%env-guard/shellread.py%s/^        at += 2 if shape\[
 env-read-shell-standard-input%env-guard/shellread.py%s/^    fed = \[r\.text() or r\.body .*$/    fed = []/%AG-284.15%caught
 env-gh-array-permitted%env-guard/ghtext.py%/^    def subcommand/,/^    def added_arguments/s/^        if any(w\.spreads() for w in args):$/        if False:/%AG-284.4%caught
 env-gh-api-array-permitted%env-guard/ghtext.py%/^    def api(self, args):/,/^    def field_parts/s/^        if any(w\.spreads() for w in args):$/        if False:/%AG-284.4%caught
-env-gh-quoted-extra-argument-permitted%env-guard/ghtext.py%s/^        if len(positionals) > spec\["positionals"\] and any(w\.value() is None for w in positionals):$/        if len(positionals) > spec["positionals"] and dynamic:/%AG-284.4%caught
+env-gh-quoted-extra-argument-permitted%env-guard/ghtext.py%s/^        if len(positionals) > spec\["positionals"\]:$/        if len(positionals) > spec["positionals"] and dynamic:/%AG-284.4%caught
 env-gh-unquoted-argument-alone%env-guard/ghtext.py%s/^        elif dynamic and (not any(name not in ("repo", "help") for name, _, _ in options)$/        elif dynamic and (False/%AG-284.4%caught
 env-gh-unquoted-argument-after-a-number%env-guard/ghtext.py%s/^                          or spec\["positionals"\] == MANY and positionals\[0\]\.value() is not None):$/                          or False):/%AG-284.4%caught
 env-gh-api-unwritten-word-permitted%env-guard/ghtext.py%s/^        elif any(w\.splits() and all(p\.value() is None for p in w\.parts) for w in positionals):$/        elif False:/%AG-284.4%caught
@@ -1806,7 +1806,7 @@ env-gh-folder-target-taken-as-file%env-guard/ghtext.py%s/^        if not plain\[
 env-gh-first-write-taken-as-certain%env-guard/ghtext.py%s/^        candidates = \[path\] + .*$/        if written and all(w.at < self.at for w in written):\n            return None\n&/%AG-284.5%caught
 env-gh-rewritten-file-not-explained%env-guard/ghtext.py%s/^    if any(piece\.rewritten for piece, _, _ in found):$/    if False:/%AG-284.5%caught
 env-gh-tree-change-by-gh-unseen%env-guard/ghtext.py%s/^GH_TREE_CHANGES = .*$/GH_TREE_CHANGES = ()/%AG-284.5%caught
-env-gh-download-unseen%env-guard/ghtext.py%s/^GH_DOWNLOADS = .*$/GH_DOWNLOADS = ()/%AG-284.5%caught
+env-gh-download-unseen%env-guard/ghtext.py%s/^GH_DOWNLOADS = .*$/GH_DOWNLOADS = () and (/%AG-284.5%caught
 env-gh-download-folder-ignored%env-guard/ghtext.py%s/^            folder, named = shellread\.joined(folder, word, self\.line\.home), True$/            pass/%AG-284.5%caught
 env-gh-download-single-file-ignored%env-guard/ghtext.py%s/^        if any(s in ("-O", "--output") or .*$/        if False:/%AG-284.5%caught
 env-gh-grep-o-taken-as-output%env-guard/ghtext.py%s/^        if name in NO_OUTPUT_OPTION:$/        if False:/%AG-284.5%caught
@@ -1839,6 +1839,39 @@ env-bypass-clone-abbreviation-unread%env-guard/hookoff.py%s/^            if len(
 env-bypass-spellings-not-sent-to-the-reader%no-git-hook-off.sh%s/^carries -i 'git|.*' || exit 0$/carries -i 'git|\\.agent-guards|install\\.py' || exit 0/%AG-284.8 AG-284.9%caught
 env-bypass-payload-not-judged%env-guard/hookoff.py%s/^                found += problems(inner, depth + 1, .*$/                pass/%AG-284.15%caught
 env-bypass-payload-environment-dropped%env-guard/hookoff.py%s/environment_of(invocation) + earlier)$/[])/%AG-284.15%caught
+env-gh-remove-milestone-on-pr-taken-as-valued%env-guard/ghtext.py%s/^                          switch="-\/remove-milestone"),$/                          switch=""),/%AG-284.1%caught
+env-gh-remove-milestone-on-issue-taken-as-valued%env-guard/ghtext.py%s/^        switch="-\/remove-milestone -\/remove-parent -\/remove-type"),$/        switch="-\/remove-parent -\/remove-type"),/%AG-284.1%caught
+env-gh-written-surplus-permitted%env-guard/ghtext.py%s/^        if len(positionals) > spec\["positionals"\]:$/        if len(positionals) > spec["positionals"] and any(w.value() is None for w in positionals):/%AG-284.4%caught
+env-gh-api-surplus-permitted%env-guard/ghtext.py%s/^        elif len(positionals) > 1 and not any(kind == "unknown" .*$/        elif False:/%AG-284.4%caught
+env-gh-api-unknown-value-counted-as-surplus%env-guard/ghtext.py%s/^        elif len(positionals) > 1 and not any(kind == "unknown" .*$/        elif len(positionals) > 1:/%AG-284.4%caught
+env-gh-option-as-long-value-taken%env-guard/ghtext.py%s/^                    if value is not None and reads_as_option(spec, value):$/                    if False:/%AG-284.4%caught
+env-gh-option-as-short-value-taken%env-guard/ghtext.py%s/^                            if reads_as_option(spec, value):$/                            if False:/%AG-284.4%caught
+env-gh-spaced-value-taken-as-option%env-guard/ghtext.py%s/^            and not any(c\.isspace() for c in shape))$/            )/%AG-284.4%caught
+env-gh-discussion-unread%env-guard/ghtext.py%s/^GROUPS = ("agent-task", "discussion", /GROUPS = ("agent-task", /%AG-284.1%caught
+env-gh-agent-task-unread%env-guard/ghtext.py%s/^GROUPS = ("agent-task", /GROUPS = (/%AG-284.1%caught
+env-gh-agent-task-other-names-unread%env-guard/ghtext.py%s/^GROUP_ALIASES = .*$/GROUP_ALIASES = {}/%AG-284.1%caught
+env-gh-artifact-command-unread%env-guard/ghtext.py%s/^        while at < len(args) and len(path) < (3 if path == \["issue", "artifact"\] else 2):$/        while at < len(args) and len(path) < 2:/%AG-284.1%caught
+env-gh-artifact-file-not-read%env-guard/ghtext.py%s/^                self\.artifact(word)$/                pass/%AG-284.1%caught
+env-gh-artifact-link-taken-as-file%env-guard/ghtext.py%s/^        if re\.match(r"https?:\/\/", shape):$/        if False:/%AG-284.1%caught
+env-gh-artifact-name-not-text%env-guard/ghtext.py%s/^            self\.inline("an artifact's name", .*$/            pass/%AG-284.1%caught
+env-gh-agent-task-description-not-text%env-guard/ghtext.py%s/^                self\.inline("the task description", word, "--from-file")$/                pass/%AG-284.1%caught
+env-gh-artifact-download-unseen%env-guard/ghtext.py%s/^ARTIFACT_DOWNLOAD = .*$/ARTIFACT_DOWNLOAD = ()/%AG-284.5%caught
+env-gh-compared-only-where-it-starts%env-guard/ghtext.py%s/^    for folder, _ in line\.places:$/    for folder, _ in []:/%AG-284.1%caught
+env-gh-unreadable-folder-permitted%env-guard/ghtext.py%s/^            if gh\.pieces and line\.unknown\[at\]:$/            if False:/%AG-284.4%caught
+env-gh-unreadable-folder-refuses-without-text%env-guard/ghtext.py%s/^            if gh\.pieces and line\.unknown\[at\]:$/            if line.unknown[at]:/%AG-284.4%caught
+env-read-later-absolute-move-not-settling%env-guard/shellread.py%s/^                    unknown = False$/                    pass/%AG-284.4%caught
+env-read-home-variable-folder-unread%env-guard/shellread.py%s/^        parts = parts\[1:\]$/        pass/%AG-284.4%caught
+env-read-cd-without-folder-unread%env-guard/shellread.py%s/^                targets\.append(Word(\[Part("lit", home)\]))$/                targets.append(None)/%AG-284.4%caught
+env-read-builtin-hides-the-command%env-guard/shellread.py%s/^        if name == "builtin" and len(found) > 1:$/        if False:/%AG-284.1 AG-284.8%caught
+env-read-wrapper-chain-not-followed%env-guard/shellread.py%s/^            if len(before) > taken:$/            if False:/%AG-284.1 AG-284.8%caught
+env-read-further-wrapper-options-unread%env-guard/shellread.py%s/^        options(wrapper)$/        pass/%AG-284.7%caught
+env-read-env-split-string-unread%env-guard/shellread.py%s/^            match = SPLIT_STRING\.match(word\.shape()) if wrapper == "env" else None$/            match = None/%AG-284.7 AG-284.8%caught
+env-read-env-split-string-in-cluster-unread%env-guard/shellread.py%s/^SPLIT_STRING = re\.compile(r"-\[iv0\]\*S|/SPLIT_STRING = re.compile(r"-S|/%AG-284.8%caught
+env-read-env-folder-in-further-reading%env-guard/shellread.py%s/^                        key=lambda given: .*$/                        key=len)/%AG-284.1%caught
+env-read-expansion-quote-unpaired%env-guard/shellread.py%s/^                elif c == "'":$/                elif c == "'" and not quoted:/%AG-284.8%caught
+env-read-expansion-ansi-quote-unread%env-guard/shellread.py%s/^                elif c == "\$" and self\.peek(1) == "'":$/                elif False:/%AG-284.8%caught
+env-bypass-clustered-empty-environment-unseen%env-guard/hookoff.py%s/^EMPTIES = .*$/EMPTIES = re.compile(r"-\\Z|-i\\Z|--ignore-environment\\Z")/%AG-284.8%caught
+env-bypass-clustered-unset-unseen%env-guard/hookoff.py%s/^UNSETS = .*$/UNSETS = re.compile(r"(?!)")/%AG-284.8%caught
 env-bypass-config-env-attached-permitted%env-guard/hookoff.py%s/^        elif shape\.startswith("--config-env="):$/        elif False:/%AG-284.8%caught
 MUTATIONS
 )
