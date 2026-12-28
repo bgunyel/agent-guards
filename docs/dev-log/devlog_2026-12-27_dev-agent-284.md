@@ -124,3 +124,29 @@ Against `155ce64`, over 105,343 past commands: `gh` refuses 1 more of 16,658, an
 - `sudo -i`, `sudo -H`, `su` and git aliases are stated as limits. #297 is unchanged here.
 
 Measured at `7c54535`: `bash hooks/check-hooks.sh`, 13,134 checks, none failing, 951 s; `check-servers.sh`, 472 files, 0 found.
+
+# 2026-12-28 04:17 +03 · dev-agent-284 — review round 3 of #296: three siblings, and quoted text refused as a wrapper
+
+The review (rev-agent-284, at `fdb0147`) found no new class: a `cd` to a pattern counted as told, only the first reading of a command was asked what it writes, and `gh issue develop --checkout` was not a write. It asked for quoted here-document text to stop being refused as a wrapper. All are done, and most of the limits it offered to have stated are fixed.
+
+## Where the fix differs from the finding
+
+- **A pattern is compared in every folder it matches, and nothing is refused for it.** Past commands do `cd` to patterns.
+- **The wrappers' known options now take their next word,** so the first reading names the right program. Asking every reading alone would have left `nice -n 5 cat clean.md && gh …` refused.
+- **The expression on the raw line decides only what the reader cannot read whole,** as the review suggested. AG-284.3 and AG-284.7 hold as written, and AG-284.15 is rewritten.
+- **An argument of `git commit`, `am`, `merge` or `push` that is not written is refused.** No past `git commit` of 1,774 has one.
+
+## The assistant's own faults
+
+- A check for `~name` passed with its rule removed: it used more `..` than the folder was deep.
+- **Three mutation rows survived** the run of 203, all from round 2. The new first reading had taken over every case their checks used. The assistant had run the new and changed rows locally, and not the older ones the change could make redundant. The same thing happened in round 1.
+
+## Cost
+
+Against `fdb0147`, over 105,425 past commands: `gh` refuses none more of 16,701; the Bash guard 6 more of 42,909, all the new `git` argument rule. On 20,000 lines the hooks take 0.79 s and 0.90 s, from 0.67 s and 0.77 s.
+
+## Still open
+
+`trap`, `su -c`, a variable for a `git` argument in quotes, and a path on the settings folder held in a variable the command does not assign. `gh` newer than 2.45.0 was not run. #297 is otherwise unchanged; its two `bash -c` reads now pass.
+
+Measured at `e45d2f3`: `bash hooks/check-hooks.sh`, 13,266 checks, none failing, 963 s; `check-servers.sh`, 472 files, 0 found.
