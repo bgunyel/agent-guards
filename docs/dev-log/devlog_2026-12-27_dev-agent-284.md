@@ -150,3 +150,30 @@ Against `fdb0147`, over 105,425 past commands: `gh` refuses none more of 16,701;
 `trap`, `su -c`, a variable for a `git` argument in quotes, and a path on the settings folder held in a variable the command does not assign. `gh` newer than 2.45.0 was not run. #297 is otherwise unchanged; its two `bash -c` reads now pass.
 
 Measured at `e45d2f3`: `bash hooks/check-hooks.sh`, 13,266 checks, none failing, 963 s; `check-servers.sh`, 472 files, 0 found.
+
+# 2026-12-28 08:30 +03 · dev-agent-284 — review round 4 of #296: the raw-line rule is the backstop again
+
+The review (rev-agent-284, at `7b467e3`) found that round 3's change to the wrapper expression had lost protection: 39 wrapped commands refused at `fdb0147` were permitted. The reviewer had suggested the change; the assistant built it and reported it as done. With it came four smaller items: a `gh` after an escape, `xargs echo > file` counted as written, an assigned variable followed by one rule only, and everyday commands refused without `python3`.
+
+## The fix takes round 3's test out
+
+- A shell wrapper on a line that writes with `gh`, or that would switch the hook off, is refused again whatever the reader makes of its payload. Only a here-document that is a message of `gh` or `git` is cut from the line first.
+- The assistant did not take the reviewer's second suggestion, asking the expressions of each payload's own text: the rows about files and folders would have needed the whole-line rule beside it.
+- A matrix of 2,134 wrapped commands, run through both guards, has none that was refused at `fdb0147` and is permitted now. The same matrix showed 491 and 589 such commands at `7b467e3`, far more than the review's 39.
+- The expression itself wanted a blank after `-n`, so `git commit -n;` had never matched it.
+
+## The assistant's own faults
+
+- A new check called a helper defined further down the file. The assistant's runs of the one file did not show it, because their log filter stopped short of the end-of-run checks. The full suite did, and the CI run of 224 rows failed at its baseline.
+- A row added for `perl -0pi` in the `gh` guard survived: the check named the file, which refuses the command without the rule.
+- A row's expression held a `%`, the registry's field separator, and the assistant's own row checker skipped it in silence. The count of requirement IDs in `--list` gave it away.
+
+## Cost
+
+Of 1,159 past commands with a shell wrapper, the `gh` guard refuses 88 more than at `7b467e3` and the Bash guard 12; against `fdb0147` it is 1 and 1.
+
+## Still open
+
+A command piped into a shell is not read (#228). `find` with `-exec` on the settings folder, and a variable set by `local`, `for` or `read`, are stated limits. #297 is otherwise unchanged.
+
+Measured at `7c67344`: `bash hooks/check-hooks.sh`, 13,361 checks, none failing, 968 s; `check-servers.sh`, 472 files, 0 found; all 224 mutation rows of AG-284 caught in one CI run (52212750803).
