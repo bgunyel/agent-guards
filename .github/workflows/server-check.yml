@@ -3,7 +3,7 @@
 #
 #   jobs:
 #     agent-guards-servers:
-#       uses: bgunyel/agent-guards/.github/workflows/server-check.yml@<release tag>
+#       uses: bgunyel/agent-guards/.github/workflows/server-check.yml@agent-guards--v0.3.0
 #
 # and it fails when a file of the pull request's head commit, or of the pushed
 # commit, names a real-looking database server. What fails and what passes is

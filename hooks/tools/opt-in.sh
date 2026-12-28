@@ -124,7 +124,7 @@
 # Exit: 0 when done, 1 when refused or stopped, 2 when given an argument.
 
 set -u
-AG_VERSION=0.2.2
+AG_VERSION=0.3.0
 AG_TAG="agent-guards--v$AG_VERSION"
 SETTINGS=.claude/settings.json
 WORKFLOW=.github/workflows/guards.yml
