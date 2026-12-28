@@ -130,7 +130,8 @@ jobs:
   # check-hooks that says nothing about the suite. The runner's python3 is the
   # 3.12 the tests require, pipx, on the runner image, runs a pinned pytest
   # without a project, and jq, on the image too, is what the re-run script's
-  # fake `gh` filters with.
+  # fake `gh` filters with. The tests of the step of mutations.yml that deals the
+  # rows into jobs are here too (AG-294).
   ci-script-tests:
     name: check_hooks_ci.py tests
     runs-on: ubuntu-24.04
@@ -145,7 +146,7 @@ jobs:
       - name: run the tests
         run: |
           python3.12 --version
-          pipx run --spec 'pytest==8.3.5' pytest -q -p no:cacheprovider tests/test_check_hooks_ci.py tests/test_check_hooks_workflow.py tests/test_rerun_on_base_move.py
+          pipx run --spec 'pytest==8.3.5' pytest -q -p no:cacheprovider tests/test_check_hooks_ci.py tests/test_check_hooks_workflow.py tests/test_rerun_on_base_move.py tests/test_mutations_workflow.py
 
   check-hooks:
     name: check-hooks
