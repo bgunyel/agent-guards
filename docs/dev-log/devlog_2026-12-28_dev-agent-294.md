@@ -73,9 +73,11 @@ margin is filed as
 The review found that blocks in place of round-robin, and the unknown-ID check
 turned off, both passed. A mutant of each other line of the `deal` step found
 worse ones: dropping `survived`, `did-not-apply` or `did-not-complete` from the
-filter on `--list`, or turning off `pipefail`, left all 22 tests green. Either
-leaves rows unrun behind a green gate. The stand-in listing held only `caught`
-rows. Six tests were added.
+filter on `--list`, or turning off `pipefail`, left all 22 tests green. Only a
+`selftest-*` row may declare `survived` or `did-not-apply`, so the filter would
+lose the harness's self-tests, not a real mutation. Without `pipefail`, a
+`--list` that died part way would be dealt as the whole registry. The stand-in
+listing held only `caught` rows. Six tests were added.
 
 Two mutants still survive and change nothing: `NR > 1` dropped, since the
 header's third word is `EXPECTED`, and a count of zero rows accepted, since `jq`
