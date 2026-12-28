@@ -7,6 +7,9 @@ folders, or of the repository it is run in?
     envcompare.py scan < text      what a text holds
     envcompare.py refresh          rebuild the stored list of .env files
 
+Each takes `--settings DIR` after it, for the copy the plugin ships, which is not
+in the folder the installer chose (AG-284).
+
 `scan` has three results and no others: exit 0, clean; exit 10, found, with a
 line `line N: SETTING_NAME` each on stdout; exit 2, could not check. Anything
 else is to be read as could not check.
@@ -17,7 +20,8 @@ the values have been read, a path that holds one is not shown; and an exception
 nobody expected is named by its type alone.
 
 It reads its settings and keeps its files in the folder it is installed in,
-which the installer chooses, so no environment variable moves them.
+which the installer chooses, or in the one named on the command line, so no
+environment variable moves them.
 """
 
 import base64
@@ -486,7 +490,7 @@ def start_refresh_if_due(guard_dir):
     ask_for_refresh(guard_dir)
     environment = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     subprocess.Popen(
-        [sys.executable, "-I", "-B", os.path.abspath(__file__), "refresh"],
+        [sys.executable, "-I", "-B", os.path.abspath(__file__), "refresh", "--settings", guard_dir],
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         env=environment, cwd="/", start_new_session=True)
 
@@ -1713,6 +1717,8 @@ def print_any_path():
 def main(argv):
     print_any_path()
     guard_dir = os.path.dirname(os.path.abspath(__file__))
+    if len(argv) == 3 and argv[1] == "--settings":
+        argv, guard_dir = argv[:1], os.path.abspath(argv[2])
     try:
         if argv == ["scan"]:
             return scan(guard_dir)

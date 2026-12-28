@@ -3,6 +3,9 @@
 # The boundary hooks: no-git-push.sh, no-pr-decisions.sh, no-commit-to-main.sh
 # and no-work-on-stale-branch.sh. The convention hooks: pytest-via-uv-group.sh,
 # alembic-via-uv-group.sh, append-only-docs.sh and append-only-docs-edit.sh.
+# The hooks of AG-284: no-env-value-in-gh.sh, which compares the text of a gh
+# write with the .env values, and no-git-hook-off.sh and
+# no-git-hook-off-edit.sh, which keep the env guard's git hook on.
 # The session report, report-stale-branches.sh, and the tokeniser most of them
 # source, lib/command-scan.sh. And the files that run or describe them: the
 # hooks.json that registers them, this repository's settings.json, which
@@ -1017,8 +1020,8 @@ GH-107.2:2755331717:3017 GH-108.1:1735229711:765 GH-108.2:2104747290:1161
 GH-108.3:3492012368:611 GH-108.4:272803982:544 GH-108.5:450734685:1460
 GH-108.6:4185336533:1248 GH-108.7:132764282:816 GH-108.8:32710089:758
 GH-108.9:1889065276:1360 GH-108.10:1327094914:1146 GH-109.1:722393216:550
-GH-109.2:2307138995:2509 GH-109.3:655958765:398 GH-109.4:2245848118:874
-GH-109.5:1126951843:1652 GH-117:149840679:3224 GH-117.1:1575625511:1967
+GH-109.2:2307138995:2509 GH-109.3:2850634579:478 GH-109.4:2245848118:874
+GH-109.5:2036187605:1650 GH-117:149840679:3224 GH-117.1:1575625511:1967
 GH-118:2799415947:9483 GH-124:95512510:244 GH-127:705289083:213
 GH-128:3819682974:2698 GH-130:3976834831:1480 GH-130.1:2601395581:1689
 GH-130.2:2650910486:1268 GH-130.3:3706264335:2146 GH-130.4:1739224337:1217

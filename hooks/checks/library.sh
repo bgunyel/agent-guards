@@ -910,8 +910,18 @@ cap_dir() {  # cap_dir <hook>
     *) printf '%s\n' "$ON_DEV" ;;
   esac
 }
+# The gh guard says nothing on a computer where the env guard was never set up,
+# so its rows are asked on the one the unsplit file builds (AG-284).
+cap_home() {  # cap_home <hook> -- sets HOME for the rows of <hook>
+  case "$1" in
+    no-env-value-in-gh.sh) export HOME="$ENV_GUARD_HOME" ;;
+    *) export HOME="$SUITE_HOME" ;;
+  esac
+}
 cap_refused() {  # cap_refused <hook>
   case "$1" in
+    no-env-value-in-gh.sh) printf '%s' 'gh issue comment 5 --body "$TEXT"' ;;
+    no-git-hook-off.sh) printf '%s' 'git commit -n -m wip' ;;
     no-git-push.sh) printf '%s' 'git push --force origin main' ;;
     no-pr-decisions.sh) printf '%s' 'gh pr merge 5' ;;
     no-commit-to-main.sh|no-work-on-stale-branch.sh) printf '%s' 'git commit -m wip' ;;

@@ -25,9 +25,17 @@ Before every Bash call:
 | `append-only-docs.sh` | `rm`, `mv`, `cp`, `sed -i`, `>` and the like on an existing file in a protected folder | Writing a new file; appending with `>>` |
 | `pytest-via-uv-group.sh` | `pytest` outside the repository's test dependency group | `uv run --group <test group> pytest …` |
 | `alembic-via-uv-group.sh` | `alembic` outside the repository's migrations group | `uv run --group <migrations group> alembic …` |
+| `no-env-value-in-gh.sh` | A `gh` write whose title or text holds any part of an `.env` value, or cannot be read | Reads, `gh secret set`, setting names, excepted values; everything on a computer where the env guard was never installed |
+| `no-git-hook-off.sh` | Skipping or switching off the env guard's git hook: `--no-verify`, `git commit -n`, changing `core.hooksPath` or `~/.agent-guards`, running the installer | Reading the configuration, setting other keys, `-n` where it means something else |
 
 Before every Edit and Write: `append-only-docs-edit.sh` refuses changing an
 existing file in a protected folder; a new file is allowed.
+`no-git-hook-off-edit.sh` refuses changing a git config file or a file in
+`~/.agent-guards`.
+
+The last three keep `.env` values on the computer; they are described under
+[In an agent's session](#in-an-agents-session). The two that read Bash commands
+need Python 3.8 or later.
 
 At the start of every session: `report-stale-branches.sh` reports branches and
 worktrees whose work is over and, to a session standing in the main checkout,
@@ -177,12 +185,67 @@ A person turns it off for the whole computer with
 `git config --global --unset core.hooksPath`, and removes it by deleting
 `~/.agent-guards` as well. `git commit --no-verify` skips the commit check for
 one commit (the push still checks it), and `git push --no-verify` skips the push
-check. Nothing yet stops an agent from doing any of these (AG-284).
+check. In an agent's session with the plugin, each of these is refused.
+
+### In an agent's session
+
+The plugin closes the two ways around the git hook that an agent has.
+
+**Text sent with `gh`** does not pass through git. `no-env-value-in-gh.sh`
+compares the title and text of every pull request, issue, comment, review and
+release a `gh` command writes, closing comments and `gh api` writes included,
+discussions, issue artifacts and `gh agent-task create` too, and the files those
+name, with the same comparison program. The `.env` files that count are those of
+the configured folders, and of the repository the command starts in and of each
+one it moves to (a folder in no repository has none of its own compared); text sent after a `cd` whose target cannot be told is refused. A quoted
+here-document is read as the text it sends. What it cannot read it refuses: a
+variable, the output of a command, piped input, an editor, a missing file, a
+relative path after `cd`, and a file the same command writes, or may write
+because the target is a variable or a pattern. It also refuses an argument that
+could carry an option of its own, such as `"${args[@]}"`; quote a number held in
+a variable. The file's path has to be written out, not held in a variable. Where the git hook was never
+installed it permits, and the session-start report says so; where the hook is
+installed and its settings are missing, it refuses. It stops itself after 20
+seconds and refuses, under the 30 the plugin registers.
+
+**Switching the hook off.** `no-git-hook-off.sh` and
+`no-git-hook-off-edit.sh` refuse `--no-verify` on `commit`, `merge`, `am` and
+`push`, `git commit -n` and `git am -n`, every change to `core.hooksPath`
+(`git -c`, `git config`, the environment), an edit of a git config file, a
+change to `~/.agent-guards` through `Edit`, `Write`, `rm`, `mv`, `cp`,
+`truncate`, `tee`, `sed -i`, `perl -i` or a `>` redirect, and running the
+installer. It also refuses `git clone -c core.hooksPath=…`, which the new
+repository keeps. This applies whether or
+not the computer is set up. A person does these from their own terminal.
+
+Only an agent's `gh` in a session with the plugin is covered: not text typed on
+github.com, not `curl`, not another tool that writes to GitHub. Also not
+covered: gists, the descriptions of repositories and labels, the title and
+readme of a project, repository variables, the inputs of `gh workflow run`, the
+contents of a release asset (`gh release upload v1 .env` passes), `git pull
+--no-verify`, any other command on the settings folder (`>>`, `chmod`, `ln`,
+`find -delete`, `dd`), a shell command that rewrites a git config file by hand,
+a setting that makes git read further config (`include.path`), a git alias
+(`git ci -n` where `ci` is `commit`, or `git config alias.ci 'commit -n'`), a
+wrapper that changes the environment itself (`sudo -i`, `sudo -H`, `su`), a
+command handed on by `trap` or `su -c` or piped into a shell (`echo … | bash`),
+`find` on the settings folder with `-exec` or `-delete`, and a program that
+writes the sent file without the command naming it.
+
+Nor are these seen:
+
+- A program in front of the command that the guards do not know as a wrapper:
+  `exec gh …`, `uv run gh …`, `watch git commit -n`. (The installer behind
+  `uv run` is still seen.)
+- A `gh` alias: `gh alias set c 'issue comment'`, then `gh c 5 --body …`.
+- A variable, except as follows. The guard on the git hook follows one the
+  command assigns outright, not one set by `local`, `for` or `read`. The `gh`
+  guard does not follow one to the command, so `GH=gh; $GH issue comment 5
+  --body …` passes it.
 
 ### Its limits
 
-- Text typed on github.com is outside the check, and so for now is the text an
-  agent sends with `gh` (AG-284).
+- Text typed on github.com is outside the check.
 - A repository that sets its own `core.hooksPath`, as some hook managers do, is
   not covered. The installer lists them.
 - Cherry-pick, revert, rebase, `am`, and a commit made with `--no-verify` are
@@ -484,7 +547,9 @@ check is named `version-check`.
 - Linux. The hooks need bash 4 or later, GNU coreutils, `git` and `jq`; the
   session report also uses `gh`. macOS ships bash 3.2 and BSD tools, and the
   guards have not been tested there.
-- Python 3.8 or later, for the `.env` guard only.
+- Python 3.8 or later, for the `.env` guard, the two Bash guards of an agent's
+  session and the server check. Without it the guard on the git hook refuses
+  every `git` command.
 - On Windows, run Claude Code inside WSL. On native Windows the PowerShell
   tool is not guarded: a `git push` run through it is never inspected (AG-16).
 - The `dev-NN` branch model above.
