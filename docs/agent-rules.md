@@ -107,8 +107,13 @@ to GitHub, and not a person's own terminal. A gist, a repository's description
 or a label's, a project's title and readme, a repository variable, the inputs of
 `gh workflow run` and the contents of a release asset are not compared. A
 command handed on by `trap` or `su -c`, or piped into a shell, is not read.
-`find` on the settings folder with `-exec` or `-delete` is not refused, and a
-variable the command does not assign outright is not followed.
+`find` on the settings folder with `-exec` or `-delete` is not refused. A program
+in front of the command that the guards do not know as a wrapper hides it (`exec
+gh …`, `uv run gh …`, `watch git commit -n`), and so does a `gh` alias (`gh
+alias set c 'issue comment'`, then `gh c 5 --body …`). The guard on the git hook
+follows a variable the command assigns outright, not one set by `local`, `for`
+or `read`; the `gh` guard does not follow one to the command, so `GH=gh; $GH
+issue comment 5 --body …` passes it.
 `include.path`, which makes git read further config, `git pull --no-verify`, a
 git alias (`git ci -n` where `ci` is `commit`, `git config alias.ci 'commit -n'`)
 and a wrapper that changes the environment itself (`sudo -i`, `sudo -H`, `su`)

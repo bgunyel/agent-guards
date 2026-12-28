@@ -229,9 +229,19 @@ a setting that makes git read further config (`include.path`), a git alias
 (`git ci -n` where `ci` is `commit`, or `git config alias.ci 'commit -n'`), a
 wrapper that changes the environment itself (`sudo -i`, `sudo -H`, `su`), a
 command handed on by `trap` or `su -c` or piped into a shell (`echo … | bash`),
-`find` on the settings folder with `-exec` or `-delete`, a variable the command
-does not assign outright (one of `local`, `for` or `read` among them), and a
-program that writes the sent file without the command naming it.
+`find` on the settings folder with `-exec` or `-delete`, and a program that
+writes the sent file without the command naming it.
+
+Nor are these seen:
+
+- A program in front of the command that the guards do not know as a wrapper:
+  `exec gh …`, `uv run gh …`, `watch git commit -n`. (The installer behind
+  `uv run` is still seen.)
+- A `gh` alias: `gh alias set c 'issue comment'`, then `gh c 5 --body …`.
+- A variable, except as follows. The guard on the git hook follows one the
+  command assigns outright, not one set by `local`, `for` or `read`. The `gh`
+  guard does not follow one to the command, so `GH=gh; $GH issue comment 5
+  --body …` passes it.
 
 ### Its limits
 

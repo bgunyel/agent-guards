@@ -125,11 +125,12 @@ AG284_SET=$AG284_HOME
 requirement AG-284.1 <<'REQ'
 - text: In an agent's session a value from an `.env` file, or any part of one, is
   refused in the title and in the text of a pull request, an issue, a comment, a
-  review and a release, written in the command in any spelling `gh` has for it
-  and in any shell form that runs it, in a discussion, an issue's artifact and
-  an agent's task too, and compared with the `.env` files of the repository the
-  command starts in and of each one it moves to; the refusal names the option
-  and the setting, never the value.
+  review and a release, written in the command in any spelling `gh` has for it,
+  wherever the guard reads `gh` as the command, alone or behind a wrapper it
+  knows -- not as an alias, from a variable, or behind another program -- in a
+  discussion, an issue's artifact and an agent's task too, and compared with the
+  `.env` files of the repository the command starts in and of each one it moves
+  to; the refusal names the option and the setting, never the value.
 - from: AG-284
 - kind: defect-permitting
 - status: active
