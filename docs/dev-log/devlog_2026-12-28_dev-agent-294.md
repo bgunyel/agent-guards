@@ -50,3 +50,40 @@ The same push with no such argument before it is permitted.
 
 The pull request into `main` is what confirms the fallback in use: an agent
 cannot open one. #298 merges first.
+
+# 2026-12-28 11:47 +03 · dev-agent-294 — review round 1 (AG-294)
+
+rev-agent-294's [round 1](https://github.com/bgunyel/agent-guards/pull/299#issuecomment-8144658588)
+on `b0ba917..ef26850`: one figure to fix and two tests to add, one of them
+optional. All three were taken.
+
+## The pace came out of the top comment
+
+The slowest shard of
+[run 52212750803](https://github.com/bgunyel/agent-guards/actions/runs/52212750803),
+a mutation run, took 16.9 minutes a run: 20 runs take about 339 of the 350,
+calculated. The comment's 15.3 and 306 were already wrong, and it now gives the
+reason for the 19 without them. The step's own comment, "what fits in a job's
+350 minutes", was the same claim with no figure, and was reworded too. The
+margin is filed as
+[#300](https://github.com/bgunyel/agent-guards/issues/300).
+
+## The row filter could lose rows with every test green
+
+The review found that blocks in place of round-robin, and the unknown-ID check
+turned off, both passed. A mutant of each other line of the `deal` step found
+worse ones: dropping `survived`, `did-not-apply` or `did-not-complete` from the
+filter on `--list`, or turning off `pipefail`, left all 22 tests green. Either
+leaves rows unrun behind a green gate. The stand-in listing held only `caught`
+rows. Six tests were added.
+
+Two mutants still survive and change nothing: `NR > 1` dropped, since the
+header's third word is `EXPECTED`, and a count of zero rows accepted, since `jq`
+then fails on a division by zero.
+
+## Seen, outside this pull request's range
+
+- `scripts/run-mutation-chunks.sh` and `docs/mutation-testing/README.md` say a
+  whole-registry pass is about a day. `--list` now gives about 15,150 minutes.
+- No test runs the `mutations` job's verdict step, or the step that runs a
+  shard's rows.
