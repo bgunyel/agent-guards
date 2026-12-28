@@ -8,7 +8,9 @@ needs.
 A job is stopped after 350 minutes and the gate is green only when every job
 is, so what matters is that without a number given no job is dealt more than
 19 rows, and that a number given by hand is used as it stands. The expected
-numbers are literals, not the workflow's own formula again.
+numbers are literals, not the workflow's own formula again. A row the step
+leaves out is a row the gate never runs, green all the same, so what it takes
+from the listing and what it refuses are pinned too.
 
 The last tests read the file instead: a pull request run has no inputs, so a
 default number left in the input or in the step's fallback would replace the
@@ -42,14 +44,17 @@ def deal_script():
     return "\n".join(body) + "\n"
 
 
-def deal(tmp_path, rows, shards="", selected=""):
-    """Run the step on a registry of `rows` rows; the result, and the matrix's
-    jobs as lists of row IDs, or None where the step wrote no matrix."""
+def deal(tmp_path, rows=0, shards="", selected="", listing=None, status=0):
+    """Run the step on a registry of `rows` rows, or on `listing` as `--list`
+    prints it, the fake exiting `status`; the result, and the matrix's jobs as
+    lists of row IDs, or None where the step wrote no matrix."""
     hooks = tmp_path / "hooks"
     hooks.mkdir()
-    listing = ["id  file  outcome"] + [f"row-{i}  a.sh  caught" for i in range(1, rows + 1)]
+    if listing is None:
+        listing = ["MUTATION  FILE  EXPECTED"]
+        listing += [f"row-{i}  a.sh  caught" for i in range(1, rows + 1)]
     (tmp_path / "listing").write_text("\n".join(listing) + "\n")
-    (hooks / "mutate-hooks.sh").write_text("cat listing\n")
+    (hooks / "mutate-hooks.sh").write_text(f"cat listing\nexit {status}\n")
     output = tmp_path / "output"
     output.touch()
     env = {**os.environ, "ROWS": selected, "SHARDS": shards, "GITHUB_OUTPUT": str(output)}
@@ -101,6 +106,73 @@ def test_the_number_of_jobs_is_calculated_from_the_rows(tmp_path, rows, count, r
     assert_dealt(result, jobs, registry(rows), count)
     # Each job runs its rows and a baseline of its own.
     assert max(len(job) for job in jobs) + 1 == runs_in_largest_job
+
+
+def test_rows_are_dealt_in_turn_not_in_blocks(tmp_path):
+    """The registry is grouped by file, and a block of one file's rows would put
+    that file's slow ones in one job."""
+    result, jobs = deal(tmp_path, 10, shards="3")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert jobs == [
+        ["row-1", "row-4", "row-7", "row-10"],
+        ["row-2", "row-5", "row-8"],
+        ["row-3", "row-6", "row-9"],
+    ]
+
+
+def test_every_row_of_the_listing_is_dealt_and_no_other_line(tmp_path):
+    """A row's declared outcome is the third column, whichever of the four words
+    it is. What `--list` marks under a row and prints after the last one are not
+    rows."""
+    result, jobs = deal(tmp_path, shards="1", listing=[
+        "MUTATION            FILE  EXPECTED          EDIT       REQUIREMENTS",
+        "real-row            a.sh  caught            applies    FR-1",
+        "selftest-survivor   a.sh  survived          applies    FR-1",
+        "selftest-unchanged  a.sh  did-not-apply     unchanged  FR-1",
+        "unfinished-row      a.sh  did-not-complete  fault      FR-1",
+        "    ^ fault: the registry row does not split into five fields on %",
+        "    ^ declared caught, and the edit leaves a.sh as it was",
+        "",
+        "4 rows: 2 real mutations against 1 files, naming 1 requirement IDs, and 2 self-tests",
+        "3 runs of check-hooks.sh for a whole-registry pass: the baseline plus every row",
+    ])
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert jobs == [["real-row", "selftest-survivor", "selftest-unchanged", "unfinished-row"]]
+
+
+def test_a_listing_that_fails_part_way_stops_the_step(tmp_path):
+    """The rows it printed before failing are not dealt as the registry. The
+    runner's shell has no `pipefail` of its own."""
+    result, jobs = deal(tmp_path, 5, status=1)
+
+    assert result.returncode != 0
+    assert jobs is None
+
+
+def test_a_listing_with_no_rows_stops_the_step(tmp_path):
+    result, jobs = deal(tmp_path, 0)
+
+    assert result.returncode == 1
+    assert jobs is None
+    assert errors(result) == ["::error::--list named no rows"]
+
+
+def test_a_row_that_is_not_in_the_registry_is_refused(tmp_path):
+    result, jobs = deal(tmp_path, 5, selected="row-3 row-9999")
+
+    assert result.returncode == 1
+    assert jobs is None
+    assert errors(result) == ["::error::not rows of the registry: row-9999"]
+
+
+def test_rows_of_blanks_only_deal_nothing(tmp_path):
+    """Not an empty matrix written with a zero exit."""
+    result, jobs = deal(tmp_path, 5, selected="   ")
+
+    assert result.returncode != 0
+    assert jobs is None
 
 
 def test_more_rows_than_240_jobs_hold_stops_the_step(tmp_path):

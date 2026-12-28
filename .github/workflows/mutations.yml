@@ -19,9 +19,9 @@
 #     started meanwhile, this pull request's own checks among them, may wait
 #     until a job finishes.
 #   - 19 rows and a baseline are 20 runs. One job over its 350 minutes turns the
-#     whole gate red, and at the slowest pace seen when this was decided, about
-#     15.3 minutes a run, 20 runs take about 306 of them. The baseline each job
-#     runs besides its rows is the price of that margin.
+#     whole gate red, so the 19 was chosen to leave a margin at the pace a run
+#     had then. A slower run eats that margin, and nothing says so until a job
+#     is stopped. Each job opened for the margin costs a baseline of its own.
 #
 # IT IS THE GATE OF A dev-NN -> main PULL REQUEST (decided 2026-12-02). A test
 # fails on dev-NN, before main, so the whole registry runs on the merge result
@@ -109,7 +109,7 @@ jobs:
           n=$(printf '%s\n' "$ids" | grep -c .)
           # The jobs a GitHub Pro account runs at the same time.
           places=40
-          # With its baseline, 20 runs: what fits in a job's 350 minutes.
+          # With its baseline, 20 runs a job. The top comment says why.
           rows_per_job=19
           # The last full set of places within GitHub's 256 jobs of one matrix.
           max_jobs=$(( 256 / places * places ))
