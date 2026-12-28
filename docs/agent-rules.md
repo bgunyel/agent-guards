@@ -80,8 +80,8 @@ an agent's session with this plugin two more things are refused.
 (`no-env-value-in-gh.sh`): the title or text of a pull request, issue, comment,
 review, release, discussion, issue artifact or agent task, closing comments and
 `gh api` writes included, and the files those options name. It is compared with
-the `.env` files of the configured folders, of the folder the command starts in
-and of each folder it moves to; after a `cd` whose target cannot be told it is
+the `.env` files of the configured folders, and of the repository the command
+starts in and of each one it moves to; after a `cd` whose target cannot be told it is
 refused. Text the guard cannot read is refused, so write it to a file
 and name the file: a variable, the output of a command, piped input, an editor,
 a path the command changes folder before, or a file the same command writes or
@@ -106,8 +106,9 @@ covered: not text typed on github.com, not `curl`, not another tool that writes
 to GitHub, and not a person's own terminal. A gist, a repository's description
 or a label's, a project's title and readme, a repository variable, the inputs of
 `gh workflow run` and the contents of a release asset are not compared. A
-command handed on by `trap` or `su -c` is not read, and a path on the settings
-folder held in a variable the command does not assign is not seen.
+command handed on by `trap` or `su -c`, or piped into a shell, is not read.
+`find` on the settings folder with `-exec` or `-delete` is not refused, and a
+variable the command does not assign outright is not followed.
 `include.path`, which makes git read further config, `git pull --no-verify`, a
 git alias (`git ci -n` where `ci` is `commit`, `git config alias.ci 'commit -n'`)
 and a wrapper that changes the environment itself (`sudo -i`, `sudo -H`, `su`)

@@ -18,9 +18,10 @@
 # the value of each argument, quotes and here-documents applied. The words it
 # strips from in front of a command are asked of the library, cs_words.
 #
-# A COMMAND INSIDE A SHELL WRAPPER that writes with gh is refused. The program
-# reads what the shell is handed; where it cannot read it whole, the library's
-# anchor, CS_WRAPPER_RE, on the raw line decides.
+# A COMMAND INSIDE A SHELL WRAPPER is refused outright when it writes with gh, as
+# the boundary hooks do. The question is the library's anchor, CS_WRAPPER_RE, on
+# the raw line, with the here-documents that are only the message of a gh or git
+# command taken out. The program also reads what a shell is handed.
 #
 # A COMPUTER WHERE THE ENV GUARD WAS NEVER SET UP has nothing to compare with,
 # and this permits. Where its git hook is installed and its settings are missing,
@@ -67,7 +68,11 @@ unreadable() {
 # Does the command name gh at all? Quotes and backslashes are taken out first, so
 # that "gh", 'gh' and \gh are gh.
 BARE=$(printf '%s\n' "$COMMAND" | tr -d '\042\047\134') || unreadable "tr failed"
-printf '%s\n' "$BARE" | grep -qE '(^|[^-A-Za-z0-9_.])gh($|[^-A-Za-z0-9_])'
+# Quotes are also taken for blanks, so that -S'gh ...' is seen; and a `gh` next
+# to a backslash is one, since an escape in $'...' can stand for a new line.
+SPACED=$(printf '%s\n' "$COMMAND" | tr '\042\047' '  ' | tr -d '\134') || unreadable "tr failed"
+printf '%s\n' "$BARE" "$SPACED" | grep -qE '(^|[^-A-Za-z0-9_.])gh($|[^-A-Za-z0-9_])' \
+  || printf '%s\n' "$COMMAND" | grep -qE '\\[A-Za-z0-9]*gh($|[^-A-Za-z0-9_])|(^|[^-A-Za-z0-9_.])gh\\'
 case $? in
   0) ;;
   1) exit 0 ;;
@@ -102,7 +107,7 @@ fi
 # macOS ships no `timeout`; ghtext.py stops itself without it.
 STOP=
 command -v timeout >/dev/null 2>&1 && STOP='timeout -s KILL 25'
-printf '%s' "$PAYLOAD" | $STOP python3 -I -B "$PROGRAM" check $WRAPPED \
+printf '%s' "$PAYLOAD" | $STOP python3 -I -B "$PROGRAM" check ${WRAPPED:+$WRAPPED --wrapper "$CS_WRAPPER_RE"} \
   --control "$CONTROL" --options "$OPTIONS" --operands "$OPERANDS"
 STATUS=$?
 case $STATUS in

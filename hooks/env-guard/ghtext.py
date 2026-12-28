@@ -18,6 +18,7 @@ names the comparison gave, and a path the comparison found no value in.
 
 import fnmatch
 import glob
+import itertools
 import json
 import os
 import re
@@ -40,6 +41,9 @@ LIMIT = 20
 # A file past this is not text a person writes, and reading it could outlast the
 # limit above.
 FILE_LIMIT = 2 * 1024 * 1024
+# The most folders one `cd` pattern is compared in. Past it the comparisons would
+# not finish in time.
+MATCHES = 32
 HIDDEN_PATH = "<a path that holds a value>"
 UNKNOWN_OPTION = "it has an option this guard does not know, so what it sends cannot be read."
 USE_A_FILE = "Write the text to a file, in a call before this one, and name the file"
@@ -361,7 +365,11 @@ def written_by(line, at):
         if target is None:
             continue
         content = None
-        if redirect.fd in (None, 1):
+        # xargs and parallel add arguments from their input, so what an `echo`
+        # behind one writes is not what the command spells.
+        added = readings and any(shellread.basename(w) in ("parallel", "xargs")
+                                 for w in readings[0].prefixes)
+        if redirect.fd in (None, 1) and not added:
             if name == "cat" and all(a.value() == "-" for a in args):
                 content = fed(command)
             elif name in ("echo", "printf") and all(a.value() is not None for a in args):
@@ -391,7 +399,8 @@ def written_by_words(command, invocation, write, first):
             tail = source.parts if source.value() is None else [
                 shellread.Part("lit", os.path.basename(source.shape()), source.quoted())]
             write(shellread.Word(plain[-1].parts + [shellread.Part("lit", "/")] + tail))
-    elif name in ("sed", "perl") and any(re.match(r"-[A-Za-z]*i|--in-place", a.shape()) for a in args):
+    elif name in ("sed", "perl") and any(re.match(r"-[A-Za-z0-9]*i|--in-place", a.shape())
+                                        for a in args):
         for target in plain:
             write(target)
     elif name == "dd":
@@ -871,7 +880,7 @@ def wraps_a_write(line, depth=0):
         return False
     for at, readings in enumerate(line.readings):
         for invocation in readings:
-            for text, _ in shellread.payloads(invocation):
+            for text in shellread.payloads(invocation):
                 try:
                     inner = shellread.Line(text, line.words, line.places[at][0], line.home)
                 except shellread.Unreadable:
@@ -987,7 +996,11 @@ def folders_of(line, cwd):
     found = {os.path.realpath(cwd): cwd}
     for folder, _ in line.places:
         # A pattern is every folder it matches, as the shell expands it.
-        matched = [folder] if os.path.isdir(folder) else glob.glob(folder)
+        matched = [folder] if os.path.isdir(folder) else list(
+            itertools.islice(glob.iglob(folder), MATCHES + 1))
+        if len(matched) > MATCHES:
+            raise Refused("a cd pattern matches more than %d folders, too many to compare in. "
+                          "Name the folder." % MATCHES)
         for each in matched:
             if os.path.isdir(each):
                 found.setdefault(os.path.realpath(each), each)
@@ -1010,8 +1023,10 @@ def check(arguments, deadline):
     except shellread.Unreadable as error:
         raise Refused("the command could not be read: %s." % error)
     pieces, problems = collect(line)
-    # The expression on the raw line decides only what the reader cannot read.
-    if wraps_a_write(line) or "--wrapped" in arguments and shellread.opaque(line):
+    # The expression on the raw line is the backstop for what the reader does
+    # not know it has missed.
+    if wraps_a_write(line) or "--wrapped" in arguments \
+            and shellread.wrapper_runs(command, line, arguments["--wrapper"]):
         problems.append("a gh write inside a shell wrapper is refused, because its text cannot be "
                         "read through the quoted payload. Run it unwrapped.")
     if not pieces and not problems:

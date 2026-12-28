@@ -26,10 +26,13 @@
 # each argument, quotes and here-documents applied. The words it strips from in
 # front of a command are asked of the library, cs_words.
 #
-# A COMMAND HANDED TO A SHELL as text is read by the program as the shell would
-# read it, and refused for what it would be refused for unwrapped. Where the
-# program cannot read it whole -- a variable in it -- the expressions below, on
-# the raw line, decide: a wrapper on a line that carries any of this is refused.
+# A COMMAND INSIDE A SHELL WRAPPER is refused outright when its line carries any
+# of this, as the boundary hooks do -- reads among it, so a wrapped `git config
+# --get core.hooksPath` is refused and the unwrapped read is not. The program
+# also reads what the shell is handed, and refuses what the expressions miss; they
+# stay as the backstop for what it does not know it has missed. A here-document
+# that is only the message of a gh or git command is taken out of the line before
+# the wrapper is looked for.
 #
 # Nothing here prints the command, and tracing is off: the command can hold an
 # .env value.
@@ -77,30 +80,38 @@ CARRIED=
 printf '%s\n' "$COMMAND" | grep -qE "$CS_WRAPPER_RE"
 case $? in
   0)
-    if carries 'git[[:space:]]([^;&|]*[[:space:]])?(commit|am)[[:space:]]([^;&|]*[[:space:]])?-[A-Za-z]*n[A-Za-z]*($|[[:space:]])' \
+    if carries 'git[[:space:]]([^;&|]*[[:space:]])?(commit|am)[[:space:]]([^;&|]*[[:space:]])?-[A-Za-z]*n[A-Za-z]*($|[^-A-Za-z0-9_])' \
        || carries 'git[[:space:]]([^;&|]*[[:space:]])?(commit|merge|push)[[:space:]]([^;&|]*[[:space:]])?--no-veri' \
        || carries 'git[[:space:]]([^;&|]*[[:space:]])?am[[:space:]]([^;&|]*[[:space:]])?--no-v' \
        || carries -i 'core\.hookspath|\.agent-guards|env-guard/install\.py|GIT_CONFIG_(KEY_|PARAMETERS)' \
        || { carries '(HOME|XDG_CONFIG_HOME|GIT_CONFIG_GLOBAL)=' \
             && carries 'git[[:space:]]([^;&|]*[[:space:]])?(am|cherry-pick|commit|merge|pull|push|rebase|revert)($|[^-A-Za-z0-9_])'; }; then
-      CARRIED='--wrapped-carries 1'
+      CARRIED=1
     fi ;;
   1) ;;
   *) unreadable "grep failed" ;;
 esac
 
-# The last two are spellings that hold none of the names: the folder as a
-# pattern or in braces, and the key handed on by `gh repo clone`.
-carries -i 'git|\.agent-guards|install\.py|core\.hookspath|\.[^/[:space:]]*[*?[{]' || exit 0
+# What names the hook or the folder. The last is the folder as a pattern.
+NAMES='git|\.agent-guards|install\.py|core\.hookspath|\.ag[^/[:space:]]*[*?[{]'
+# Wider where the program can answer: any pattern or braces a name that begins
+# with a dot can be written as, `~/.*` among them.
+carries -i "$NAMES|\.[^/[:space:]]*[*?[{]" || exit 0
 
 PROGRAM="$(dirname "$0")/env-guard/hookoff.py"
-command -v python3 >/dev/null 2>&1 || unreadable "python3 is not on PATH"
+if ! command -v python3 >/dev/null 2>&1; then
+  # Without it only what names the hook or the folder is refused, not every
+  # expression with a dot before a `*`.
+  carries -i "$NAMES" || exit 0
+  unreadable "python3 is not on PATH"
+fi
 [ -r "$PROGRAM" ] || unreadable "env-guard/hookoff.py is missing from the plugin"
 { IFS= read -r CONTROL && IFS= read -r OPTIONS && IFS= read -r OPERANDS; } <<<"$(cs_words)" \
   || unreadable "the wrapper words could not be read"
 STOP=
 command -v timeout >/dev/null 2>&1 && STOP='timeout -s KILL 4'
-printf '%s' "$PAYLOAD" | $STOP python3 -I -B "$PROGRAM" $CARRIED \
+printf '%s' "$PAYLOAD" | $STOP python3 -I -B "$PROGRAM" \
+  ${CARRIED:+--wrapped-carries 1 --wrapper "$CS_WRAPPER_RE"} \
   --control "$CONTROL" --options "$OPTIONS" --operands "$OPERANDS"
 STATUS=$?
 case $STATUS in

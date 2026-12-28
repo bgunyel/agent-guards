@@ -2,7 +2,8 @@
 """The git hook of AG-282 is not switched off or changed from an agent's session
 (AG-284).
 
-    hookoff.py --control RE --options WORDS --operands WORDS [--wrapped-carries 1]
+    hookoff.py --control RE --options WORDS --operands WORDS
+                [--wrapped-carries 1 --wrapper RE]
 
 no-git-hook-off.sh runs it with the Bash tool call on standard input. Exit 0,
 permit; exit 2, refuse. It refuses:
@@ -45,8 +46,8 @@ CHANGES = ("It changes core.hooksPath, which switches off the git hook that keep
            "person changes this one from their own terminal.")
 FOLDER_REFUSAL = ("It changes the settings folder of the env guard, ~/.agent-guards, which holds its "
                   "exceptions and its installed git hook. A person does that from their own terminal.")
-OPAQUE = ("a shell wrapper on a line that would switch off or change the env guard's git hook, "
-          "and what it is handed cannot be read whole. Run it unwrapped.")
+WRAPPED = ("a shell wrapper on a line that would switch off or change the env guard's git hook. "
+           "Nothing can be read out of a quoted payload; run it unwrapped.")
 UNWRITTEN_ARGUMENT = ("An argument of this git command is not written, and could be --no-verify or "
                       "-n. Quote it, as \"$branch\", or write it out.")
 INSTALLER = ("It runs the env guard's installer. A person runs that from their own terminal.")
@@ -163,14 +164,44 @@ def argument_unwritten(sub, args):
     return False
 
 
+# `$name`, `${name}`, and `${name:?}` and its like, which give the value too.
+VARIABLE = r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::?[?=-][^}]*)?\}|\$([A-Za-z_][A-Za-z0-9_]*)"
+
+
 def resolved(word, values):
-    """The word with each `$name` the line assigns replaced by what it assigns."""
+    """The word with each variable the line assigns replaced by what it assigns."""
     parts = []
     for part in word.parts:
-        match = re.match(r"\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?\Z", part.text) if part.kind == "variable" else None
-        value = values.get(match.group(1)) if match else None
+        match = re.match(r"(?:%s)\Z" % VARIABLE, part.text) if part.kind == "variable" else None
+        value = values.get(match.group(1) or match.group(2)) if match else None
         parts.extend(value.parts if value else [part])
     return shellread.Word(parts)
+
+
+def spelled(path, values):
+    """The path with each variable the line assigns written out."""
+    def written(match):
+        value = values.get(match.group(1) or match.group(2))
+        return value.shape() if value else match.group(0)
+    return re.sub(VARIABLE, written, path)
+
+
+def assigned_readings(readings, values):
+    """Each reading again with its variables replaced, where that changes it: as
+    the words bash would cut an unquoted value into."""
+    found = []
+    for invocation in readings:
+        words = []
+        for word in invocation.words:
+            given = resolved(word, values)
+            if word.splits() and re.search(r"\s", given.shape()):
+                words += shellread.split_words(given.shape())
+            else:
+                words.append(given)
+        if words and [w.shape() for w in words] != [w.shape() for w in invocation.words]:
+            found.append(shellread.Invocation(invocation.command, words, invocation.prefixes,
+                                              invocation.assignments))
+    return found
 
 
 def names_the_key(word):
@@ -343,8 +374,8 @@ def names_folder(part, parent, home):
     return re.split(r"[*?\[]", part)[0].startswith(".ag") or parent == os.path.normpath(home)
 
 
-def in_folder(line, at, word):
-    parts = line.path(at, word.globbed())[0].split("/")
+def in_folder(line, at, word, values):
+    parts = spelled(line.path(at, word.globbed())[0], values).split("/")
     return any(names_folder(part, "/".join(parts[:i]), line.home) for i, part in enumerate(parts))
 
 
@@ -355,9 +386,9 @@ def changes_folder(line, at, invocation, values):
     if invocation.name not in ("cp", "mv", "rm", "tee", "truncate", "sed", "perl"):
         return False
     if invocation.name in ("sed", "perl") and not any(
-            re.match(r"-[A-Za-z]*i|--in-place", a.shape()) for a in args):
+            re.match(r"-[A-Za-z0-9]*i|--in-place", a.shape()) for a in args):
         return False
-    return any(in_folder(line, at, resolved(a, values)) for a in args)
+    return any(in_folder(line, at, a, values) for a in args)
 
 
 def program_of(words, valued):
@@ -374,11 +405,12 @@ def program_of(words, valued):
     return None, []
 
 
-def runs_installer(line, at, invocation):
+def runs_installer(line, at, invocation, values):
     """Whether this runs env-guard/install.py. Naming it, to read or lint it,
     does not."""
     def installer(word):
-        return word is not None and line.path(at, word)[0].endswith("/env-guard/install.py")
+        return word is not None and spelled(line.path(at, word)[0], values).endswith(
+            "/env-guard/install.py")
 
     program, rest = invocation.words[0], invocation.words[1:]
     if invocation.name in RUNNERS:
@@ -400,10 +432,11 @@ def problems(line, depth=0, hidden=()):
     values = {}
     for at, command in enumerate(line.commands):
         readings = line.readings[at]
+        readings = readings + assigned_readings(readings, values)
         for redirect in command.redirects:
             target = redirect.writes()
             if target is not None and redirect.op not in (">>", "&>>") \
-                    and in_folder(line, at, resolved(target, values)):
+                    and in_folder(line, at, target, values):
                 found.append(FOLDER_REFUSAL)
         for invocation in readings:
             for name, value in command.assignments + invocation.assignments:
@@ -411,10 +444,10 @@ def problems(line, depth=0, hidden=()):
                     found.append(CHANGES)
             if changes_folder(line, at, invocation, values):
                 found.append(FOLDER_REFUSAL)
-            if runs_installer(line, at, invocation):
+            if runs_installer(line, at, invocation, values):
                 found.append(INSTALLER)
             earlier = [name for scope, name in assigned if shellread.within(command.scope, scope)]
-            for text, _ in shellread.payloads(invocation) if depth < shellread.WRAPPED else ():
+            for text in shellread.payloads(invocation) if depth < shellread.WRAPPED else ():
                 try:
                     inner = shellread.Line(text, line.words, line.places[at][0], line.home)
                 except shellread.Unreadable:
@@ -473,9 +506,10 @@ def main(argv):
             print("Blocked: %s: the command could not be read: %s." % (GUARD, error), file=sys.stderr)
             return 2
         found = problems(line)
-        # The expression on the raw line decides only what the reader cannot read.
-        if carried and shellread.opaque(line):
-            found.append(OPAQUE)
+        # The expression on the raw line is the backstop for what the reader
+        # does not know it has missed.
+        if carried and shellread.wrapper_runs(command, line, arguments["--wrapper"]):
+            found.append(WRAPPED)
         for reason in found:
             print("Blocked: %s: %s" % (GUARD, reason), file=sys.stderr)
         return 2 if found else 0

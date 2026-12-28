@@ -15,6 +15,7 @@ raises Unreadable.
 import glob
 import os
 import re
+import subprocess
 
 
 class Unreadable(Exception):
@@ -171,6 +172,8 @@ class Redirect:
     def __init__(self, op, fd, word):
         self.op, self.fd, self.word = op, fd, word
         self.body, self.body_written = None, False
+        # Where the body stands in the command, for a quoted delimiter.
+        self.span = None
 
     def text(self):
         """What a here-document or here-string feeds in, or None."""
@@ -279,6 +282,8 @@ class Reader:
         self.scopes = scopes if scopes is not None else [0]
         # Here-documents opened on this line, whose bodies start after it.
         self.pending = []
+        # Whether this reads the command itself, so that positions are its own.
+        self.whole = False
 
     def new_scope(self, scope):
         self.scopes[0] += 1
@@ -385,6 +390,7 @@ class Reader:
         pending, self.pending = self.pending, []
         for redirect, delimiter, quoted, scope in pending:
             lines = []
+            began = self.at
             while self.at < self.end:
                 newline = self.text.find("\n", self.at)
                 stop = self.end if newline < 0 else newline
@@ -408,6 +414,8 @@ class Reader:
             body = "".join(lines)
             if quoted:
                 redirect.body, redirect.body_written = body, True
+                if self.whole:
+                    redirect.span = (began, self.at)
             else:
                 redirect.body, redirect.body_written = self.expanded(body, scope)
 
@@ -703,7 +711,9 @@ def parse(text):
     """Every command of `text`, the ones inside substitutions among them."""
     commands = []
     try:
-        Reader(text, commands).script(())
+        reader = Reader(text, commands)
+        reader.whole = True
+        reader.script(())
     except RecursionError:
         raise Unreadable("nested too deeply")
     return commands
@@ -908,10 +918,6 @@ SHELLS = ("bash", "dash", "ksh", "sh", "zsh")
 WRAPPED = 4
 
 
-def whole(word):
-    return word.shape(), word.value() is not None
-
-
 def git_handed(args):
     """The commands git is given as text: `submodule foreach`, `rebase -x`."""
     shapes = [w.shape() for w in args]
@@ -923,47 +929,46 @@ def git_handed(args):
         inner = [w.shape() for w in rest]
         if "foreach" not in inner:
             return []
-        command = [w for w in rest[inner.index("foreach") + 1:] if not w.shape().startswith("-")]
-        if not command:
-            return []
-        return [(" ".join(w.shape() for w in command), all(w.value() is not None for w in command))]
+        command = list(rest[inner.index("foreach") + 1:])
+        while command and command[0].shape().startswith("-"):
+            command.pop(0)
+        return [" ".join(w.shape() for w in command)] if command else []
     if subcommand != ["rebase"]:
         return []
     found = []
     for index, word in enumerate(rest):
         shape = word.shape()
         if shape.startswith("--exec="):
-            found.append(whole(word.after(len("--exec="))))
+            found.append(word.after(len("--exec=")).shape())
         elif shape == "--exec" or re.match(r"-[A-Za-wyz]*x\Z", shape):
-            found.extend(whole(w) for w in rest[index + 1:index + 2])
+            found.extend(w.shape() for w in rest[index + 1:index + 2])
         elif shape.startswith("-x"):
-            found.append(whole(word.after(2)))
+            found.append(word.after(2).shape())
     return found
 
 
 def payloads(invocation):
-    """The commands written in this one as text, each with whether all of it is
-    written: what follows a shell's -c, eval's words, what a shell with no script
-    reads from a here-document, and what git or parallel is given to run."""
+    """The commands written in this one as text: what follows a shell's -c,
+    eval's words, what a shell with no script reads from a here-document, and
+    what git or parallel is given to run."""
     args = invocation.words[1:]
     if invocation.name == "eval":
-        if not args:
-            return []
-        return [(" ".join(w.shape() for w in args), all(w.value() is not None for w in args))]
+        return [" ".join(w.shape() for w in args)] if args else []
     if invocation.name == "git":
         return git_handed(args)
     first = invocation.words[0]
     if any(basename(w) == "parallel" for w in invocation.prefixes) and " " in first.shape():
-        return [whole(first)]
+        return [first.shape()]
     if invocation.name not in SHELLS:
         return []
     at, given, standard = 0, False, False
     while at < len(args):
         shape = args[at].shape()
-        if shape == "--":
+        # A lone `-` ends the options as `--` does.
+        if shape in ("-", "--"):
             at += 1
             break
-        if not shape.startswith(("-", "+")) or shape == "-":
+        if not shape.startswith(("-", "+")):
             break
         if shape.startswith("--"):
             at += 2 if shape in ("--init-file", "--rcfile") else 1
@@ -975,29 +980,55 @@ def payloads(invocation):
         standard = standard or "s" in shape
         at += 2 if shape[-1] in "oO" else 1
     if given:
-        return [whole(args[at])] if at < len(args) else []
+        return [args[at].shape()] if at < len(args) else []
     if at < len(args) and not standard:
         return []
-    fed = [(r.text() or r.body, r.text() is not None)
-           for r in invocation.command.redirects if r.op in ("<<", "<<-", "<<<")]
-    return [(text, written) for text, written in fed if text]
+    fed = [r.text() or r.body for r in invocation.command.redirects if r.op in ("<<", "<<-", "<<<")]
+    return [text for text in fed if text]
 
 
-def opaque(line, depth=0):
-    """Whether a command of this line is handed text that cannot be read whole:
-    a variable in it, one that does not read, or too deep."""
-    for at, readings in enumerate(line.readings):
-        for invocation in readings:
-            for text, written in payloads(invocation):
-                if not written or depth >= WRAPPED:
-                    return True
-                try:
-                    inner = Line(text, line.words, line.places[at][0], line.home)
-                except Unreadable:
-                    return True
-                if opaque(inner, depth + 1):
-                    return True
-    return False
+# --- text that is only a message ---------------------------------------------
+
+MESSAGE_FILES = ("--body-file", "--file", "--input", "--notes-file", "-F")
+
+
+def reads_a_message(invocation):
+    """Whether this gh or git command takes its text from standard input."""
+    shapes = [w.shape() for w in invocation.words[1:]]
+    if any(shape.endswith("=@-") or shape in ("--body-file=-", "--file=-", "--notes-file=-")
+           for shape in shapes):
+        return True
+    if invocation.name == "git" and not {"commit", "tag"} & set(shapes):
+        return False
+    return any(a in MESSAGE_FILES and b == "-" for a, b in zip(shapes, shapes[1:]))
+
+
+def messages(line):
+    """The here-documents that are only the text of a gh or git command: the one
+    it reads as its message, and the one in `$(cat <<'EOF' ...)` in its words."""
+    found = []
+    for readings in line.readings:
+        for invocation in readings[:1]:
+            if invocation.name not in ("gh", "git"):
+                continue
+            if reads_a_message(invocation):
+                found += invocation.command.redirects
+            for word in invocation.words[1:]:
+                for part in word.parts:
+                    if part.kind == "sub" and here_text(part.commands) is not None:
+                        found += part.commands[0].redirects
+    return [redirect.span for redirect in found if redirect.span]
+
+
+def wrapper_runs(text, line, expression):
+    """Whether the library's wrapper expression matches the command once its
+    messages are taken out: a wrapper that is only quoted in one is no wrapper."""
+    for start, end in sorted(set(messages(line)), reverse=True):
+        text = text[:start] + text[end:]
+    asked = subprocess.run(["grep", "-qE", "--", expression],
+                           input=text.encode("utf-8", "surrogateescape"), timeout=2)
+    # A grep that fails answers as a match does.
+    return asked.returncode != 1
 
 
 # --- where a command runs ---------------------------------------------------

@@ -196,8 +196,8 @@ compares the title and text of every pull request, issue, comment, review and
 release a `gh` command writes, closing comments and `gh api` writes included,
 discussions, issue artifacts and `gh agent-task create` too, and the files those
 name, with the same comparison program. The `.env` files that count are those of
-the configured folders, of the folder the command starts in and of each folder it
-moves to; text sent after a `cd` whose target cannot be told is refused. A quoted
+the configured folders, and of the repository the command starts in and of each
+one it moves to (a folder in no repository has none of its own compared); text sent after a `cd` whose target cannot be told is refused. A quoted
 here-document is read as the text it sends. What it cannot read it refuses: a
 variable, the output of a command, piped input, an editor, a missing file, a
 relative path after `cd`, and a file the same command writes, or may write
@@ -228,9 +228,10 @@ contents of a release asset (`gh release upload v1 .env` passes), `git pull
 a setting that makes git read further config (`include.path`), a git alias
 (`git ci -n` where `ci` is `commit`, or `git config alias.ci 'commit -n'`), a
 wrapper that changes the environment itself (`sudo -i`, `sudo -H`, `su`), a
-command handed on by `trap` or `su -c`, an argument of git or a path on the
-settings folder held in a variable the command does not assign, and a program
-that writes the sent file without the command naming it.
+command handed on by `trap` or `su -c` or piped into a shell (`echo … | bash`),
+`find` on the settings folder with `-exec` or `-delete`, a variable the command
+does not assign outright (one of `local`, `for` or `read` among them), and a
+program that writes the sent file without the command naming it.
 
 ### Its limits
 
