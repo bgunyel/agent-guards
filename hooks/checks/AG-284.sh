@@ -273,6 +273,13 @@ done
 gh_ok 'a pattern that matches no folder' "cd $AG284/nomatch*; gh pr comment 5 -b b"
 gh_no "a write find is given to run" '--body: DB_URL' "find . -name a -exec gh issue comment 5 -b $V \;"
 
+# An option a wrapper is not known to have can take the next word too: the
+# further readings are for it, through one wrapper and the next.
+gh_no 'the folder env moves to, behind such an option' '--body: OUT_HOST' \
+  "env --type t -C $AG284/outside $AG284_OUTSIDE"
+gh_no 'a gh behind two wrappers with such options' '--body: DB_URL' \
+  "nice --type t env --type u gh pr comment 5 -b $V"
+
 # ---------------------------------------------------------------------------
 requirement AG-284.2 <<'REQ'
 - text: The text of a file a `gh` write names is read and compared:
@@ -685,6 +692,8 @@ for c in 'git push origin "$b"' 'git push -q origin origin/$b' 'git commit -m "$
   off_ok "$c"
 done
 
+off_no 'skips the git hook' "env --type t -S 'git commit -n'"
+
 # ---------------------------------------------------------------------------
 requirement AG-284.8 <<'REQ'
 - text: Changing `core.hooksPath` is refused, whatever the case of its letters: on
@@ -775,6 +784,8 @@ for c in "y=\"\${x%'\"'}\"; git status" "y=\"\${x#'\"'}\"; git status" "y=\"\${x
   off_ok "$c"
 done
 off_no 'skips the git hook' "y=\"\${x%'\"'}\"; git commit -n -m x"
+
+off_no 'can hide core.hooksPath' 'nice --type t env -u A HOME=/x git commit -m x'
 
 # ---------------------------------------------------------------------------
 requirement AG-284.9 <<'REQ'
