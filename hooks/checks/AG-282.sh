@@ -2144,6 +2144,9 @@ printf '{\n  "development": {"CMD_TOKEN": "cmdrc-made-up-token", "DEBUG": true},
   > "$AG282_APP/.env-cmdrc"
 printf '{"JSON_TOKEN": "json-made-up-token"}\n' > "$AG282_APP/.env.json"
 printf 'module.exports = {\n  dev: { T: "script-made-up-token" }\n}\n' > "$AG282_APP/.env-cmdrc.js"
+# A program that can be read as an .env file, unlike the one above: its name alone
+# leaves it out.
+printf 'export T=program-sh-made-up-token\n' > "$AG282_APP/.env-prod.sh"
 printf 'export T=direnv-made-up-token\n' > "$AG282_APP/.envrc"
 printf 'T=bak-made-up-token\n' > "$AG282_APP/prod.env.bak"
 printf 'export const environment = {}\n' > "$AG282_APP/app.environment.ts"
@@ -2160,6 +2163,7 @@ ag282_found 'the copy emacs saves on its own' AUTOSAVE_TOKEN 'autosave-made-up'
 ag282_found '.env_NAME' UNDER_TOKEN 'under-made-up-token'
 ag282_found '.env-NAME' DASH_TOKEN 'dash-made-up-token'
 ag282_clean 'an example file, whichever way it is joined' 'under-example-made-up dash-example-made-up prod-example-made-up'
+ag282_clean 'a program under such a name, though it can be read as one' 'program-sh-made-up-token'
 ag282_found 'a backup with its own ending' T 'bak-made-up-token'
 ag282_found 'something before and after the name' T 'local-made-up-token'
 ag282_found 'a name the brief asked for, whatever it ends with' TXT 'text-name-made-up'
@@ -2178,6 +2182,7 @@ AG282_SAID=$(printf '%s\n' "$AG282_OUT" | awk 'index($0, "Left out") == 1 { f = 
 tok 'every file named like one that is not read is listed, with why' \
   '  .env-cmdrc.js (not in the .env form)
   .env-example (an example file)
+  .env-prod.sh (not in the .env form)
   .env_example (an example file)
   .envrc (a name that is not read)
   process.env.d.ts (not in the .env form)
