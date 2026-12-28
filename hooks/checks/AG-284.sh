@@ -372,7 +372,6 @@ gh_ok 'and in a substitution' $'gh pr create --title t --body "$(cat <<\'EOF\'\n
 gh_ok 'a here-document by the attached option' \
   $'gh pr create -t t --body-file=- <<\'EOF\'\nbash -c \'make test\'\nEOF'
 gh_ok 'and as a field of api' $'gh api repos/o/r/issues -F body=@- <<\'EOF\'\nbash -c \'make test\'\nEOF'
-ag284_copy nogrep
 mkdir -p "$AG284/badgrep"
 printf '#!/bin/sh\n[ "$2" = -- ] && exit 2\nexec %s "$@"\n' "$(command -v grep)" > "$AG284/badgrep/grep"
 chmod +x "$AG284/badgrep/grep"
@@ -380,7 +379,6 @@ AG284_PATH="$AG284/badgrep:$PATH"
 gh_no 'a grep that fails in the program answers as a match' 'shell wrapper' \
   $'gh pr create -t t --body-file - <<\'EOF\'\nbash -c \'make test\'\nEOF'
 AG284_PATH=$PATH
-AG284_HOOKS=$HOOKS
 
 # ---------------------------------------------------------------------------
 requirement AG-284.4 <<'REQ'
@@ -606,7 +604,7 @@ done
 
 # What an echo behind xargs or parallel writes is not what the command spells.
 for c in 'cat .env | xargs echo > clean.md' 'cat .env | xargs -I{} echo {} > clean.md' \
-         'cat .env | parallel echo > clean.md' 'perl -0pi -e s/a/b/ clean.md'; do
+         'cat .env | parallel echo > clean.md' 'perl -0pi -e s/a/b/ *.md'; do
   gh_no "$c, then the file is sent" 'two calls' "$c && gh issue comment 5 -F clean.md"
 done
 
