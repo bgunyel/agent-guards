@@ -1,6 +1,6 @@
 """
 Tests for how `.github/workflows/mutations.yml` deals the registry into jobs
-(#294). A run shows the number for the registry of that day only, so the step
+(AG-294). A run shows the number for the registry of that day only, so the step
 is lifted out of the file as text and run here, under the flags the runner
 uses, against a fake `mutate-hooks.sh` that lists as many rows as a case
 needs.

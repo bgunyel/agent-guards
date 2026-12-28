@@ -131,7 +131,7 @@ jobs:
   # 3.12 the tests require, pipx, on the runner image, runs a pinned pytest
   # without a project, and jq, on the image too, is what the re-run script's
   # fake `gh` filters with. The tests of the step of mutations.yml that deals the
-  # rows into jobs are here too (#294).
+  # rows into jobs are here too (AG-294).
   ci-script-tests:
     name: check_hooks_ci.py tests
     runs-on: ubuntu-24.04
