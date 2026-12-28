@@ -297,7 +297,7 @@ worktree branches off the active `dev-NN`. This model is not configurable yet.
 From the repository's top folder, run:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/bgunyel/agent-guards/agent-guards--v0.2.2/hooks/tools/opt-in.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/bgunyel/agent-guards/agent-guards--v0.3.0/hooks/tools/opt-in.sh)
 ```
 
 or `bash <clone of agent-guards>/hooks/tools/opt-in.sh`. It needs `git`, `jq`
@@ -411,7 +411,7 @@ files. Add it to your CI, pinned to a release:
 ```yaml
 jobs:
   agent-guards:
-    uses: bgunyel/agent-guards/.github/workflows/config-check.yml@agent-guards--v0.2.2
+    uses: bgunyel/agent-guards/.github/workflows/config-check.yml@agent-guards--v0.3.0
 ```
 
 It runs the hooks of the release you pinned, and fails when:
@@ -440,7 +440,7 @@ CI, pinned to a release:
 ```yaml
 jobs:
   agent-guards-servers:
-    uses: bgunyel/agent-guards/.github/workflows/server-check.yml@agent-guards--v<release>
+    uses: bgunyel/agent-guards/.github/workflows/server-check.yml@agent-guards--v0.3.0
 ```
 
 The check is named `server-check`. To run it from a clone of agent-guards:
@@ -534,7 +534,7 @@ on:
     branches: [main]
 jobs:
   version:
-    uses: bgunyel/agent-guards/.github/workflows/version-check.yml@agent-guards--v0.2.2
+    uses: bgunyel/agent-guards/.github/workflows/version-check.yml@agent-guards--v0.3.0
 ```
 
 It reads the version from `.claude-plugin/plugin.json`, from the `[project]`
