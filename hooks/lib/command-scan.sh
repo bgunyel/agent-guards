@@ -2,11 +2,14 @@
 # Where a command starts, where its arguments end, and how many commands a
 # string holds. Sourced by no-git-push.sh, no-pr-decisions.sh, since issue #43
 # no-commit-to-main.sh, since #44 no-work-on-stale-branch.sh, and since #69
-# pytest-via-uv-group.sh and alembic-via-uv-group.sh, and since #95
-# append-only-docs.sh and append-only-docs-edit.sh -- which is every hook there
-# is. The last two source it for cs_tool_input alone, the reader every hook
-# shares, and not for the tokeniser; since #96 append-only-docs.sh takes THE LINE
-# CAP from it as well. Issue #63 found this line naming three of
+# pytest-via-uv-group.sh and alembic-via-uv-group.sh, since #95
+# append-only-docs.sh and append-only-docs-edit.sh, and since AG-284
+# no-env-value-in-gh.sh, no-git-hook-off.sh and no-git-hook-off-edit.sh -- which
+# is every hook there is. The two append-only hooks source it for cs_tool_input
+# alone, the reader every hook shares, and not for the tokeniser; since #96
+# append-only-docs.sh takes THE LINE CAP from it as well. The three of AG-284
+# read a command with env-guard/shellread.py and take from here the reader, the
+# cap, the wrapper anchor and the wrapper words, not the tokeniser. Issue #63 found this line naming three of
 # the four there were then, the same way it found CLAUDE.md's boundary section
 # naming two of them: a hook is added, and the sentence saying which hooks there
 # are is not revised with it. #69 found it a second time from the other end --
@@ -232,7 +235,10 @@
 #     (#96); append-only-docs.sh calls those two and cs_join (#156), and
 #     append-only-docs-edit.sh only cs_tool_input. cs_within_cap calls cs_join,
 #     which only the two hooks that call it directly require, no-pr-decisions.sh
-#     and append-only-docs.sh; for the rest cs_within_cap answers for it, by
+#     and append-only-docs.sh; no-env-value-in-gh.sh and no-git-hook-off.sh
+#     call cs_words beside cs_tool_input and cs_within_cap, and
+#     no-git-hook-off-edit.sh calls only cs_tool_input. For the rest
+#     cs_within_cap answers for cs_join, by
 #     failing when any part of its pipeline does. cs_normalise calls
 #     cs_drop_heredocs, which no required list names (#182), and cs_join:
 #     cs_join is answered by cs_within_cap, as above, and cs_drop_heredocs by the library
@@ -353,6 +359,8 @@ cs_tool_input() {  # cs_tool_input <field> -- stdin: the tool call; stdout: tool
 #
 #   cs_config folders            one line per protected folder, <kind> TAB <path>
 #   cs_config uv_group <name>    the group declared for <name>, test or migrations
+#   cs_config server_exceptions  one excepted server name a line (AG-283), which
+#                                no hook asks: tools/check-servers.sh does
 #
 # The file is `$CLAUDE_PROJECT_DIR/.claude/agent-guards.json`, or under the
 # working directory when the variable is unset, as append-only-docs-edit.sh
@@ -366,9 +374,12 @@ cs_tool_input() {  # cs_tool_input <field> -- stdin: the tool call; stdout: tool
 #      to nothing)                           all present, and none is absent
 #   not exactly one JSON value, or not an    refuse
 #     object
-#   a key that is not protected_folders or   refuse, naming the key: a typo such
-#     uv_groups, at the top or in an entry   as `protected_folder` would
+#   a key that is not one of the three, at   refuse, naming the key: a typo such
+#     the top or in a folder entry           as `protected_folder` would
 #                                            otherwise protect nothing, silently
+#   a server_exceptions entry without one    refuse, giving the entry's position
+#     exact name and a reason, or with an    and never the name, nor a key of the
+#     unknown key, or a name given twice     entry, which may be the name
 #   a folder entry with no path or kind, a   refuse, naming each
 #     path that is not relative plain
 #     segments, a kind that is neither
@@ -378,6 +389,12 @@ cs_tool_input() {  # cs_tool_input <field> -- stdin: the tool call; stdout: tool
 #     migrations, or a name that is not
 #     letters, digits, `_`, `.` and `-`
 #   valid                                    answer the question asked
+#
+# A KEY IS NAMED ONLY WHEN IT READS AS ONE (AG-283): the config check and the
+# server check print these messages into a public log, and a server name written
+# at the wrong level is an unknown key. Letters, at most 19 of them, or words
+# joined by `_`: a full name holds a dot, a first part a hyphen or a digit, and a
+# project id is 20 letters.
 #
 # THE WHOLE FILE IS JUDGED ON EVERY CALL, whatever the question: a hook asking
 # for the test group is refused for a malformed folder entry too, so that a
@@ -394,12 +411,12 @@ cs_tool_input() {  # cs_tool_input <field> -- stdin: the tool call; stdout: tool
 # its path, because the person reading it has a file to open. The jq program
 # filters with a `keep` of its own and not jq's builtin of the shell keyword's
 # name, which the #134 check counts in this file as the control word it is.
-cs_config() {  # cs_config folders | uv_group <name> -- stdout: the answer; status 2 on a refusal
+cs_config() {  # cs_config folders | uv_group <name> | server_exceptions -- stdout: the answer; status 2 on a refusal
   local hook="${0##*/}" root file out
   root="${CLAUDE_PROJECT_DIR:-$(pwd)}"
   file="$root/.claude/agent-guards.json"
   case "${1-} ${2-}" in
-    'folders ' | 'uv_group test' | 'uv_group migrations') ;;
+    'folders ' | 'uv_group test' | 'uv_group migrations' | 'server_exceptions ') ;;
     *) printf 'Blocked: %s asked cs_config a question it does not answer, "%s". Refusing rather than permitting.\n' "$hook" "$*" >&2
        return 2 ;;
   esac
@@ -414,6 +431,9 @@ cs_config() {  # cs_config folders | uv_group <name> -- stdout: the answer; stat
     def seg_ok: test("\\A[A-Za-z0-9_.-]+\\z") and . != "." and . != "..";
     def path_ok: type == "string" and . != "" and (split("/") | all(.[]; seg_ok));
     def name_ok: type == "string" and test("\\A[A-Za-z0-9_.-]+\\z");
+    def a_key:
+      if test("\\A([A-Za-z]{1,19}|[A-Za-z]+(_[A-Za-z]+)+)\\z") then .
+      else "(not shown, as it does not read as a key)" end;
     def folder_problems:
       if has("protected_folders") | not then []
       elif (.protected_folders | type) != "array" then ["protected_folders is not a list"]
@@ -423,7 +443,7 @@ cs_config() {  # cs_config folders | uv_group <name> -- stdout: the answer; stat
             | if ($e | type) != "object" then "protected_folders[\($i)] is not an object"
               else
                 ( $e | keys[] | keep(. != "path" and . != "kind")
-                  | "protected_folders[\($i)] has the unknown key \(.)" ),
+                  | "protected_folders[\($i)] has the unknown key \(a_key)" ),
                 ( if ($e | has("path") | not) then "protected_folders[\($i)] has no path"
                   elif ($e.path | path_ok | not) then "protected_folders[\($i)].path is not a relative path of plain segments"
                   else empty end ),
@@ -441,18 +461,44 @@ cs_config() {  # cs_config folders | uv_group <name> -- stdout: the answer; stat
       elif (.uv_groups | type) != "object" then ["uv_groups is not an object"]
       else
         [ .uv_groups | to_entries[]
-          | if (.key | IN("test", "migrations") | not) then "uv_groups has the unknown key \(.key)"
+          | if (.key | IN("test", "migrations") | not) then "uv_groups has the unknown key \(.key | a_key)"
             elif (.value | name_ok | not) then "uv_groups.\(.key) is not a group name"
             else empty end ]
+      end;
+    def server_name_ok:
+      type == "string" and test("\\A[A-Za-z0-9_:-]([A-Za-z0-9_.:-]*[A-Za-z0-9_:-])?\\z");
+    def exception_problems:
+      if has("server_exceptions") | not then []
+      elif (.server_exceptions | type) != "array" then ["server_exceptions is not a list"]
+      else
+        .server_exceptions as $x
+        | [ $x | to_entries[] | .key as $i | .value as $e
+            | if ($e | type) != "object" then "server_exceptions[\($i)] is not an object"
+              else
+                ( $e | keys | keep(any(.[]; . != "name" and . != "reason"))
+                  | "server_exceptions[\($i)] has an unknown key" ),
+                ( if ($e | has("name") | not) then "server_exceptions[\($i)] has no name"
+                  elif ($e.name | server_name_ok | not) then "server_exceptions[\($i)].name is not one exact server name"
+                  else empty end ),
+                ( if ($e | has("reason") | not) then "server_exceptions[\($i)] has no reason"
+                  elif ($e.reason | type == "string" and test("\\S") | not) then "server_exceptions[\($i)].reason is empty or is not text"
+                  else empty end )
+              end ]
+        + ( [ $x | to_entries[] | keep(.value | type == "object")
+              | {i: .key, name: .value.name} | keep(.name | server_name_ok) | .name |= ascii_downcase ]
+            | group_by(.name)
+            | [ .[] | keep(length > 1)
+                | "server_exceptions[\(.[1].i)] names the same server as server_exceptions[\(.[0].i)]" ] )
       end;
     if length != 1 then "BAD", "it is not one JSON value"
     elif (.[0] | type) != "object" then "BAD", "it is not a JSON object"
     else
       .[0] as $c
-      | ( [ $c | keys[] | keep(. != "protected_folders" and . != "uv_groups") | "the unknown key \(.)" ]
-          + ($c | folder_problems) + ($c | group_problems) ) as $p
+      | ( [ $c | keys[] | keep(. != "protected_folders" and . != "uv_groups" and . != "server_exceptions") | "the unknown key \(a_key)" ]
+          + ($c | folder_problems) + ($c | group_problems) + ($c | exception_problems) ) as $p
       | if ($p | length) > 0 then "BAD", $p[]
         elif $q == "folders" then "OK", ($c.protected_folders // [] | .[] | "\(.kind)\t\(.path)")
+        elif $q == "server_exceptions" then "OK", ($c.server_exceptions // [] | .[] | .name)
         else "OK", ($c.uv_groups // {} | .[$g] // empty)
         end
     end' -- "$file" 2>/dev/null) || {
@@ -2299,9 +2345,20 @@ cs_split() {
     }'
 }
 
+# The words that stand in front of a command, for a hook that reads a command
+# with something other than cs_split and has to strip the same ones (AG-284):
+# the control words, the wrappers with options and the wrappers with an operand,
+# a line each. A second copy of a list in such a hook would be #79's defect, so
+# it asks here; and it is withdrawn with cs_split, so a list that is missing or
+# malformed refuses there as it does everywhere.
+cs_words() {  # stdout: CS_CONTROL_WORDS, CS_WRAP_OPTION_WORDS, CS_WRAP_OPERAND_WORDS
+  printf '%s\n' "$CS_CONTROL_WORDS" "$CS_WRAP_OPTION_WORDS" "$CS_WRAP_OPERAND_WORDS"
+}
+
 # THE WORD LIST IS PART OF THE LOAD. With either half of the prefix-word list
-# empty, cs_split is withdrawn, so that the load guard of every consumer that
-# calls cs_split -- and each of those requires it -- refuses by name. The two #95
+# empty, cs_split is withdrawn, and cs_words with it (AG-284), so that the load
+# guard of every consumer that calls either -- and each of those requires what it
+# calls -- refuses by name. The two #95
 # consumers call only cs_tool_input and, for append-only-docs.sh, cs_within_cap,
 # and neither reads the list, so they are not reached.
 #
@@ -2337,9 +2394,10 @@ cs_split() {
 # needs is written out instead. CS_WRAPPER_RE reads the prefix words through
 # CS_WRAP_WORDS and, since #134, CS_SEPARATORS and CS_CONTROL_WORDS as well, and
 # it is not withdrawn. What makes that harmless is that every hook that reads
-# the anchor -- the four boundary hooks -- also calls cs_split and requires it,
-# so withdrawing cs_split refuses there before the anchor's answer is asked. A
-# consumer that read the anchor and not cs_split would reopen this.
+# the anchor also calls a function that is -- the four boundary hooks cs_split,
+# and since AG-284 no-env-value-in-gh.sh and no-git-hook-off.sh cs_words -- and
+# requires it, so it refuses there before the anchor's answer is asked. A
+# consumer that read the anchor and neither would reopen this.
 #
 # It must stand AFTER cs_split's definition, since `unset -f` on a function not
 # yet defined does nothing and the definition then restores it. That is a
@@ -2480,8 +2538,8 @@ if [ -z "$CS_WRAP_OPTION_WORDS" ] || [ -z "$CS_WRAP_OPERAND_WORDS" ] \
   # list. The first version of this line claimed a refusal on the one path where
   # there is none, printed on every Edit and Write. Review of PR #172.
   [ -z "$CS_INVALID_LIST" ] \
-    || echo "lib/command-scan.sh: $CS_INVALID_LIST. cs_split is withdrawn, so every consumer that requires it refuses; the two document hooks need only cs_tool_input, cs_within_cap, cs_join and cs_config and are unaffected." >&2
-  unset -f cs_split
+    || echo "lib/command-scan.sh: $CS_INVALID_LIST. cs_split is withdrawn, so every consumer that requires it refuses; the two document hooks need only cs_tool_input, cs_within_cap, cs_join and cs_config and are unaffected, as is no-git-hook-off-edit.sh, which needs only cs_tool_input." >&2
+  unset -f cs_split cs_words
 fi
 
 # THE LINE CAP. A command holding a line longer than 16 KB -- 16384 bytes, once

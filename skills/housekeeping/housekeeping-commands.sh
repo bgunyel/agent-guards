@@ -79,10 +79,11 @@ cd -- "$ROOT" 2>/dev/null || {
 }
 
 # The report is handed the project this file decided on, as Claude Code hands it
-# to a hook: it reads CLAUDE_PROJECT_DIR, and not where it stands (agent-guards
-# AG-1.6), and an agent's shell need not carry that variable, or may carry
-# another project's.
-REPORT=$(CLAUDE_PROJECT_DIR="$ROOT" bash "$HERE/../../hooks/report-stale-branches.sh" 2>/dev/null)
+# to a hook: it takes the project from CLAUDE_PROJECT_DIR, and not from where it
+# stands (agent-guards AG-1.6), and an agent's shell need not carry that
+# variable, or may carry another project's. It is handed no input: it reads a
+# hook's input for where the session stands, and there is none here.
+REPORT=$(CLAUDE_PROJECT_DIR="$ROOT" bash "$HERE/../../hooks/report-stale-branches.sh" </dev/null 2>/dev/null)
 
 if printf '%s\n' "$REPORT" | grep -q -e '^fetch: FAILED' -e '^fetch: SKIPPED'; then
   echo "# No commands: the fetch did not complete, so the report classified against"

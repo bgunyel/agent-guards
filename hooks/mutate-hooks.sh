@@ -646,14 +646,20 @@ TOOLING='^(check-hooks[.]sh|mutate-hooks[.]sh|checks/([^/.][^/]*|[.][^/.][^/]*|[
 # 1.6 and 2.2: 411 s, 460 s, 449 s, each with 8641 check results on its
 # matrix line. The slowest is carried, and the size moves with it. The rate
 # under load was not taken again, and still stands on PR #260's runs.
-MEASURED_SECONDS_PER_RUN=460
+# RE-MEASURED on PR #293 (AG-283), whose checks took the suite past a quarter
+# over 8641 and turned the staleness check red: three runs the same way,
+# against the tree at 97598ec, at load averages of 0.7, 2.6 and 3.7 as each
+# began: 808 s, 782 s, 783 s, each with 11496 check results where that check
+# counts them. The slowest is carried, and the size moves with it. The rate
+# under load was not taken again.
+MEASURED_SECONDS_PER_RUN=808
 MEASURED_SECONDS_UNDER_LOAD=1272
 # The day it was taken, printed by --list beside it. It stood as a literal inside
 # that printf until the re-measurement above, which moved the rate and left the
 # printed date naming the previous measurement -- a second copy of one fact,
 # which went stale the first time the fact moved. So it is a constant here,
 # moved with the rate.
-MEASURED_ON=2026-12-02
+MEASURED_ON=2026-12-26
 # The suite's size when the rate was last CONFIRMED, as the number of check
 # results its OWN matrix line reports -- which is a little under the total it
 # prints, because the last findings are appended after the record is copied for
@@ -668,7 +674,7 @@ MEASURED_ON=2026-12-02
 # shape as correcting a stale count in prose rather than deriving it. It moves
 # here because the rate above was actually re-taken at this size, not because
 # the tree grew.
-MEASURED_AT_RESULTS=8641
+MEASURED_AT_RESULTS=11496
 
 # WHAT MAKES A ROW RUNNABLE, asked in one place because two callers need the
 # same answer and gave different ones. Pass one below refuses a row for each
@@ -989,6 +995,9 @@ report-reads-its-grandparent%report-stale-branches.sh%s@^PROJECT="\${CLAUDE_PROJ
 test-group-dot-unescaped%pytest-via-uv-group.sh%s@^GROUP_RE=\${GROUP//\./\[\.\]}$@GROUP_RE=$GROUP@%AG-1.5%caught
 undeclared-test-group-not-off%pytest-via-uv-group.sh%s/^\[ -n "\$GROUP" \] || exit 0$/[ -n "$GROUP" ] || GROUP=test/%AG-1.5%caught
 undeclared-migrations-group-not-off%alembic-via-uv-group.sh%s/^\[ -n "\$GROUP" \] || exit 0$/[ -n "$GROUP" ] || GROUP=migrations/%AG-1.5%caught
+edit-readme-exempt-at-any-depth%append-only-docs-edit.sh%s@ \&\& ! \[\[ "\${ABS./\*/\*}/" =~ \$GUARDED_RE \]\]; then$@; then@%AG-248%caught
+edit-readme-exempt-by-its-own-folder-alone%append-only-docs-edit.sh%s@! \[\[ "\${ABS./\*/\*}/" =~ \$GUARDED_RE \]\]; then$@[[ "$(dirname "$ABS")/" =~ $GUARDED_RE$ ]]; then@%AG-248%caught
+edit-readme-exempt-by-a-name-prefix%append-only-docs-edit.sh%s@\[ "\${ABS##\*/}" = README\.md \]@[[ "${ABS##*/}" == README* ]]@%AG-248%caught
 config-edit-permitted%append-only-docs-edit.sh%s@^  \*/\.claude/agent-guards\.json)$@  */.claude/no-such-file-at-all.json)@%AG-1.3%caught
 config-bash-permitted%append-only-docs.sh%s@^CONFIG_PATH_RE=.*$@CONFIG_PATH_RE='no-such-file-at-all'@%AG-1.3%caught
 malformed-config-permits%lib/command-scan.sh%/^    BAD\$'\\n'\*)$/,/return 2 ;;/s/return 2 ;;/return 0 ;;/%AG-1.1%caught
@@ -1020,6 +1029,34 @@ version-check-tag-takes-pyproject-name%tools/check-version.sh%s/^    ok "pyproje
 opt-in-below-top-folder-runs%tools/opt-in.sh%s/^  || refuse "run it from the repository's top folder, /  || true # /%AG-250.2%caught
 opt-in-claude-not-required%tools/opt-in.sh%s/^for tool in git jq claude; do$/for tool in git jq; do/%AG-250.2%caught
 opt-in-settings-not-object-accepted%tools/opt-in.sh%s/^    || refuse "\$SETTINGS is not one JSON object; fix it first"$/    || true/%AG-250.2%caught
+opt-in-ignored-settings-accepted%tools/opt-in.sh%s/^refuse_if_ignored "\$committed"$/true/%AG-250.2%caught
+opt-in-ignored-settings-on-disk-accepted%tools/opt-in.sh%s/^refuse_if_ignored "\$committed"$/[ -e "$SETTINGS" ] || refuse_if_ignored "$committed"/%AG-250.2%caught
+opt-in-ignored-settings-accepted-beside-a-caller%tools/opt-in.sh%s/^refuse_if_ignored "\$committed"$/[ -n "$others" ] || refuse_if_ignored "$committed"/%AG-250.2%caught
+opt-in-commented-call-counts-as-caller%tools/opt-in.sh%s/calls_in "\$file" >\/dev\/null 2>&1 /grep -qF -- "$CALL" "$file" /%AG-250.1 AG-250.2%caught
+opt-in-commented-call-named-in-message%tools/opt-in.sh%s/^  pin=\$(calls_in "\$WORKFLOW" | head -n 1)$/  pin=$(grep -o -- "${CALL}[^[:space:]]*" "$WORKFLOW" | head -n 1)/%AG-250.1%caught
+opt-in-call-read-in-the-callers-locale%tools/opt-in.sh%s/^  local -x LC_ALL=C$/  :/%AG-250.1%caught
+opt-in-last-call-named-in-message%tools/opt-in.sh%s/^  pin=\$(calls_in "\$WORKFLOW" | head -n 1)$/  pin=$(calls_in "$WORKFLOW" | tail -n 1)/%AG-250.1%caught
+opt-in-ignored-workflow-accepted%tools/opt-in.sh%s/^\[ -n "\$others" \] || refuse_if_ignored "\$WORKFLOW"$/true/%AG-250.2%caught
+opt-in-ignored-workflow-refused-beside-a-caller%tools/opt-in.sh%s/^\[ -n "\$others" \] || refuse_if_ignored /refuse_if_ignored /%AG-250.2%caught
+opt-in-ignored-link-accepted%tools/opt-in.sh%s/^      refuse_if_ignored "\$here"$/      true/%AG-250.2%caught
+opt-in-ignored-later-link-accepted%tools/opt-in.sh%s/^      refuse_if_ignored "\$here"$/      [ "$links" -gt 1 ] || refuse_if_ignored "$here"/%AG-250.2%caught
+opt-in-absolute-link-accepted%tools/opt-in.sh%s/^        \/\*) refuse .*$/        \/*) target=${target#"$top"\/} ;;/%AG-250.2%caught
+opt-in-link-out-of-repository-accepted%tools/opt-in.sh%s/^            || refuse "\$link links to .*$/            || { rest=${rest#*\/}; continue; }/%AG-250.2%caught
+opt-in-foreign-folder-accepted%tools/opt-in.sh%s/^  refuse_if_foreign "\$at"$/  true/%AG-250.2%caught
+opt-in-link-in-foreign-folder-accepted%tools/opt-in.sh%s/^      refuse_if_foreign "\$at"$/      true/%AG-250.2%caught
+opt-in-name-read-as-pattern%tools/opt-in.sh%s/^      git rev-parse -q --verify ":\$stage:\$1" /      git ls-files --error-unmatch -- ":(top,glob)$1" /%AG-250.2%caught
+opt-in-name-read-as-magic%tools/opt-in.sh%s/^  case "\$1" in :\*) asked=.*$/  true/%AG-250.2%caught
+opt-in-index-entry-below-counts%tools/opt-in.sh%s/^      git rev-parse -q --verify ":\$stage:\$1" /      git --literal-pathspecs ls-files --error-unmatch -- "$1" /%AG-250.2%caught
+opt-in-uncommitted-folder-passed-through%tools/opt-in.sh%s/^    comes_with_a_commit "\${through\[i\]}" || {$/    true || {/%AG-250.2%caught
+opt-in-dropped-entry-counts-as-content%tools/opt-in.sh%s/dropped\["\$file"\]=1 ;;$/true ;;/%AG-250.2%caught
+opt-in-repository-without-commit-counts%tools/opt-in.sh%s/^      \*\/) git_from "\$file" .*$/      *\/) return 0 ;;/%AG-250.2%caught
+opt-in-passed-folder-read-as-pattern%tools/opt-in.sh%s/^\( *\)done < <(git --literal-pathspecs /\1done < <(git /%AG-250.2%caught
+opt-in-unanswered-diff-counts-as-content%tools/opt-in.sh%s/ \&\& printf 'answered/; printf 'answered/%AG-250.2%caught
+opt-in-diagnostics-read-as-answer%tools/opt-in.sh%s/^whose() { \(.*\); }$/whose() { \1 2>\&1; }/%AG-250.2%caught
+opt-in-discovery-stopped-by-ceiling%tools/opt-in.sh%s/^  (unset GIT_DIR GIT_WORK_TREE GIT_CEILING_DIRECTORIES$/  (unset GIT_DIR GIT_WORK_TREE/%AG-250.2%caught
+opt-in-discovery-stopped-by-mount%tools/opt-in.sh%s/^   export GIT_DISCOVERY_ACROSS_FILESYSTEM=1$/   :/%AG-250.2%caught
+opt-in-check-ignore-error-accepted%tools/opt-in.sh%s/^    1) return ;;$/    1|128) return ;;/%AG-250.2%caught
+opt-in-check-ignore-other-error-accepted%tools/opt-in.sh%s/^    \*) refuse "git could not tell /    128) refuse "git could not tell /%AG-250.2%caught
 opt-in-claude-failure-ignored%tools/opt-in.sh%s/^  \[ "\$rc" -eq 0 \] || stopped /  true || stopped /%AG-250.1%caught
 opt-in-marketplace-not-read-back%tools/opt-in.sh%s/^  || stopped "claude exited 0 but \$SETTINGS does not declare the marketplace /  || true # /%AG-250.1%caught
 opt-in-plugin-not-read-back%tools/opt-in.sh%s/^  || stopped "claude exited 0 but \$SETTINGS does not enable /  || true # /%AG-250.1%caught
@@ -1028,14 +1065,868 @@ opt-in-workflow-overwritten%tools/opt-in.sh%s/^if \[ -f "\$WORKFLOW" \]; then$/i
 opt-in-other-caller-ignored%tools/opt-in.sh%s/^elif \[ -n "\$others" \]; then$/elif false; then/%AG-250.1%caught
 opt-in-pins-a-branch%tools/opt-in.sh%s/^    uses: \${CALL}\${AG_TAG}$/    uses: ${CALL}main/%AG-250.1%caught
 opt-in-version-not-the-release%tools/opt-in.sh%s/^AG_VERSION=.*$/AG_VERSION=0.0.0/%AG-250.3%caught
+opt-in-linked-github-accepted%tools/opt-in.sh%s/^  if \[ -L "\$folder" \]; then$/  if [ -L "$folder" ] \&\& [ "$folder" != .github ]; then/%AG-250.2%caught
+opt-in-linked-workflows-accepted%tools/opt-in.sh%s/^  if \[ -L "\$folder" \]; then$/  if [ -L "$folder" ] \&\& [ "$folder" = .github ]; then/%AG-250.2%caught
+opt-in-linked-folder-accepted-with-a-caller-behind-it%tools/opt-in.sh%s/^  if \[ -L "\$folder" \]; then$/  if [ -L "$folder" ] \&\& ! grep -qrs -- "$CALL" "$folder\/"; then/%AG-250.2%caught
+opt-in-file-in-a-folders-place-accepted%tools/opt-in.sh%s/^  elif \[ -e "\$folder" \] && \[ ! -d "\$folder" \]; then$/  elif false; then/%AG-250.2%caught
+opt-in-linked-file-counts-as-caller%tools/opt-in.sh%s/ && \[ ! -L "\$file" \]//%AG-250.1 AG-250.2%caught
+opt-in-ignored-caller-counts%tools/opt-in.sh%s/^  \[ "\$rc" -eq 0 \] && continue$/  [ "$rc" -ne 0 ] || rc=1/%AG-250.1 AG-250.2%caught
+opt-in-untold-caller-skipped%tools/opt-in.sh%s/^  \[ "\$rc" -eq 1 \] || refuse .*$/  [ "$rc" -eq 1 ] || continue/%AG-250.2%caught
+opt-in-caller-asked-bare%tools/opt-in.sh%s/^  is_ignored "\$file"; rc=\$?$/  git check-ignore -q -- "$file"; rc=$?/%AG-250.1%caught
+opt-in-caller-asked-past-the-index%tools/opt-in.sh%s/^  is_ignored "\$file"; rc=\$?$/  git check-ignore --no-index -q -- "$file"; rc=$?/%AG-250.1 AG-250.2%caught
+opt-in-every-workflow-asked-about%tools/opt-in.sh%s/ && calls_in "\$file" >\/dev\/null 2>&1 || continue$/ || continue\n  is_ignored "$file"; [ $? -le 1 ] || refuse "git could not tell whether it ignores $file: $said"\n  calls_in "$file" >\/dev\/null 2>\&1 || continue/%AG-250.2%caught
+opt-in-unwritten-workflow-keeps-a-folder%tools/opt-in.sh%s/^  \[ -n "\$others" \] || writes+=("\$WORKFLOW")$/  writes+=("$WORKFLOW")/%AG-250.2%caught
+opt-in-advice-later-link-unlisted%tools/opt-in.sh%s/^      followed+=("\$here")$/      [ "$links" -gt 1 ] || followed+=("$here")/%AG-262%caught
+opt-in-advice-settings-path-not-resolved%tools/opt-in.sh%s/"the file \$committed"/"the file $SETTINGS"/%AG-262%caught
+opt-in-advice-passed-folder-unlisted%tools/opt-in.sh%s/^      keeps+=("at least one file in .*$/      true/%AG-262%caught
+opt-in-advice-repository-asked-for-a-file%tools/opt-in.sh%s/^    if \[ -n "\$keeper" \]; then$/    if false; then/%AG-262%caught
+opt-in-advice-tracked-repository-read-as-file%tools/opt-in.sh%s/^      keeper=\$file$/      keeper=; return 0/%AG-262%caught
+opt-in-advice-held-folder-listed%tools/opt-in.sh%s/^    for file in "\${followed\[@\]}" "\${through\[@\]}"; do$/    for file in; do/%AG-262%caught
+opt-in-advice-listed-twice%tools/opt-in.sh%s/^    case "\$todo".*continue ;; esac$/    :/%AG-262%caught
+opt-in-keeper-carried-to-next-folder%tools/opt-in.sh%s/^  keeper=$/  :/%AG-250.2%caught
+opt-in-answer-carried-to-next-folder%tools/opt-in.sh%s/^  local file modes answered=$/  local file modes/%AG-250.2%caught
+opt-in-advice-tracked-file-yields-to-repository%tools/opt-in.sh%s/{ keeper= one=\$file; return 0; }$/{ one=$file; return 0; }/%AG-262%caught
+opt-in-advice-untracked-file-yields-to-repository%tools/opt-in.sh%s/^      \*) keeper= one=; return 0 ;;$/      *) one=; return 0 ;;/%AG-262%caught
+opt-in-advice-file-unnamed%tools/opt-in.sh%s/, such as \$one, to keep/, to keep/%AG-262%caught
+opt-in-advice-untracked-named-before-tracked%tools/opt-in.sh%s/ls-files -z -c -- "\$1")$/ls-files -z -c -o --exclude-standard -- "$1")/%AG-262%caught
+opt-in-advice-deleted-walked-for-each-file%tools/opt-in.sh%s/^      \[ -z "\${dropped\["\$file"\]+x}" \] || continue$/      for gone in "${!dropped[@]}"; do [ "$gone" != "$file" ] || continue 2; done/%AG-262%caught
+opt-in-advice-untracked-over-tracked-repository%tools/opt-in.sh%s/^  \[ -z "\$keeper" \] || return 0$/  :/%AG-262%caught
+opt-in-advice-untracked-file-named%tools/opt-in.sh%s/^      \*) keeper= one=; return 0 ;;$/      *) keeper= one=$file; return 0 ;;/%AG-262%caught
+opt-in-advice-file-carried-to-next-folder%tools/opt-in.sh%s/^      \*) keeper= one=; return 0 ;;$/      *) keeper=; return 0 ;;/%AG-262%caught
+opt-in-advice-choice-without-its-warning%tools/opt-in.sh%s/, not one inside a repository there,/,/%AG-262%caught
+opt-in-advice-intended-entry-not-marked%tools/opt-in.sh%s/^      ':000000 '\*' A') intended\["\$file"\]=1 ;;$/      ':000000 '*' A') : ;;/%AG-262%caught
+opt-in-advice-intended-entry-named%tools/opt-in.sh%s/^      \[ -z "\${intended\["\$file"\]+x}" \] || continue$/      :/%AG-262%caught
+opt-in-intended-entry-keeps-nothing%tools/opt-in.sh%s/^             printf .*$/             :/%AG-262%caught
+opt-in-advice-conflict-read-as-intended%tools/opt-in.sh%s/^      ':000000 '\*' A') /      ':000000 '*) /%AG-262%caught
+opt-in-advice-intended-repository-read-as-file%tools/opt-in.sh%s/^\( *\)\[ -d "\$file" \] \&\& \[ ! -L "\$file" \] \&\& file+=\/$/\1:/%AG-262%caught
+opt-in-advice-intended-link-read-as-repository%tools/opt-in.sh%s/^\( *\)\[ -d "\$file" \] \&\& \[ ! -L "\$file" \] \&\& file+=\/$/\1[ -d "$file" ] \&\& file+=\//%AG-262%caught
 version-check-project-header-escaped%tools/check-version.sh%s/^PROJECT_HEADER='\^\[\[:space:\]\]\*\[\[\]project\[\]\]/PROJECT_HEADER='^[[:space:]]*\\[project\\]/%AG-15.1%caught
 tag-push-permitted%no-git-push.sh%s/^      3:--push|3:--push=\*) return 0 ;;$/      3:--push|3:--push=*) return 1 ;;/%AG-10.1%caught
 tag-push-any-option-refused%no-git-push.sh%s/^      3:--push|3:--push=\*) return 0 ;;$/      3:--*) return 0 ;;/%AG-10.1%caught
 tag-push-wrapped-permitted%no-git-push.sh%/It is inside a shell wrapper, which is refused outright/,/^  exit 2$/s/^  exit 2$/  true/%AG-10.1%caught
 tag-push-quotes-kept%no-git-push.sh%/^  line=\$(sed /s/ | tr -d '\\042\\047')$/)/%AG-10.1%caught
 tag-push-dollar-quote-kept%no-git-push.sh%s/^  line=\$(sed '[^']*' | tr /  line=$(cat | tr /%AG-10.1%caught
+dev-commit-permitted%no-commit-to-main.sh%s/&& refuse_on_dev "$WRITES"$/\&\& [ "$WRITES" != commit ] \&\& refuse_on_dev "$WRITES"/%AG-258.1%caught
+dev-other-writers-permitted%no-commit-to-main.sh%s/&& refuse_on_dev "$WRITES"$/\&\& [ "$WRITES" = commit ] \&\& refuse_on_dev "$WRITES"/%AG-258.1%caught
+dev-writer-list-drops-am%no-commit-to-main.sh%s/^OTHER_WRITERS='(merge|cherry-pick|revert|rebase|am)'$/OTHER_WRITERS='(merge|cherry-pick|revert|rebase)'/%AG-258.1 AG-258.2%caught
+writer-git-dir-option-permitted%no-commit-to-main.sh%s/grep -qE "$ELSEWHERE_OPT"; then$/grep -qE "$ELSEWHERE_OPT" \&\& [ "$WRITES" != other ]; then/%AG-258.2%caught
+wrapped-writers-permitted%no-commit-to-main.sh%s/(commit|merge|cherry-pick|revert|rebase|am|push)(/(commit|push)(/%AG-258.2%caught
+continuation-refused%no-commit-to-main.sh%/^    --continue|--abort|--skip|--quit) return 1 ;;$/d%AG-258.3%caught
+continuation-read-as-the-last-argument%no-commit-to-main.sh%s/case "${RAW.*" in$/case "${RAW##*[[:space:]]}" in/%AG-258.3%caught
+continuation-exempts-the-whole-line%no-commit-to-main.sh%s/^    --continue|--abort|--skip|--quit) return 1 ;;$/    --continue|--abort|--skip|--quit) exit 0 ;;/%AG-258.3%caught
+dev-refusal-based-on-the-branch-stood-on%no-commit-to-main.sh%s/"${DEV:+refs\/remotes\/}${DEV:-origin\/dev-NN}"/"refs\/remotes\/origin\/$BRANCH"/%AG-258.4%caught
+commit-refusal-drops-the-stash-advice%no-commit-to-main.sh%s/&& CARRY=" $CARRY_OVER"$/\&\& CARRY=/%AG-258.4%caught
+report-names-the-worktree-everywhere%report-stale-branches.sh%s/ && \[ "$GIT_DIR_PATH" = "$GIT_COMMON_PATH" \]; then$/; then/%AG-258.5%caught
+dev-branch-needs-two-digits%no-commit-to-main.sh%s/\^dev-\[0-9\]+\$ \]\]/^dev-[0-9][0-9]$ ]]/%AG-258.1%caught
+dev-judging-stops-after-another-writer%no-commit-to-main.sh%s/refuse_on_dev "$WRITES"$/refuse_on_dev "$WRITES"; [ "$WRITES" = other ] \&\& break/%AG-258.1%caught
+dev-judging-asks-only-a-bare-git%no-commit-to-main.sh%s/grep -a '^\[\[:space:\]\]\*git')$/grep -a '^git [a-z]')/%AG-258.1%caught
+wrapper-misses-git-options%no-commit-to-main.sh%s/+(\[^;&|\]\*\[\[:space:\]\])?(commit|merge/+(commit|merge/%AG-258.2%caught
+refusal-on-moved-command-allows-dev%no-commit-to-main.sh%s/and an agent commits on no dev-NN branch. Run the command/and work goes on dev-NN. Run the command/%AG-258.4%caught
+dev-refusal-drops-its-reason%no-commit-to-main.sh%s/ An agent commits on no dev-NN branch: it works on a worktree branch of its own, and the work reaches dev-NN by pull request\.//%AG-258.4%caught
+dev-refusal-names-the-continuation%no-commit-to-main.sh%s/git merge --abort undoes it;/git merge --continue finishes it;/%AG-258.4%caught
+report-compares-where-the-project-is%report-stale-branches.sh%s/GIT_DIR_PATH=$(CDPATH= cd -- "$STOOD" >\/dev\/null 2>&1 \&\& /GIT_DIR_PATH=$(/%AG-258.5%caught
+report-ignores-the-input%report-stale-branches.sh%/^\[ -t 0 \] || STOOD=/d%AG-258.5%caught
+report-waits-on-its-input%report-stale-branches.sh%s/STOOD=$(timeout "$INPUT_TIMEOUT" jq/STOOD=$(jq/%AG-258.5%caught
+report-takes-two-unresolved-directories-for-one%report-stale-branches.sh%s/if \[ -n "$GIT_DIR_PATH" \] \&\& \[/if [/%AG-258.5%caught
+every-fragment-asked-every-verb%no-commit-to-main.sh%s/^GIT_CMDS=.*$/GIT_CMDS=$CMDS/%AG-258.7%caught
+wrapper-asks-a-word-boundary%no-commit-to-main.sh%s/\]\*git\[/]*\\bgit[/%AG-258.2%caught
+dev-judging-stops-after-a-push%no-commit-to-main.sh%s/^\(    check_push .*\) || exit 2$/\1 || exit 2; break/%AG-258.1%caught
+dev-judging-asks-only-the-first-command%no-commit-to-main.sh%s/^GIT_CMDS=.*$/GIT_CMDS=$(head -n 1 <<<"$CMDS" | grep -a '^[[:space:]]*git')/%AG-258.1%caught
+main-refusal-allows-dev%no-commit-to-main.sh%s/and an agent commits on no dev-NN branch either\./and work goes on dev-NN./%AG-258.4%caught
+wrapper-refusal-names-no-branch%no-commit-to-main.sh%s/through a quoted payload\. Run it plainly, from your worktree branch\./through a quoted payload. Run it plainly./%AG-258.4%caught
+load-refusal-names-main-alone%no-commit-to-main.sh%s/touches main or a dev-NN branch/touches main/%AG-258.4%caught
+report-compares-a-repository-with-itself%report-stale-branches.sh%s/GIT_COMMON_PATH=$(canonical_dir/GIT_COMMON_PATH=$(CDPATH= cd -- "$STOOD" >\/dev\/null 2>\&1; canonical_dir/%AG-258.5%caught
+command-with-no-git-is-asked-anyway%no-commit-to-main.sh%/^\[ -n "$GIT_CMDS" \] || exit 0$/d%AG-258.7%caught
+env-guard-added-lines-not-compared%env-guard/envhook.py%s/^\( *\)self\.check_lines(sorted(lines\.items()).*$/\1pass/%AG-282.1%caught
+env-guard-new-paths-not-compared%env-guard/envhook.py%s/^\( *\)if new_path:$/\1if False:/%AG-282.1%caught
+env-guard-removed-lines-compared%env-guard/envhook.py%s/^            if line\.startswith(b"+"):$/            if line.startswith((b"+", b"-")):/%AG-282.1%caught
+env-guard-renames-not-detected%env-guard/envhook.py%s/^DIFF_OPTIONS = \["-M", /DIFF_OPTIONS = ["--no-renames", /%AG-282.1%caught
+env-guard-merge-read-against-one-parent%env-guard/envhook.py%s/^def in_no_parent(per_parent):$/&\n    return per_parent[0]/%AG-282.1%caught
+env-guard-merge-head-not-read%env-guard/envhook.py%s/merged = handle\.read()\.split()$/merged = []/%AG-282.1%caught
+env-guard-githead-not-read%env-guard/envhook.py%s/merged = \[name\[len("GITHEAD_"):\]/merged = [] and [name[len("GITHEAD_"):]/%AG-282.1%caught
+env-guard-pre-merge-commit-not-checked%env-guard/dispatch.sh%s/^  pre-commit|pre-merge-commit)$/  pre-commit)/%AG-282.1%caught
+env-guard-commit-message-not-checked%env-guard/dispatch.sh%s/^    check "$hook" "$1" || exit 1 ;;$/    : ;;/%AG-282.1 AG-282.7%caught
+env-guard-scissors-ignored%env-guard/envhook.py%s/lines = above_the_scissors(lines, comment)$/pass/%AG-282.1%caught
+env-guard-binary-files-hidden%env-guard/envhook.py%s/"--text", //%AG-282.6%caught
+env-guard-work-tree-compared%env-guard/envhook.py%s/compared(\["diff-index", "--cached"\]/compared(["diff-index"]/%AG-282.6%caught
+env-guard-comment-lines-always-dropped%env-guard/envhook.py%s/if cleanup == "strip" or (editor and cleanup == "default"):$/if True:/%AG-282.7%caught
+env-guard-comment-lines-never-dropped%env-guard/envhook.py%s/if cleanup == "strip" or (editor and cleanup == "default"):$/if False:/%AG-282.7%caught
+env-guard-any-scissors-line-cuts%env-guard/envhook.py%s/^                return lines$/                return lines[:at]/%AG-282.7%caught
+env-guard-editor-assumed%env-guard/envhook.py%s/editor = os\.environ\.get("GIT_EDITOR") != ":"$/editor = True/%AG-282.7%caught
+env-guard-commit-cleanup-ignored%env-guard/envhook.py%s/or config("commit\.cleanup") or "default"$/or "default"/%AG-282.7%caught
+env-guard-comment-char-ignored%env-guard/envhook.py%s/comment = config("core\.commentString").*$/comment = "#"/%AG-282.7%caught
+env-guard-push-not-checked%env-guard/dispatch.sh%s/| check "$hook" || exit 1 ;;$/| cat >\/dev\/null ;;/%AG-282.8%caught
+env-guard-push-checks-tips-alone%env-guard/envhook.py%s/check_commits(report, list(parents), parents)$/check_commits(report, tips, parents)/%AG-282.8%caught
+env-guard-push-excludes-nothing%env-guard/envhook.py%s/known = already_there(remote, .*$/known = []/%AG-282.8%caught
+env-guard-push-ignores-tracking-refs%env-guard/envhook.py%s/if written_by(mine, ref) and not written_by(others, ref):$/if False:/%AG-282.8%caught
+env-guard-pushed-message-not-checked%env-guard/envhook.py%s/^        check_object_text(report, objects\[name\]\[1\].*$/        pass/%AG-282.8%caught
+env-guard-tag-message-not-checked%env-guard/envhook.py%s/^            check_object_text(report, content, "tag .*$/            pass/%AG-282.8%caught
+env-guard-pushed-ref-name-not-checked%env-guard/envhook.py%s/report\.check_one(ref\[len(prefix):\], .*$/pass/%AG-282.8%caught
+env-guard-merge-empty-side-miscounted%env-guard/envhook.py%s/if len(against) < max(parents\[name\], 1):$/if not against:/%AG-282.8%caught
+env-guard-pushed-blob-not-checked%env-guard/envhook.py%s/^            blobs\.append((name, content))$/            pass/%AG-282.8%caught
+env-guard-pushed-tree-not-checked%env-guard/envhook.py%s/^            trees\.append(name)$/            pass/%AG-282.8%caught
+env-guard-replace-refs-followed%env-guard/envhook.py%s/\["git", "--no-replace-objects"\]/["git"]/%AG-282.8%caught
+env-guard-addresses-not-split%env-guard/envcompare.py%s/^    out = list(address_parts(line, name))$/    out = []/%AG-282.2%caught
+env-guard-first-label-not-a-part%env-guard/envcompare.py%s/parts\.append((labels\[0\], "first label of the server name", True))$/pass/%AG-282.2%caught
+env-guard-server-project-id-not-a-part%env-guard/envcompare.py%s/^            parts\.append((label, "project id", True))$/            pass/%AG-282.2%caught
+env-guard-generic-labels-compared%env-guard/envcompare.py%s/if low not in GENERIC_LABELS and not REGION\.match(low):$/if True:/%AG-282.2%caught
+env-guard-provider-domain-compared%env-guard/envcompare.py%s/labels\[1:-domain\]:$/labels[1:]:/%AG-282.2%caught
+env-guard-ip-labels-compared%env-guard/envcompare.py%s/^    if is_ip_address(host):$/    if False:/%AG-282.2%caught
+env-guard-server-only-setting-not-split%env-guard/envcompare.py%s/^        if None not in hosts:$/        if False:/%AG-282.2%caught
+env-guard-one-label-server-with-port-missed%env-guard/envcompare.py%s/match = SERVER_AND_PORT\.match(word)$/match = None/%AG-282.2%caught
+env-guard-file-name-read-as-server%env-guard/envcompare.py%s/ and last\.lower() not in FILE_ENDINGS/ and True/%AG-282.2%caught
+env-guard-user-at-server-not-split%env-guard/envcompare.py%s/if not USER_AT\.match(word):$/if True:/%AG-282.2%caught
+env-guard-unencoded-password-read-one-way%env-guard/envcompare.py%s/if "@" not in authority and "@" in rest and ":" in authority and not SERVER_PORT\.match(authority):$/if False:/%AG-282.2%caught
+env-guard-address-query-not-read%env-guard/envcompare.py%s/texts = \[address_tail(address) for address in addresses_in(line)\]$/texts = []/%AG-282.2%caught
+env-guard-percent-encoding-not-decoded%env-guard/envcompare.py%s/out\.append((urllib\.parse\.unquote(text), part, fold))$/pass/%AG-282.2%caught
+env-guard-user-project-id-not-a-part%env-guard/envcompare.py%s/parts\.extend((piece, "project id", False).*$/pass/%AG-282.2%caught
+env-guard-second-server-of-an-address-missed%env-guard/envcompare.py%s/for host in hosts\.split(","):$/for host in [hosts]:/%AG-282.2%caught
+env-guard-server-name-case-kept%env-guard/envcompare.py%s/haystack = folded if candidate\.fold else blob$/haystack = blob/%AG-282.2%caught
+env-guard-user-name-case-ignored%env-guard/envcompare.py%s/parts = \[(user, "user", False)\]$/parts = [(user, "user", True)]/%AG-282.2%caught
+env-guard-variable-reference-compared%env-guard/envcompare.py%s/return \[c for c in out if literal or not REFERENCE\.match(c\[0\])\]$/return out/%AG-282.2%caught
+env-guard-three-characters-compared%env-guard/envcompare.py%s/^SHORTEST = 4 /SHORTEST = 3 /%AG-282.3%caught
+env-guard-four-characters-not-compared%env-guard/envcompare.py%s/^SHORTEST = 4 /SHORTEST = 5 /%AG-282.3%caught
+env-guard-eight-characters-need-a-word%env-guard/envcompare.py%s/^ANYWHERE_FROM = 8 /ANYWHERE_FROM = 9 /%AG-282.3%caught
+env-guard-seven-characters-found-anywhere%env-guard/envcompare.py%s/^ANYWHERE_FROM = 8 /ANYWHERE_FROM = 7 /%AG-282.3%caught
+env-guard-short-value-found-inside-words%env-guard/envcompare.py%s/(candidate\.word and not is_whole_word(haystack, at, len(needle)))/False/%AG-282.3%caught
+env-guard-excepted-setting-compared%env-guard/envcompare.py%s/if name in settings\["except_names"\]:$/if False:/%AG-282.4%caught
+env-guard-excepted-value-compared%env-guard/envcompare.py%s/if is_excepted(text, fold, settings\["except_values"\]):$/if False:/%AG-282.4%caught
+env-guard-excepted-setting-excepts-its-value-everywhere%env-guard/envcompare.py%s/^\( *\)self\.names\.add(name)$/&\n\1settings["except_values"] += setting.readings if name in settings["except_names"] else []/%AG-282.4%caught
+env-guard-setting-names-do-not-pass%env-guard/envcompare.py%s/or self\.inside_a_name(blob, at, len(needle)):$/or False:/%AG-282.4%caught
+env-guard-part-of-a-word-read-as-a-name%env-guard/envcompare.py%s/if is_whole_word(text, start, len(name)):$/if True:/%AG-282.4%caught
+env-guard-commented-setting-not-read%env-guard/envcompare.py%s/match = COMMENTED\.match(line)$/match = None/%AG-282.5%caught
+env-guard-export-not-read%env-guard/envcompare.py%s/^ASSIGNMENT = .*$/ASSIGNMENT = re.compile(r"[ \\t]*(" + NAME + r")[ \\t]*=(.*)\\Z")/%AG-282.5%caught
+env-guard-quotes-kept-in-the-value%env-guard/envcompare.py%s/if value and value\[0\] in QUOTES:$/if False:/%AG-282.5%caught
+env-guard-quoted-value-ends-with-its-line%env-guard/envcompare.py%s/line = next(following, None)$/line = None/%AG-282.5%caught
+env-guard-inline-comment-read-as-value-only%env-guard/envcompare.py%s/for end in (re\.search(r"\[ \\t\]#", rest), SHELL_END/for end in (None, SHELL_END/%AG-282.5%caught
+env-guard-inline-comment-read-as-comment-only%env-guard/envcompare.py%s/^    readings = \[rest\.strip()\]$/    readings = [rest.strip()] if not re.search(r"[ \\t]#", rest) else []/%AG-282.5%caught
+env-guard-second-occurrence-replaces-the-first%env-guard/envcompare.py%s/^\( *\)name = match\.group(1)$/&\n\1settings[:] = [s for s in settings if s.name != name]/%AG-282.5%caught
+env-guard-byte-order-mark-read-as-name%env-guard/envcompare.py%s/data = data\[3:\]$/pass/%AG-282.5%caught
+env-guard-carriage-return-ends-no-line%env-guard/envcompare.py%s/lines = \[line\[:-1\] if line\.endswith("\\r") else line for line in/lines = [line for line in/%AG-282.5%caught
+env-guard-bare-export-refused%env-guard/envcompare.py%s/if EXPORT_ONLY\.match(line):$/if False:/%AG-282.5%caught
+env-guard-example-file-compared%env-guard/envcompare.py%s/if original\.endswith(("\.env\.example", .*$/if False:/%AG-282.9%caught
+env-guard-dot-env-suffixes-not-compared%env-guard/envcompare.py%s/^ENV_NAME = .*$/ENV_NAME = re.compile(r"\\.env(?=\\Z)")/%AG-282.9%caught
+env-guard-dot-env-ending-not-compared%env-guard/envcompare.py%s/^ENV_NAME = .*$/ENV_NAME = re.compile(r"\\.env(?=[._-])")/%AG-282.9%caught
+env-guard-exclusions-ignored%env-guard/envcompare.py%s/^def excluded(path, patterns, tops=()):$/&\n    return False/%AG-282.9%caught
+env-guard-exclusion-patterns-ignored%env-guard/envcompare.py%s/ or fnmatch\.fnmatchcase(path, pattern):$/:/%AG-282.9%caught
+env-guard-repository-not-searched-afresh%env-guard/envcompare.py%s/for tree in trees:$/for tree in []:/%AG-282.9%caught
+env-guard-other-work-trees-not-searched%env-guard/envcompare.py%s/^\( *\)trees\.append(work_tree_of_git_folder(path) or path)$/\1trees.append(path) if not trees else None/%AG-282.9%caught
+env-guard-stored-list-not-used%env-guard/envcompare.py%s/files = {f for f in stored$/files = {f for f in []/%AG-282.9%caught
+env-guard-refresh-not-started%env-guard/envcompare.py%s/^    subprocess\.Popen($/    (lambda *a, **k: None)(/%AG-282.9%caught
+env-guard-check-waits-for-the-refresh%env-guard/envcompare.py%s/^    subprocess\.Popen($/    subprocess.run(/%AG-282.9%caught
+env-guard-missing-folder-passes%env-guard/envcompare.py%s/for folder in settings\["folders"\] if not os\.path\.isdir(folder)\]$/for folder in []]/%AG-282.10%caught
+env-guard-irregular-file-read%env-guard/envcompare.py%s/if not stat\.S_ISREG(os\.fstat(handle)\.st_mode):$/if False:/%AG-282.10%caught
+env-guard-pipe-waited-on%env-guard/envcompare.py%s/ | os\.O_NONBLOCK)$/)/%AG-282.10%caught
+env-guard-dead-link-passes%env-guard/envcompare.py%s/if os\.path\.islink(path):$/if False:/%AG-282.10%caught
+env-guard-unreadable-file-passes%env-guard/envcompare.py%s/raise CannotCheck("an \.env file cannot be read: .*$/raise Missing()/%AG-282.10%caught
+env-guard-unreadable-folder-passes%env-guard/envcompare.py%s/unreadable\.append(folder)$/pass/%AG-282.10%caught
+env-guard-unparsed-line-skipped%env-guard/envcompare.py%s/^            raise CannotCheck("an \.env file cannot be parsed.*$/            continue/%AG-282.10%caught
+env-guard-nul-byte-passes%env-guard/envcompare.py%s/if b"\\0" in data:$/if False:/%AG-282.10%caught
+env-guard-text-after-a-quote-passes%env-guard/envcompare.py%s/if after and not after\.startswith("#") and not SHELL_FOLLOWS\.match(after):$/if False:/%AG-282.10%caught
+env-guard-unknown-settings-key-passes%env-guard/envcompare.py%s/^    if unknown:$/    if False:/%AG-282.10%caught
+env-guard-settings-types-not-checked%env-guard/envcompare.py%s/if not isinstance(values, list) or not all(.*):$/if False:/%AG-282.10%caught
+env-guard-no-configured-folder-passes%env-guard/envcompare.py%s/if not settings\["folders"\]:$/if False:/%AG-282.10%caught
+env-guard-relative-folder-accepted%env-guard/envcompare.py%s/if not os\.path\.isabs(folder):$/if False:/%AG-282.10%caught
+env-guard-failed-refresh-passes%env-guard/envcompare.py%s/reasons\.extend(refresh_problems(guard_dir))$/pass/%AG-282.10%caught
+env-guard-unfinished-refresh-passes%env-guard/envcompare.py%s/return \["the last refresh of the stored list did not finish"\]$/return []/%AG-282.10%caught
+env-guard-missing-list-passes%env-guard/envcompare.py%s/raise CannotCheck("the stored list of \.env files is missing.*$/return []/%AG-282.10%caught
+env-guard-gone-listed-file-refuses%env-guard/envcompare.py%s/^    reasons\.extend(unread)$/&\n    reasons.extend(gone)/%AG-282.10%caught
+env-guard-scan-that-cannot-check-says-clean%env-guard/envcompare.py%s/return CANNOT$/return CLEAN/%AG-282.10%caught
+env-guard-unexpected-error-passes%env-guard/envhook.py%s/^    except BaseException as error:$/&\n        return PASS/%AG-282.10%caught
+env-guard-cannot-check-passes%env-guard/envhook.py%s/^    except CannotCheck as error:$/&\n        return PASS/%AG-282.10%caught
+env-guard-missing-program-passes%env-guard/dispatch.sh%s/^    return 1$/    return 0/%AG-282.10%caught
+env-guard-hook-ignores-the-check%env-guard/dispatch.sh%s/check "$hook" || exit 1 ;;$/check "$hook" ;;/%AG-282.1 AG-282.8%caught
+env-guard-hook-traced-by-the-shell%env-guard/dispatch.sh%s/^set +x$/:/%AG-282.11%caught
+env-guard-path-holding-a-value-shown%env-guard/envcompare.py%s/return otherwise if self\.find(text\.split("\\n")) else text$/return text/%AG-282.11%caught
+env-guard-ref-name-given-as-an-argument%env-guard/envhook.py%s/^\( *\)report\.check_one(ref\[len(prefix):\], /\1git("check-ref-format", "--allow-onelevel", ref, statuses=(0, 1, 128))\n&/%AG-282.11%caught
+env-guard-exception-message-printed%env-guard/envhook.py%s/type(error)\.__name__),$/error),/;s/type(error)\.__name__,$/error,/%AG-282.11%caught
+env-guard-refused-line-printed%env-guard/envhook.py%s/self\.findings\.append((where(lines\[index\]\[0\]), name))$/self.findings.append((where(lines[index][0]) + lines[index][1], name))/%AG-282.11%caught
+env-guard-own-hook-not-run%env-guard/dispatch.sh%s/^  exec "$own" "$@"$/  exit 0/%AG-282.12%caught
+env-guard-own-hook-loses-its-arguments%env-guard/dispatch.sh%s/^  exec "$own" "$@"$/  exec "$own"/%AG-282.12%caught
+env-guard-own-pre-push-loses-its-input%env-guard/dispatch.sh%s/printf .\{4\} "$input" | "$own" "$@"$/"$own" "$@" <\/dev\/null/%AG-282.12%caught
+env-guard-linked-work-tree-hooks-missed%env-guard/dispatch.sh%s/^  if \[ ! -f "$folder\/commondir" \]; then$/  if true; then/%AG-282.12%caught
+env-guard-guard-hook-runs-itself%env-guard/dispatch.sh%s/ \&\& ! \[ "$own" -ef "$0" \]//%AG-282.12%caught
+env-guard-unexecutable-own-hook-run%env-guard/dispatch.sh%s/\[ -f "$own" \] \&\& \[ -x "$own" \]/[ -f "$own" ]/%AG-282.12%caught
+env-guard-push-to-checkout-leaves-the-tree%env-guard/dispatch.sh%s/git read-tree -u -m "$1" || die .*$/true ;;/%AG-282.12%caught
+env-guard-push-to-checkout-takes-unstaged%env-guard/dispatch.sh%s/git diff-files --quiet .*$/true/%AG-282.12%caught
+env-guard-push-to-checkout-takes-staged%env-guard/dispatch.sh%s/git diff-index --quiet --cached .*$/true/%AG-282.12%caught
+env-guard-push-to-checkout-needs-a-commit%env-guard/dispatch.sh%s/|| head=$(git hash-object -t tree \/dev\/null)$/|| head=HEAD/%AG-282.12%caught
+env-guard-proc-receive-accepted%env-guard/dispatch.sh%s/^    exit 1 ;;$/    exit 0 ;;/%AG-282.12%caught
+env-guard-a-hook-name-left-out%env-guard/install.py%s/"reference-transaction", //%AG-282.12%caught
+env-guard-trial-run-installs%env-guard/install.py%s/^    if not arguments\.apply:$/    if False:/%AG-282.13%caught
+env-guard-foreign-hooks-path-not-refused%env-guard/install.py%s/if status == 0 and computer != hooks:$/if False:/%AG-282.13%caught
+env-guard-installs-over-problems%env-guard/install.py%s/^    if found\["problems"\]:$/    if False:/%AG-282.13%caught
+env-guard-own-hooks-path-not-reported%env-guard/install.py%s/found\.append((repo, value))$/pass/%AG-282.13%caught
+env-guard-full-coverage-always-claimed%env-guard/install.py%s/if not found\["own_hooks"\]:$/if True:/%AG-282.13%caught
+env-guard-second-run-rewrites%env-guard/envcompare.py%s/if handle\.read() == data:$/if False:/%AG-282.13%caught
+env-guard-older-program-kept%env-guard/install.py%s/if handle\.read() == data and .*:$/if True:/%AG-282.13%caught
+env-guard-short-settings-not-reported%env-guard/envcompare.py%s/self\.short\.append((name, kind, path))$/pass/%AG-282.13%caught
+env-guard-tracked-files-not-searched%env-guard/install.py%s/found\["tracked"\], found\["unlisted"\] = in_tracked_files(values, found\["repos"\])$/found["tracked"], found["unlisted"] = {}, []/%AG-282.13%caught
+env-guard-outside-files-not-reported%env-guard/install.py%s/"outside": \[f for f in outside .*\],$/"outside": [],/%AG-282.13%caught
+env-guard-left-out-files-not-reported%env-guard/install.py%s/"left_out": sorted(set(named) - set(files) | set(values\.unread)),$/"left_out": [],/%AG-282.13%caught
+env-guard-folder-option-accepted-over-settings%env-guard/install.py%s/if arguments\.folder or arguments\.exclude:$/if False:/%AG-282.13%caught
+env-guard-pairs-not-read%env-guard/envcompare.py%s/^        out\.extend(pairs(line))$/        pass/%AG-282.2%caught
+env-guard-pairs-after-an-address-not-read%env-guard/envcompare.py%s/start = re\.search(r"\[?#;\]", rest)$/start = re.search(r"[?#]", rest)/%AG-282.2%caught
+env-guard-server-client-prefix-kept%env-guard/envcompare.py%s/value = re\.sub(r"\\A(tcp|np):.*$/pass/%AG-282.2%caught
+env-guard-server-with-a-path-not-split%env-guard/envcompare.py%s/word = word\.partition("\/")\[0\]$/pass/%AG-282.2%caught
+env-guard-user-name-setting-read-as-server%env-guard/envcompare.py%s/if not PAIR\.search(value) and USER_SETTING\.search(name) and .*:$/if False:/%AG-282.2%caught
+env-guard-decoded-user-not-split%env-guard/envcompare.py%s/decoded = urllib\.parse\.unquote(user)$/decoded = user/%AG-282.2%caught
+env-guard-provider-service-label-compared%env-guard/envcompare.py%s/"openai", //%AG-282.2%caught
+env-guard-commented-value-takes-the-lines-below%env-guard/envcompare.py%s/^                settings\.append(commented_setting.*$/&\n                at = consumed/%AG-282.5%caught
+env-guard-wide-characters-not-read%env-guard/envcompare.py%s/if any("\\0" in line for line in lines):$/if False:/%AG-282.6%caught
+env-guard-cleanup-argument-ignored%env-guard/envhook.py%s/cleanup = cleanup_argument() or /cleanup = /%AG-282.7%caught
+env-guard-chosen-comment-character-not-found%env-guard/envhook.py%s/chosen = \[line\[0\] for _, line in lines if .*\]$/chosen = []/%AG-282.7%caught
+env-guard-other-push-address-trusted%env-guard/envhook.py%s/if remote and not pushes_elsewhere(remote):$/if remote:/%AG-282.8%caught
+env-guard-linked-folders-not-followed%env-guard/envcompare.py%s/walk_env_files(folder, settings\["exclude"\], unreadable, follow_links=True,$/walk_env_files(folder, settings["exclude"], unreadable,/%AG-282.9%caught
+env-guard-linked-folder-searched-again%env-guard/envcompare.py%s/if (found\.st_dev, found\.st_ino) in searched:$/if False:/%AG-282.9%caught
+env-guard-linked-repository-not-surveyed%env-guard/install.py%s/survey(folder, skip={guard_dir}, follow_links=True)$/survey(folder, skip={guard_dir})/%AG-282.13%caught
+env-guard-repository-being-made-refused%env-guard/dispatch.sh%s/{ \[ -n "${GIT_DIR:-}" \] || \[ -f "$folder\/HEAD" \]; }/[ -f "$folder\/HEAD" ]/%AG-282.12%caught
+env-guard-list-of-addresses-not-cut%env-guard/envcompare.py%s/end = next(.*$/end = len(value)/%AG-282.2%caught
+env-guard-address-inside-a-value-not-read%env-guard/envcompare.py%s/starts = \[match\.start() for match in SCHEME\.finditer(value)\]$/starts = [0] if URL.match(value) else []/%AG-282.2%caught
+env-guard-address-keeps-the-separator-after-it%env-guard/envcompare.py%s/address = address\.rstrip(BETWEEN)$/pass/%AG-282.2%caught
+env-guard-address-with-words-after-it-read-whole%env-guard/envcompare.py%s/^            found\.append(first)$/            pass/%AG-282.2%caught
+env-guard-lone-localhost-spoils-its-item%env-guard/envcompare.py%s/ and word != "localhost"\]$/]/%AG-282.2%caught
+env-guard-sentence-words-read-as-servers%env-guard/envcompare.py%s/^        if None not in hosts:$/        hosts = [host for host in hosts if host]\n        if True:/%AG-282.2%caught
+env-guard-version-after-at-read-as-server%env-guard/envcompare.py%s/if word == value\.strip() or ":" in userinfo or server_name(after, name):$/if True:/%AG-282.2%caught
+env-guard-wildcard-domain-not-read%env-guard/envcompare.py%s/word = word\.lstrip("\*\.")$/pass/%AG-282.2%caught
+env-guard-json-members-not-read%env-guard/envcompare.py%s/^def json_members(text):$/&\n    return None/%AG-282.2%caught
+env-guard-json-numbers-not-read%env-guard/envcompare.py%s/members\.append((key, str(item), above))$/pass/%AG-282.2%caught
+env-guard-braces-that-are-not-json-not-read%env-guard/envcompare.py%s/except (ValueError, RecursionError):$/except RecursionError:/%AG-282.2%caught
+env-guard-every-list-read-as-secrets%env-guard/envcompare.py%s/^    several = bool(SEVERAL_SECRETS\.search(name))$/    several = True/%AG-282.2%caught
+env-guard-user-password-pair-not-split%env-guard/envcompare.py%s/if PAIR_SETTING\.search(name) and .*:$/if False:/%AG-282.2%caught
+env-guard-module-path-read-as-server%env-guard/envcompare.py%s/return None if MODULE_SETTING\.search(name) and "-" not in host else host$/return host/%AG-282.2%caught
+env-guard-image-tag-read-as-port%env-guard/envcompare.py%s/if not match or IMAGE_SETTING\.search(name) and not path:$/if not match:/%AG-282.2%caught
+env-guard-email-user-split-on-its-dots%env-guard/envcompare.py%s/_, at, server = decoded\.partition("@")$/_, at, server = decoded.partition("\\0")/%AG-282.2%caught
+env-guard-country-first-region-compared%env-guard/envcompare.py%s/|germany|/|/%AG-282.2%caught
+env-guard-azure-service-label-compared%env-guard/envcompare.py%s/"cloudapp", //%AG-282.2%caught
+env-guard-region-not-consulted%env-guard/envcompare.py%s/ and not REGION\.match(low):$/:/%AG-282.2%caught
+env-guard-provider-domain-of-three-labels-compared%env-guard/envcompare.py%s/domain = 3 if len(labels) > 2 .*$/domain = 2/%AG-282.2%caught
+env-guard-ipv6-brackets-kept%env-guard/envcompare.py%s/host = host\[1:\]\.partition("\]")\[0\]$/pass/%AG-282.2%caught
+env-guard-armour-lines-compared%env-guard/envcompare.py%s/^ARMOUR = .*$/ARMOUR = re.compile(r"(?!)")/%AG-282.2%caught
+env-guard-quoted-dollar-word-skipped%env-guard/envcompare.py%s/return as_read(\[body\], quote == .\x22.), quote != .\x22., after$/return as_read([body]), False, after/%AG-282.2%caught
+env-guard-server-exception-case-kept%env-guard/envcompare.py%s/return lowered(text) in \[lowered(value) for value in excepted\]$/return text in excepted/%AG-282.4%caught
+env-guard-commented-prose-read-as-a-name%env-guard/envcompare.py%s/return Setting(name, readings, literal, number, bool(ENV_STYLE\.match(name)))$/return Setting(name, readings, literal, number, True)/%AG-282.4%caught
+env-guard-generated-name-public%env-guard/envcompare.py%s/number, not looks_generated(name)))$/number, True))/%AG-282.4%caught
+env-guard-one-group-of-digits-read-as-a-token%env-guard/envcompare.py%s/if len(re\.findall(r"\[0-9\]+", word)) < 2:$/if not any(c.isdigit() for c in word):/%AG-282.4%caught
+env-guard-generated-commented-name-not-compared%env-guard/envcompare.py%s/readings + \[name\], literal, number, False)$/readings, literal, number, False)/%AG-282.5%caught
+env-guard-commented-token-not-compared%env-guard/envcompare.py%s/return Setting(name, \[name + "=" + rest\.strip(), name\], True, number, False)$/return Setting(name, [], True, number, False)/%AG-282.5%caught
+env-guard-key-on-its-own-line-read-as-a-setting%env-guard/envcompare.py%s/if match and is_token(match\.group(1), match\.group(2)):$/if False:/%AG-282.5%caught
+env-guard-padded-token-needs-digits%env-guard/envcompare.py%s/return (len(padding) == 2 and length >= 16) or /return /%AG-282.5%caught
+env-guard-block-line-read-again-as-a-setting%env-guard/envcompare.py%s/if number <= quoted_up_to and not rest\.strip()\.strip("="):$/if False:/%AG-282.13%caught
+env-guard-comment-alone-is-a-value%env-guard/envcompare.py%s/if value != rest and COMMENT_ALONE\.match(value):$/if False:/%AG-282.5%caught
+env-guard-hash-word-read-as-a-comment%env-guard/envcompare.py%s/^COMMENT_ALONE = .*$/COMMENT_ALONE = re.compile(r"#")/%AG-282.5%caught
+env-guard-place-shows-a-path-with-a-value%env-guard/envcompare.py%s/for at, _, _ in self\.find(places)}$/for at, _, _ in []}/%AG-282.11%caught
+env-guard-work-tree-of-the-check-not-searched%env-guard/envcompare.py%s/^        if top not in trees:$/        if False:/%AG-282.9%caught
+env-guard-recorded-work-tree-not-followed%env-guard/envcompare.py%s/trees\.append(work_tree_of_git_folder(path) or path)$/trees.append(path)/%AG-282.9%caught
+env-guard-old-git-has-no-work-trees%env-guard/envcompare.py%s/status, output = git_output(cwd, "worktree", "list", "--porcelain")$/pass/%AG-282.9%caught
+env-guard-loop-link-stops-the-search%env-guard/envcompare.py%s/if error\.errno != errno\.ELOOP:$/if True:/%AG-282.9%caught
+env-guard-unaskable-entry-passed-over%env-guard/envcompare.py%s/^                    unreadable\.append(entry\.path)$/                    pass/%AG-282.10%caught
+env-guard-git-refs-searched%env-guard/envcompare.py%s/ and is_git_folder(folders + others):$/ and False:/%AG-282.9%caught
+env-guard-excluded-folder-above-ignored%env-guard/envcompare.py%s/^        path = os\.path\.dirname(path)$/        return False/%AG-282.9%caught
+env-guard-excluded-above-the-configured-folder%env-guard/envcompare.py%s/if path in tops or path == os\.path\.dirname(path):$/if path == os.path.dirname(path):/%AG-282.9%caught
+env-guard-excluded-above-the-home-folder%env-guard/envcompare.py%s/return set(settings\["folders"\]) | {os\.path\.dirname(guard_dir)}$/return set(settings["folders"])/%AG-282.9%caught
+env-guard-folder-in-place-of-a-listed-file-read%env-guard/envcompare.py%s/^             and not os\.path\.isdir(f)}$/             }/%AG-282.9%caught
+env-guard-list-minutes-old-kept%env-guard/envcompare.py%s/^REFRESH_AFTER_SECONDS = 60$/REFRESH_AFTER_SECONDS = 6000000/%AG-282.9%caught
+env-guard-partial-search-saved%env-guard/envcompare.py%s/^            if not problems:$/            if True:/%AG-282.10%caught
+env-guard-unwritable-settings-folder-passes%env-guard/envcompare.py%s/if not os\.access(guard_dir, os\.W_OK):$/if False:/%AG-282.10%caught
+env-guard-refresh-request-not-left%env-guard/envcompare.py%s/^        os\.close(os\.open(os\.path\.join(guard_dir, DUE).*$/        pass/%AG-282.10%caught
+env-guard-overdue-refresh-passes%env-guard/envcompare.py%s/if time\.time() - asked > OVERDUE_AFTER_SECONDS and not refresh_running(guard_dir):$/if False:/%AG-282.10%caught
+env-guard-served-request-kept%env-guard/envcompare.py%s/^        remove_if_there(os\.path\.join(guard_dir, DUE))$/        pass/%AG-282.10%caught
+env-guard-unread-push-input-passes%env-guard/dispatch.sh%s/input=$(cat && echo \.) || {.*$/input=$(cat; echo .)/%AG-282.10%caught
+env-guard-pushed-merges-not-diffed%env-guard/envhook.py%s/"-r", "--root", "-m"\]/"-r", "--root"]/%AG-282.8%caught
+env-guard-root-commit-not-diffed%env-guard/envhook.py%s/"--root", //%AG-282.8%caught
+env-guard-other-ref-name-not-checked%env-guard/envhook.py%s/report\.check_one(ref, "the name of a pushed ref")$/pass/%AG-282.8%caught
+env-guard-commit-header-not-checked%env-guard/envhook.py%s/report\.check_one("\\n"\.join(headers), .*$/pass/%AG-282.8%caught
+env-guard-old-object-not-excluded%env-guard/envhook.py%s/names = \[old for _, old in updates if not zero(old)\]$/names = []/%AG-282.8%caught
+env-guard-shallow-merge-counts-its-named-parents%env-guard/envhook.py%s/len(line\.split()) - 1 for line/len(read_objects([line.split()[0]])[line.split()[0]][1].partition(b"\\n\\n")[0].split(b"\\nparent ")) - 1 for line/%AG-282.8%caught
+env-guard-type-change-not-followed%env-guard/envhook.py%s/if key not in added and status == "T":$/if False:/%AG-282.1%caught
+env-guard-cleanup-abbreviation-missed%env-guard/envhook.py%s/if name\.startswith(b"--cle") and b"--cleanup"\.startswith(name):$/if name == b"--cleanup":/%AG-282.7%caught
+env-guard-own-hooks-outside-the-folders-unreported%env-guard/install.py%s/own_hooks_paths(sorted(set(repos) | set(home_repos)), hooks)/own_hooks_paths(sorted(set(repos)), hooks)/%AG-282.13%caught
+env-guard-unlisted-repository-silent%env-guard/install.py%s/^            unlisted\.append(repo)$/            pass/%AG-282.13%caught
+env-guard-path-not-utf8-ends-the-run%env-guard/envcompare.py%s/stream\.reconfigure(errors="backslashreplace")$/pass/%AG-282.13%caught
+env-guard-very-long-word-read-as-a-name%env-guard/envcompare.py%s/if len(word) > 32:$/if False:/%AG-282.5%caught
+env-guard-mixed-case-token-read-as-a-name%env-guard/envcompare.py%s/ or (len(word) >= 8 and word != word\.lower() and word != word\.upper()):$/:/%AG-282.5%caught
+env-guard-work-tree-asked-of-a-bare-repository%env-guard/envcompare.py%s/if status == 0 and inside\.strip() == b"true":$/if True:/%AG-282.9%caught
+env-guard-overdue-request-not-asked-again%env-guard/envcompare.py%s/(FAILED, RUNNING, DUE))$/(FAILED, RUNNING))/%AG-282.10%caught
+env-guard-scan-ends-on-a-path-not-utf8%env-guard/envcompare.py%s/^    print_any_path()$/    pass/%AG-282.13%caught
+env-guard-plain-words-compared%env-guard/envcompare.py%s/^    return "plain words" if is_ordinary(text) else None$/    return None/%AG-282.2%caught
+env-guard-harmless-key-compared%env-guard/envcompare.py%s/^        if compacted(key) in HARMLESS_KEYS:$/        if False:/%AG-282.2%caught
+env-guard-naming-key-ignored%env-guard/envcompare.py%s/^        if names_a_secret(key):$/        if False:/%AG-282.2%caught
+env-guard-naming-last-word-ignored%env-guard/envcompare.py%s/return (last in NAMING_WORDS or last\.rstrip("s") in NAMING_WORDS$/return (False/%AG-282.2%caught
+env-guard-naming-endings-ignored%env-guard/envcompare.py%s/or whole\.endswith(NAMING_ENDINGS) or whole\.rstrip("s")\.endswith(NAMING_ENDINGS))$/)/%AG-282.2%caught
+env-guard-camel-case-key-read-as-one-word%env-guard/envcompare.py%s/words = \[word\.lower() for word in re\.findall(r".*", key)\]$/words = [word.lower() for word in re.findall(r"[A-Za-z0-9]+", key)]/%AG-282.2%caught
+env-guard-any-length-is-plain-words%env-guard/envcompare.py%s/if len(text) > 30:$/if False:/%AG-282.2%caught
+env-guard-any-number-of-words-is-plain%env-guard/envcompare.py%s/return len(words) <= 3 and all/return all/%AG-282.2%caught
+env-guard-long-word-is-plain%env-guard/envcompare.py%s/(?:(?:\[a-z\]{1,15}|/(?:(?:[a-z]{1,40}|/%AG-282.2%caught
+env-guard-mixed-letters-are-plain%env-guard/envcompare.py%s/|(?:\[A-Z\]\[a-z\]{2,}){1,4}|/|(?:[A-Z][a-z]*){1,9}|/%AG-282.2%caught
+env-guard-long-number-is-plain%env-guard/envcompare.py%s/|\[0-9\]{1,7}\[a-z\]{0,3})/|[0-9]{1,20}[a-z]{0,3})/%AG-282.2%caught
+env-guard-closing-mark-makes-a-word-no-word%env-guard/envcompare.py%s/text\.rstrip("!?"))/text)/%AG-282.2%caught
+env-guard-generated-object-key-not-compared%env-guard/envcompare.py%s/^    if looks_generated(key):$/    if False:/%AG-282.2%caught
+env-guard-secret-key-above-ignored%env-guard/envcompare.py%s/above or (key is not None and names_a_secret(key))))$/above))/%AG-282.2%caught
+env-guard-pair-key-parts-not-read%env-guard/envcompare.py%s/out\.extend(key_parts(key, text) if key is not None else \[\])$/pass/%AG-282.2%caught
+env-guard-member-key-parts-not-read%env-guard/envcompare.py%s/^                    out\.extend(key_parts(key, line))$/                    pass/%AG-282.2%caught
+env-guard-user-keys-not-split%env-guard/envcompare.py%s/if whole in USER_KEYS:$/if False:/%AG-282.2%caught
+env-guard-lists-not-split%env-guard/envcompare.py%s/if len(pieces) < 2:$/if True:/%AG-282.2%caught
+env-guard-secrets-list-not-split-on-spaces%env-guard/envcompare.py%s/if several else r"\[,;|\]", line)$/if False else r"[,;|]", line)/%AG-282.2%caught
+env-guard-pair-read-as-a-list-item%env-guard/envcompare.py%s#if item and "=" not in item\.rstrip("=") and "://" not in item$#if item and "://" not in item#%AG-282.2%caught
+env-guard-sentence-read-as-a-list-item%env-guard/envcompare.py%s/and (several or not re\.search(r"\\s", item))\]$/]/%AG-282.2%caught
+env-guard-option-dashes-part-of-the-key%env-guard/envcompare.py%s/(?:--?)?//%AG-282.2%caught
+env-guard-pair-after-a-space-not-read%env-guard/envcompare.py%s/^                  r"|(?<=.*$/                  r"|(?!)()")/%AG-282.2%caught
+env-guard-pair-read-whole-only-to-a-separator%env-guard/envcompare.py%s/^    readings\.append(rest\.rstrip(";,&| \\t"))$/    pass/%AG-282.5%caught
+env-guard-pair-not-cut-at-a-separator%env-guard/envcompare.py%s/^    ends = \[rest\.find(separator) for separator in ";,&|#"\]$/    ends = []/%AG-282.2%caught
+env-guard-pair-not-cut-before-the-next-key%env-guard/envcompare.py%s/^    if following:$/    if False:/%AG-282.5%caught
+env-guard-quoted-pair-value-not-read-whole%env-guard/envcompare.py%s/if rest\[:1\] in (.*, "{"):$/if False:/%AG-282.5%caught
+env-guard-value-not-cut-where-a-shell-ends-it%env-guard/envcompare.py%s/for end in (re\.search(r"\[ \\t\]#", rest), SHELL_END\.search(rest)):$/for end in (re.search(r"[ \\t]#", rest),):/%AG-282.5%caught
+env-guard-assignments-after-a-quote-not-read%env-guard/envcompare.py%s/^        settings\.extend(shell_settings(read\[2\], number))$/        pass/%AG-282.5%caught
+env-guard-export-assignments-not-read%env-guard/envcompare.py%s/^                settings\.extend(shell_settings(unquoted\[following\.start():\], number))$/                pass/%AG-282.5%caught
+env-guard-nothing-may-follow-a-quote%env-guard/envcompare.py%s/^SHELL_FOLLOWS = .*$/SHELL_FOLLOWS = re.compile(r"(?!)")/%AG-282.5%caught
+env-guard-loose-braces-not-read%env-guard/envcompare.py%s/structure or loose_members(reading\.strip())$/structure or ([], [])/%AG-282.5%caught
+env-guard-bracketed-address-not-read%env-guard/envcompare.py%s/if bracketed and is_ip_address(bracketed\.group(1)):$/if False:/%AG-282.5%caught
+env-guard-bare-ipv6-not-read%env-guard/envcompare.py%s/if ":" in word and is_ip_address(word):$/if False:/%AG-282.5%caught
+env-guard-token-of-any-length%env-guard/envcompare.py%s/^    if length . 4:$/    if False:/%AG-282.9%caught
+env-guard-name-with-a-separator-read-as-a-token%env-guard/envcompare.py%s/ or not re\.match(r"\[A-Za-z0-9\]+\\Z", name):$/:/%AG-282.9%caught
+env-guard-short-token-with-one-equals%env-guard/envcompare.py%s/(length >= 24 and looks_generated(name))$/looks_generated(name)/%AG-282.9%caught
+env-guard-text-not-decoded%env-guard/envcompare.py%s/for other in spellings(line):$/for other in []:/%AG-282.14%caught
+env-guard-percent-text-not-decoded%env-guard/envcompare.py%s/out\.extend((urllib\.parse\.unquote(line), urllib\.parse\.unquote_plus(line)))$/pass/%AG-282.14%caught
+env-guard-plus-not-read-as-a-space%env-guard/envcompare.py%s/, urllib\.parse\.unquote_plus(line)))$/,))/%AG-282.14%caught
+env-guard-backslash-escapes-not-read%env-guard/envcompare.py%s/out\.append(unescaped(line))$/pass/%AG-282.14%caught
+env-guard-unicode-escapes-not-read%env-guard/envcompare.py%s/^    line = re\.sub(r"\\\\u.*$/    pass/%AG-282.14%caught
+env-guard-html-entities-not-read%env-guard/envcompare.py%s/out\.append(html\.unescape(line))$/pass/%AG-282.14%caught
+env-guard-doubled-dollar-not-read%env-guard/envcompare.py%s/out\.append(line\.replace("\$\$", "\$"))$/pass/%AG-282.14%caught
+env-guard-base64-text-not-decoded%env-guard/envcompare.py%s/for token in BASE64\.findall(line):$/for token in []:/%AG-282.14%caught
+env-guard-base64-url-alphabet-not-read%env-guard/envcompare.py%s/\.replace("-", "+")\.replace("_", "\/")$//%AG-282.14%caught
+env-guard-base64-unpadded-not-read%env-guard/envcompare.py%s/body + "=" \* (-len(body) \& 3)/body/%AG-282.14%caught
+env-guard-decoded-base64-not-decoded-again%env-guard/envcompare.py%s/out\.extend(decodings(text))$/pass/%AG-282.14%caught
+env-guard-wide-text-not-decoded%env-guard/envcompare.py%s/^    line = line\.replace("\\0", "")$/    pass/%AG-282.14%caught
+env-guard-value-held-in-base64-not-read%env-guard/envcompare.py%s/if len(text) >= 8 and BASE64\.fullmatch(text):$/if False:/%AG-282.14%caught
+env-guard-left-out-pairs-unnamed%env-guard/envcompare.py%s/^            elif number == 0 and len(text) >= SHORTEST:$/            elif False:/%AG-282.13%caught
+env-guard-left-out-members-unnamed%env-guard/envcompare.py%s/^                    left\.add((key, reason))$/                    pass/%AG-282.13%caught
+env-guard-left-out-key-that-is-a-value-named%env-guard/envcompare.py%s/"a key" if key in shown else key, reason)$/key, reason)/%AG-282.13%caught
+env-guard-editor-files-read%env-guard/envcompare.py%s/^EDITOR_FILE = .*$/EDITOR_FILE = re.compile(r"(?!)")/%AG-282.9%caught
+env-guard-emacs-lock-read%env-guard/envcompare.py%s/|\\A\\\.#")$/")/%AG-282.9%caught
+env-guard-encrypted-files-read%env-guard/envcompare.py%s/^ENCRYPTED_FILE = .*$/ENCRYPTED_FILE = re.compile(r"(?!)")/%AG-282.9%caught
+env-guard-left-out-reason-not-said%env-guard/envcompare.py%s/^        return "an editor.s file"$/        return "excluded"/%AG-282.13%caught
+env-guard-left-out-editor-files-unlisted%env-guard/install.py%s/named = envcompare\.is_env_like(entry\.name) or .*$/named = envcompare.is_env_name(entry.name)/%AG-282.13%caught
+env-guard-outside-list-holds-what-is-not-read%env-guard/install.py%s/ if envcompare\.is_env_name(os\.path\.basename(f))\]/]/%AG-282.13%caught
+env-guard-a-key-behind-a-password-named%env-guard/envcompare.py%s/not doubtful or compacted(key) in HARMLESS_KEYS))$/True))/%AG-282.13%caught
+env-guard-later-name-of-a-line-shown%env-guard/envcompare.py%s/^            public = bool(ENV_STYLE\.match(name)) and not looks_generated(name)$/            public = not looks_generated(name)/%AG-282.4%caught
+env-guard-key-not-read-as-a-value%env-guard/envcompare.py%s/^    return \[(key, "key", False)\] + address_parts(key, name)$/    return []/%AG-282.2%caught
+env-guard-key-read-whole-only%env-guard/envcompare.py%s/ + address_parts(key, name)$//%AG-282.2%caught
+env-guard-plain-domain-key-not-read%env-guard/envcompare.py%s/ and not DOMAIN_ENDING\.search(key):$/:/%AG-282.2%caught
+env-guard-address-left-of-an-equals-not-read%env-guard/envcompare.py%s/for key in ADDRESS_KEY\.findall(line):$/for key in []:/%AG-282.2%caught
+env-guard-json-keys-not-read%env-guard/envcompare.py%s/^        for key in keys:$/        for key in []:/%AG-282.2%caught
+env-guard-loose-keys-not-read%env-guard/envcompare.py%s/return members, \[key for key, _, _ in members\]$/return members, []/%AG-282.2%caught
+env-guard-pair-keys-not-read%env-guard/envcompare.py%s/^        if key is not None:$/        if False:/%AG-282.2%caught
+env-guard-key-that-is-no-identifier-printed%env-guard/envcompare.py%s/elif not IDENTIFIER\.match(key):$/elif False:/%AG-282.13%caught
+env-guard-project-and-tenant-not-named%env-guard/envcompare.py%s/^    if PROJECT_WORDS\.intersection(words):$/    if False:/%AG-282.2%caught
+env-guard-organization-not-named%env-guard/envcompare.py%s/"id", "key", "org", "organisation", "organization", /"id", "key", /%AG-282.2%caught
+env-guard-passphrase-not-named%env-guard/envcompare.py%s/"passphrase",//g%AG-282.2%caught
+env-guard-identity-list-items-plain%env-guard/envcompare.py%s/ or IDENTITY_SETTING\.search(name))$/)/%AG-282.2%caught
+env-guard-braces-held-in-a-value-not-read%env-guard/envcompare.py%s/^        held\.append(braces)$/        pass/%AG-282.2%caught
+env-guard-percent-encoded-braces-not-read%env-guard/envcompare.py%s/braces = urllib\.parse\.unquote(text)\.strip()$/braces = text.strip()/%AG-282.2%caught
+env-guard-braced-pair-value-read-without-its-braces%env-guard/envcompare.py%s/ + (\[rest\[:end + 1\]\] if rest\[0\] == "{" else \[\])$//%AG-282.2%caught
+env-guard-member-held-value-not-read%env-guard/envcompare.py%s/^                pending\.extend((value, above or secret_above) for value in held_in(line))$/                pass/%AG-282.2%caught
+env-guard-short-held-base64-not-read%env-guard/envcompare.py%s/if len(text) >= 8 and BASE64\.fullmatch(text):$/if len(text) >= 16 and BASE64.fullmatch(text):/%AG-282.2%caught
+env-guard-short-base64-in-text-not-read%env-guard/envcompare.py%s/{6,8192}/{8,8192}/%AG-282.14%caught
+env-guard-surrogate-pair-not-joined%env-guard/envcompare.py%s/^SURROGATES = .*$/SURROGATES = re.compile(r"(?!)()()")/%AG-282.14%caught
+env-guard-python-escapes-not-read%env-guard/envcompare.py%s/|\\\\U(\[0-9a-fA-F\]{8})//%AG-282.14%caught
+env-guard-hex-escapes-not-read%env-guard/envcompare.py%s/|\\\\x(\[0-9a-fA-F\]{2})//%AG-282.14%caught
+env-guard-token-behind-a-scheme-not-read%env-guard/envcompare.py%s/out\.append((token, "token", False))$/pass/%AG-282.2%caught
+env-guard-basic-header-not-decoded%env-guard/envcompare.py%s/if scheme\.lower() == "basic" and colon:$/if False:/%AG-282.2%caught
+env-guard-plain-word-behind-a-scheme-compared%env-guard/envcompare.py%s/if not is_ordinary(token):$/if True:/%AG-282.2%caught
+env-guard-name-and-secret-not-split%env-guard/envcompare.py%s/out\.extend(name_and_secret(line, name, secret_above))$/pass/%AG-282.2%caught
+env-guard-plain-user-half-skipped%env-guard/envcompare.py%s/if users or not is_ordinary(half))$/if not is_ordinary(half))/%AG-282.2%caught
+env-guard-plain-key-name-half-compared%env-guard/envcompare.py%s/if users or not is_ordinary(half))$/if True)/%AG-282.2%caught
+env-guard-one-name-and-key-not-split%env-guard/envcompare.py%s/secrets = secret_above or names_a_secret(name)$/secrets = secret_above/%AG-282.2%caught
+env-guard-user-slash-password-not-split%env-guard/envcompare.py%s#|/\[^\\s/\.@\]+)#)#%AG-282.2%caught
+env-guard-reference-default-not-read%env-guard/envcompare.py%s/held = DEFAULT\.findall(text)$/held = []/%AG-282.2%caught
+env-guard-registry-behind-a-port-dropped%env-guard/envcompare.py%s/ and not path:$/:/%AG-282.2%caught
+env-guard-hyphened-module-name-dropped%env-guard/envcompare.py%s/ and "-" not in host else host$/ else host/%AG-282.2%caught
+env-guard-another-remotes-tracking-ref-trusted%env-guard/envhook.py%s/if written_by(mine, ref) and not written_by(others, ref):$/if written_by(mine, ref):/%AG-282.8%caught
+env-guard-tilde-copy-not-read%env-guard/envcompare.py%s/^COPY = .*$/COPY = re.compile(r"\\A#(.+)#\\Z|(?!)()")/%AG-282.9%caught
+env-guard-autosave-copy-not-read%env-guard/envcompare.py%s/^COPY = .*$/COPY = re.compile(r"(?!)()|\\A(.+?)~+\\Z")/%AG-282.9%caught
+env-guard-underscore-name-not-read%env-guard/envcompare.py%s/^ENV_NAME = .*$/ENV_NAME = re.compile(r"\\.env(?=[.-]|\\Z)")/%AG-282.9%caught
+env-guard-dash-name-not-read%env-guard/envcompare.py%s/^ENV_NAME = .*$/ENV_NAME = re.compile(r"\\.env(?=[._]|\\Z)")/%AG-282.9%caught
+env-guard-other-example-names-read%env-guard/envcompare.py%s/if original\.endswith(("\.env\.example", .*$/if original.endswith(".env.example"):/%AG-282.9%caught
+env-guard-program-under-an-env-name-read%env-guard/envcompare.py%s/if not asked_for and PROGRAM_FILE\.search(original):$/if False:/%AG-282.9%caught
+env-guard-json-env-file-read-as-lines%env-guard/envcompare.py%s/as_json = json_settings(text)$/as_json = None/%AG-282.9%caught
+env-guard-json-env-file-key-not-compared%env-guard/envcompare.py%s/settings\.append(Setting("key", \[inner\], True, 1, False))$/pass/%AG-282.9%caught
+env-guard-nested-tree-searched-again%env-guard/envcompare.py%s/if folder in visited:$/if False:/%AG-282.9%caught
+env-guard-comment-in-place-of-a-value-not-read%env-guard/envcompare.py%s/return \[""\] + asides(value), False, ""$/return [""], False, ""/%AG-282.5%caught
+env-guard-documentation-link-read%env-guard/envcompare.py%s/if not address\.lower()\.startswith(("http:", "https:")) or "@" in authority:$/if True:/%AG-282.5%caught
+env-guard-web-address-with-a-user-skipped%env-guard/envcompare.py%s/ or "@" in authority:$/:/%AG-282.5%caught
+env-guard-other-address-in-a-comment-skipped%env-guard/envcompare.py%s/if not address\.lower()\.startswith(("http:", "https:")) or/if/%AG-282.5%caught
+env-guard-pairs-in-a-comment-not-read%env-guard/envcompare.py%s/^        found\.extend(reading for reading in readings if left_out(key, reading, False) is None)$/        pass/%AG-282.5%caught
+env-guard-plain-words-of-a-commented-pair-compared%env-guard/envcompare.py%s/ if left_out(key, reading, False) is None)$/)/%AG-282.5%caught
+env-guard-look-alike-name-unlisted%env-guard/install.py%s/ or envcompare\.NAMED_ALIKE\.search(entry\.name)$//%AG-282.13%caught
+env-guard-look-alike-name-called-excluded%env-guard/envcompare.py%s/return "a name that is not read"$/return "excluded"/%AG-282.13%caught
+env-guard-quoted-value-read-one-way%env-guard/envcompare.py%s/return as_read(\[body\], quote == .\x22.), /return [body], /%AG-282.5%caught
+env-guard-unquoted-value-read-one-way%env-guard/envcompare.py%s/return as_read(readings), False, ""$/return readings, False, ""/%AG-282.5%caught
+env-guard-string-escapes-of-a-value-not-read%env-guard/envcompare.py%s/^            out\.append(escaped if double_quoted else Decoded(escaped))$/            pass/%AG-282.5%caught
+env-guard-shell-escapes-of-a-value-not-read%env-guard/envcompare.py%s/^            out\.append(Decoded(re\.sub(.*, r"\\1", reading)))$/            pass/%AG-282.5%caught
+env-guard-percent-encoded-value-not-decoded%env-guard/envcompare.py%s/^            out\.append(Decoded(urllib\.parse\.unquote(reading)))$/            pass/%AG-282.5%caught
+env-guard-doubled-dollar-of-a-value-not-read%env-guard/envcompare.py%s/^            out\.append(Decoded(reading\.replace("\$\$", "\$")))$/            pass/%AG-282.5%caught
+env-guard-something-before-a-name-not-read%env-guard/envcompare.py%s/^ENV_NAME = .*$/ENV_NAME = re.compile(r"\\A\\.env(?=[._-]|\\Z)")/%AG-282.9%caught
+env-guard-a-name-the-brief-asked-for-left-out%env-guard/envcompare.py%s/asked_for = original\.startswith("\.env\.") or /asked_for = /%AG-282.9%caught
+env-guard-links-in-the-repository-not-followed%env-guard/envcompare.py%s/walk_env_files(tree, settings\["exclude"\], unreadable, follow_links=True,$/walk_env_files(tree, settings["exclude"], unreadable,/%AG-282.9%caught
+env-guard-data-source-name-not-read%env-guard/envcompare.py%s/^    parts = data_source_parts(value, name)$/    parts = []/%AG-282.2%caught
+env-guard-version-behind-a-slash-read-as-a-password%env-guard/envcompare.py%s/if mark == "\/" and not server_name(server, name):$/if False:/%AG-282.2%caught
+env-guard-diff-options-of-the-environment-kept%env-guard/envhook.py%s/ if k != "GIT_DIFF_OPTS"//%AG-282.6%caught
+env-guard-submodule-log-read-as-the-writers-text%env-guard/envhook.py%s/if below\.startswith(("diff --", "Submodule ")):$/if below.startswith("diff --"):/%AG-282.7%caught
+env-guard-merged-tags-tagger-compared%env-guard/envhook.py%s/elif line\.startswith(b" tagger "):$/elif False:/%AG-282.8%caught
+env-guard-record-of-a-failed-refresh-names-a-value%env-guard/envcompare.py%s/^                problems = \[values\.shown(.*$/                pass/%AG-282.11%caught
+env-guard-refresh-that-runs-long-refused%env-guard/envcompare.py%s/ and not refresh_running(guard_dir):$/:/%AG-282.10%caught
+env-guard-class-name-read-as-server%env-guard/envcompare.py%s/|class|class_?name)/)/%AG-282.2%caught
+env-guard-json-key-shaped-like-a-name-passes%env-guard/envcompare.py%s/public = bool(ENV_STYLE\.match(key)) and not looks_generated(key)$/public = bool(IDENTIFIER.match(key)) and not looks_generated(key)/%AG-282.4%caught
+env-guard-name-from-an-unasked-file-passes%env-guard/envcompare.py%s/public = setting\.public and (asked or bool(ENV_STYLE\.match(name)))$/public = setting.public/%AG-282.4%caught
+env-guard-digest-behind-a-colon-read-as-a-server%env-guard/envcompare.py%s/if mark == "\/" and not server_name(server, name):$/if mark == "\/" and not (":" in server or server_name(server, name)):/%AG-282.2%caught
+env-guard-unasked-file-that-cannot-be-read-refuses%env-guard/envcompare.py%s/if not asked_for(os\.path\.basename(path)):$/if False:/%AG-282.9%caught
+env-guard-unreadable-file-listed-as-compared%env-guard/install.py%s/\[shown(f) for f in found\["read"\]\])$/[shown(f) for f in found["files"]])/%AG-282.13%caught
+env-guard-unreadable-file-not-listed-as-left-out%env-guard/install.py%s/ | set(values\.unread)),$/),/%AG-282.13%caught
+env-guard-closed-folder-behind-a-leaving-link-refuses%env-guard/envcompare.py%s/for folder in unreadable if not outside(folder))$/for folder in unreadable)/%AG-282.10%caught
+env-guard-broken-file-behind-a-leaving-link-refuses%env-guard/envcompare.py%s/lenient = {path for path in found if outside(os\.path\.dirname(path))} - files$/lenient = set()/%AG-282.10%caught
+env-guard-closed-folder-behind-a-leaving-link-unsaid%env-guard/envcompare.py%s/for folder in unreadable if outside(folder)\]$/for folder in []]/%AG-282.10%caught
+env-guard-own-link-to-a-broken-file-passed-over%env-guard/envcompare.py%s/lenient = {path for path in found if outside(os\.path\.dirname(path))} - files$/lenient = {path for path in found if outside(path)} - files/%AG-282.10%caught
+env-guard-handle-in-a-path-read-as-a-password%env-guard/envcompare.py%s/ and ":" in authority and not SERVER_PORT\.match(authority):$/:/%AG-282.2%caught
+env-guard-port-before-a-handle-read-as-a-password%env-guard/envcompare.py%s/ and not SERVER_PORT\.match(authority):$/:/%AG-282.2%caught
+env-guard-reference-default-splits-an-address%env-guard/envcompare.py%s/^    line = WITH_DEFAULT\.sub(r"\${\\1}", line)$/    pass/%AG-282.2%caught
+env-guard-plain-line-of-a-decoded-value-compared%env-guard/envcompare.py%s/ or isinstance(reading, Decoded) and is_ordinary(line)):$/):/%AG-282.5%caught
+env-guard-line-between-double-quotes-dropped%env-guard/envcompare.py%s/out\.append(escaped if double_quoted else Decoded(escaped))$/out.append(Decoded(escaped))/%AG-282.5%caught
+env-guard-dotted-plain-json-key-compared%env-guard/envcompare.py%s/if key_candidates(inner, ""):$/if not IDENTIFIER.match(inner):/%AG-282.5%caught
+server-check-path-not-read%tools/servercheck.py%s/line_findings(path\.decode("latin-1")))/[])/%AG-283.1%caught
+server-check-link-not-read%tools/servercheck.py%s/if mode == b"160000":/if mode in (b"160000", b"120000"):/%AG-283.1%caught
+server-check-submodule-unsaid%tools/servercheck.py%s/submodules\.append(path)/pass/%AG-283.1%caught
+server-check-binary-skipped%tools/servercheck.py%s/read += 1/read += 1; data = b"" if b"\\0" in data else data/%AG-283.1%caught
+server-check-commit-argument-ignored%tools/check-servers.sh%s/program config "\$REPO" "\$REVISION" "\$T"/program config "$REPO" HEAD "$T"/%AG-283.1%caught
+server-check-scheme-unlisted%tools/servercheck.py%s/|mongodb|rediss?/|rediss?/%AG-283.2%caught
+server-check-driver-suffix-unread%tools/servercheck.py%s/r"(?:\\+\[A-Za-z0-9_\.-\]{1,40})?/r"/%AG-283.2%caught
+server-check-tls-forms-unread%tools/servercheck.py%s/rediss?|amqps?)/redis|amqp)/%AG-283.2%caught
+server-check-scheme-case-sensitive%tools/servercheck.py%/^SCHEME = /,/IGNORECASE/s/re\.IGNORECASE)$/0)/%AG-283.2%caught
+server-check-replication-form-unread%tools/servercheck.py%s/loadbalance|replication|/loadbalance|/%AG-283.2%caught
+server-check-default-value-unread%tools/servercheck.py%s/line = DEFAULTED\.sub(r"\\1", line)/pass/%AG-283.2%caught
+server-check-any-slot-excuses-a-server%tools/servercheck.py%s/if is_hole(labels\[0\]) or all(/if True or all(/%AG-283.2%caught
+server-check-planetscale-unlisted%tools/servercheck.py%s/Provider(r"psdb\\\.cloud"),//%AG-283.3%caught
+server-check-atlas-unlisted%tools/servercheck.py%s/Provider(r"mongodb\\\.net", who=TWO, own=SITE),//%AG-283.3%caught
+server-check-qdrant-unlisted%tools/servercheck.py%s/Provider(r"cloud\\\.qdrant\\\.io", own=SITE + r"|login|grpc"),//%AG-283.3%caught
+server-check-redis-cloud-unlisted%tools/servercheck.py%s/Provider(r"db\\\.redis\\\.io"),//%AG-283.3%caught
+server-check-render-instance-unread%tools/servercheck.py%s/r"|(?:dpg|red)-(?=\[a-z\]\*\[0-9\])\[a-z0-9\]{20}(?:-a)?"/r"|(?!)"/%AG-283.3%caught
+server-check-invalid-not-reserved%tools/servercheck.py%s/RESERVED_ENDINGS = ("\.invalid", "\.example",/RESERVED_ENDINGS = (".example",/%AG-283.4%caught
+server-check-example-domains-not-reserved%tools/servercheck.py%s/RESERVED_DOMAINS = ("example\.com", "example\.net", "example\.org")/RESERVED_DOMAINS = ()/%AG-283.4%caught
+server-check-docker-host-not-reserved%tools/servercheck.py%s/RESERVED_HOSTS = ("localhost", "host\.docker\.internal")/RESERVED_HOSTS = ("localhost",)/%AG-283.4%caught
+server-check-ipv6-documentation-fails%tools/servercheck.py%s/"2001:db8::\/32", "3fff::\/20"))/))/%AG-283.4%caught
+server-check-dotless-name-fails%tools/servercheck.py%s/if len(labels) < 2 or is_reserved(host):/if is_reserved(host):/%AG-283.4%caught
+server-check-x-run-is-a-name%tools/servercheck.py%s/or bool(X_RUN\.search(label)) //%AG-283.4%caught
+server-check-your-is-a-name%tools/servercheck.py%s/ or bool(YOUR\.match(label))//%AG-283.4%caught
+server-check-providers-own-hosts-fail%tools/servercheck.py%s/if not self\.own or not any(/if True or not any(/%AG-283.4%caught
+server-check-path-parts-unmasked%tools/servercheck.py%s/for text, _, _ in envcompare\.server_parts(name):/for text, _, _ in ():/%AG-283.5%caught
+server-check-path-command-not-broken%tools/servercheck.py%s/return text\.replace("::", ":\\\\x3a")\.replace("##\[", "#\\\\x23\[")/return text/%AG-283.5%caught
+server-check-path-newline-kept%tools/servercheck.py%s/text = ""\.join(c if c\.isprintable() and c not in "`\\\\" else/text = "".join(c if True else/%AG-283.5%caught
+server-check-trace-left-on%tools/check-servers.sh%s/{ set +xv; } 2>\/dev\/null/:/%AG-283.5%caught
+server-check-error-message-shown%tools/servercheck.py%s/print("server check: cannot check: unexpected .s" . type(error)\.__name__)/print("server check: cannot check: unexpected", error)/%AG-283.5%caught
+server-check-object-content-not-checked%tools/servercheck.py%s/if data is None or digest(b"blob .d\\0" . size + data)\.hexdigest() != name:/if data is None:/%AG-283.6%caught
+server-check-unreadable-object-passes%tools/servercheck.py%s/if unreadable:/if False:/%AG-283.6%caught
+server-check-unread-list-passes%tools/servercheck.py%s/raise CannotCheck("the list of the commit's files cannot be read")/out = b""/%AG-283.6%caught
+server-check-folder-below-the-top-read%tools/servercheck.py%s/if bare is None or (bare\.strip() != b"true" and (up is None or up\.strip())):/if bare is None:/%AG-283.6%caught
+server-check-no-verdict-passes%tools/check-servers.sh%s/\*) cannot 'the program ended without a verdict' ;;/*) exit 0 ;;/%AG-283.6%caught
+server-check-git-environment-kept%tools/servercheck.py%s/ if not key\.startswith("GIT_")}/}/%AG-283.6%caught
+server-check-refused-config-passes%tools/check-servers.sh%s/cannot "the commit's configuration is refused: \${refusal\/\/"\$T\/config\/"\/}"/:/%AG-283.7%caught
+server-check-exception-case-matters%tools/servercheck.py%s/excepted = {line\.rstrip("\\n")\.lower() for line in handle}/excepted = {line.rstrip("\\n") for line in handle}/%AG-283.7%caught
+server-check-config-link-not-followed%tools/servercheck.py%s/elif entry\[0\] == b"120000":/elif False:/%AG-283.7%caught
+config-exception-pattern-accepted%lib/command-scan.sh%s/type == "string" and test("\\\\A\[A-Za-z0-9_:-\](\[A-Za-z0-9_\.:-\]\*\[A-Za-z0-9_:-\])?\\\\z");/type == "string";/%AG-283.7%caught
+config-exception-empty-reason-accepted%lib/command-scan.sh%s/elif (\$e\.reason | type == "string" and test("\\\\S") | not)/elif ($e.reason | type == "string" | not)/%AG-283.7%caught
+config-exception-unknown-key-accepted%lib/command-scan.sh%s/keep(any(\.\[\]; \. != "name" and \. != "reason"))/keep(false)/%AG-283.7%caught
+config-exception-twice-accepted%lib/command-scan.sh%s/| \[ \.\[\] | keep(length > 1)/| [ .[] | keep(false)/%AG-283.7%caught
+config-exception-key-shown%lib/command-scan.sh%s/| "server_exceptions\[\\(\$i)\] has an unknown key" ),/| "server_exceptions[\\($i)] has an unknown key \\(.)" ),/%AG-283.7%caught
+config-exceptions-not-answered%lib/command-scan.sh%s/"OK", (\$c\.server_exceptions \/\/ \[\] | \.\[\] | \.name)/"OK"/%AG-283.7%caught
+opt-in-server-job-unwritten%tools/opt-in.sh%/^jobs:$/,/^EOF$/{/SERVER_CALL/d}%AG-283.9%caught
+opt-in-server-notice-silent%tools/opt-in.sh%s/\[ -n "\$calls_server" \] || cat <<EOF/true || cat <<EOF/%AG-283.9%caught
+opt-in-ignored-server-caller-counts%tools/opt-in.sh%s/\[ \$? -ne 1 \] || calls_server=1/calls_server=1/%AG-283.9%caught
+opt-in-commented-server-call-counts%tools/opt-in.sh%s/calls_in "\$file" "\$SERVER_CALL" >\/dev\/null 2>&1/grep -qF -- "$SERVER_CALL" "$file"/%AG-283.9%caught
+opt-in-server-check-not-advised%tools/opt-in.sh%/^  - After server-check has run once/d%AG-283.9%caught
+server-check-host-in-parentheses-unread%tools/servercheck.py%s/(?:\[?&;\]|\\()(?:host|hostaddr)/(?:[?\&;])(?:host|hostaddr)/%AG-283.2%caught
+server-check-escaped-quote-closes-an-address%tools/servercheck.py%s/(behind_backslash or token\[start - 1:start\] != "\\\\")/True/%AG-283.2%caught
+server-check-non-ascii-blank-ends-an-address%tools/servercheck.py%s/TOKEN = re\.compile(r"\[\^\\x00\\t\\n\\x0b\\x0c\\r \]{0,16384}")/TOKEN = re.compile(r"[^\\s\\x00]{0,16384}")/%AG-283.2%caught
+server-check-long-password-unread%tools/servercheck.py%s/{0,16384}")/{0,2048}")/%AG-283.2%caught
+server-check-escapes-unread%tools/servercheck.py%s/line = ENTITY\.sub(entity, ESCAPE\.sub(escaped, line))/line = ENTITY.sub(entity, line)/%AG-283.3%caught
+server-check-entities-unread%tools/servercheck.py%s/line = ENTITY\.sub(entity, ESCAPE\.sub(escaped, line))/line = ESCAPE.sub(escaped, line)/%AG-283.2%caught
+server-check-percent-unread%tools/servercheck.py%s/line = PERCENT\.sub(percent, line)/pass/%AG-283.3%caught
+server-check-percent-read-once%tools/servercheck.py%/# A link inside a link/{n;s/range(2)/range(1)/}%AG-283.2%caught
+server-check-colour-codes-unread%tools/servercheck.py%s/return ANSI\.sub(" ", line)/return line/%AG-283.3%caught
+server-check-marker-a-file-can-hold%tools/servercheck.py%s/\\ue000/\\x01/g%AG-283.3%caught
+server-check-ending-hides-a-name%tools/servercheck.py%s/")(?!\[a-z0-9\])")/")\\Z")/%AG-283.3%caught
+server-check-first-part-word-behind%tools/servercheck.py%s/r")(?!\[A-Za-z0-9\])", re\.IGNORECASE)/r")(?![A-Za-z0-9_-])", re.IGNORECASE)/%AG-283.3%caught
+server-check-neon-endpoint-unread%tools/servercheck.py%s/r"ep-\[a-z\]+-\[a-z\]+-(?:(?=\[a-z\]{0,7}\[0-9\])\[a-z0-9\]{8}|\[0-9\]{6})(?:-pooler)?"/r"(?!)"/%AG-283.3%caught
+server-check-neon-word-read-as-endpoint%tools/servercheck.py%s/(?=\[a-z\]{0,7}\[0-9\])//%AG-283.4%caught
+server-check-pooler-first-part-unread%tools/servercheck.py%s/r"|(?<!\[_-\])aws-\[0-9\]{1,2}-\[a-z\]{2}(?:-gov)?-\[a-z\]+-\[0-9\]{1,2}(?!\[_-\])"/r"|(?!)"/%AG-283.3%caught
+server-check-pooler-joined-word-found%tools/servercheck.py%s/r"|(?<!\[_-\])aws-\[0-9\]{1,2}-\[a-z\]{2}(?:-gov)?-\[a-z\]+-\[0-9\]{1,2}(?!\[_-\])"/r"|aws-[0-9]{1,2}-[a-z]{2}(?:-gov)?-[a-z]+-[0-9]{1,2}"/%AG-283.4%caught
+server-check-slots-not-marked%tools/servercheck.py%s/return MARKED\.sub(slot, line)/return line/%AG-283.4%caught
+server-check-slot-label-kept-in-a-name%tools/servercheck.py%s/return "\."\.join(label for label in name\.split("\.") if not is_hole(label))/return name/%AG-283.7%caught
+server-check-part-of-a-word-left%tools/servercheck.py%s/if covered\[n + step\] and of_a_word(text\[n\]) and of_a_word(text\[n + step\]):/if False:/%AG-283.5%caught
+server-check-findings-uncapped%tools/servercheck.py%s/for path, number, rule in places\[:MOST_PRINTED\]:/for path, number, rule in places:/%AG-283.10%caught
+config-unknown-key-shown%lib/command-scan.sh%s/else "(not shown, as it does not read as a key)" end;/else . end;/%AG-283.7%caught
+config-long-key-shown%lib/command-scan.sh%s/(\[A-Za-z\]{1,19}|/([A-Za-z]{1,}|/%AG-283.7%caught
+server-check-submodules-uncapped%tools/servercheck.py%s/for path in submodules\[:MOST_PRINTED\]:/for path in submodules:/%AG-283.10%caught
+server-check-unreadables-uncapped%tools/servercheck.py%s/for path in unreadable\[:MOST_PRINTED\]:/for path in unreadable:/%AG-283.10%caught
+server-check-next-address-not-cut%tools/servercheck.py%s/token = token\[:after\.start() - match\.end()\]/pass/%AG-283.10%caught
+server-check-backslash-run-searched-again%tools/servercheck.py%s/ESCAPE = re\.compile(r"(?<!\\\\)\\\\+(?:/ESCAPE = re.compile(r"\\\\+(?:/%AG-283.10%caught
+server-check-first-part-unread%tools/servercheck.py%s/out\.append((FIRST_PART, (match\.group()\.translate(ASCII_LOWER),)))/pass/%AG-283.3%caught
+server-check-project-id-unread%tools/servercheck.py%s/out\.append((PROJECT, (match\.group(1),)))/pass/%AG-283.3%caught
+server-check-exceptions-not-applied%tools/servercheck.py%s/findings = \[f for f in findings if not excepted\.intersection(f\[3\])\]/findings = list(findings)/%AG-283.7%caught
+server-check-html-end-tag-closes-nothing%tools/servercheck.py%s/or TAG\.match(token, start)):/or False):/%AG-283.4%caught
+server-check-line-not-decoded%tools/servercheck.py%s/read = reading(line)/read = line/%AG-283.2 AG-283.3%caught
+server-check-escaped-slash-unread%tools/servercheck.py%s/return mark$/return match.group()/%AG-283.2%caught
+server-check-slot-swallows-a-name%tools/servercheck.py%s/if address_findings(read) or hosted_findings(read, read):/if False:/%AG-283.3%caught
+server-check-tag-read-as-a-slot%tools/servercheck.py%s/return " " if first in "<\[" and match\.string\[match\.end():match\.end() + 1\]\.isalnum() else HOLE/return HOLE/%AG-283.3%caught
+server-check-company-domain-unmasked%tools/servercheck.py%s/parts\.add(labels\[-3 if second else -2\])/pass/%AG-283.5%caught
+server-check-non-ascii-name-unmasked%tools/servercheck.py%s/self\.shown = tuple({one\.encode("latin-1")\.decode("utf-8", "surrogateescape")\.lower()/self.shown = tuple({one.lower()/%AG-283.5%caught
+server-check-masking-grows-with-names%tools/servercheck.py%s/if text\[start:end\] in wanted and not (/if any(text[start:end] == one for one in wanted) and not (/%AG-283.10%caught
+server-check-written-line-not-read%tools/servercheck.py%s/for view in dict\.fromkeys((line, read)):/for view in (read,):/%AG-283.2%caught
+server-check-decoded-line-not-read%tools/servercheck.py%s/for view in dict\.fromkeys((line, read)):/for view in (line,):/%AG-283.2%caught
+server-check-joined-string-closed%tools/servercheck.py%s/and (not behind or behind in CLOSERS)/and True/%AG-283.2%caught
+server-check-apostrophe-opens-a-string%tools/servercheck.py%s/OPENS = re\.compile(r"(?<!\[A-Za-z0-9\])\[rRbBfFuU\]/OPENS = re.compile(r"[rRbBfFuU]/%AG-283.2%caught
+server-check-any-tag-text-closes%tools/servercheck.py%s/TAG = re\.compile(r"<\/\[A-Za-z\]\[A-Za-z0-9-\]\*>|<!--")/TAG = re.compile(r"<\/|<!")/%AG-283.2%caught
+server-check-interface-kept%tools/servercheck.py%s/return bare\.translate(ASCII_LOWER)/return trimmed.strip("[]").translate(ASCII_LOWER)/%AG-283.2%caught
+server-check-glued-name-read-one-way%tools/servercheck.py%s/return \[(name, \*(other for other, in written if other)) if name else (None,)/return [(name,) if name else (None,)/%AG-283.7%caught
+server-check-glued-name-not-read-behind%tools/servercheck.py%s/if before == "\\\\" and run\[:1\] in ESCAPE_LETTERS:/if False:/%AG-283.7%caught
+server-check-generic-words-hidden%tools/servercheck.py%s/if len(part) > 2 and part not in GENERIC}/if len(part) > 2}/%AG-283.5%caught
+server-check-label-hidden-inside-a-word%tools/servercheck.py%s/whole and (text\[start - 1:start\]\.isalnum() or text\[end:end + 1\]\.isalnum())/False/%AG-283.5%caught
+server-check-coded-host-not-decoded%tools/servercheck.py%s/urllib\.parse\.unquote(host, encoding="latin-1")/host/%AG-283.4%caught
+server-check-inner-slot-not-marked%tools/servercheck.py%s/MARKED\.sub(how, inner)/inner/%AG-283.4%caught
+server-check-colour-code-run-searched-again%tools/servercheck.py%s/|(?<!\\\\)\\\\+e)/|\\\\+e)/%AG-283.10%caught
+server-check-private-address-passes%tools/servercheck.py%s/return bare\.translate(ASCII_LOWER), address\.is_loopback or any(/return bare.translate(ASCII_LOWER), address.is_private or address.is_loopback or any(/%AG-283.2%caught
+server-check-loopback-fails%tools/servercheck.py%s/return bare\.translate(ASCII_LOWER), address\.is_loopback or any(/return bare.translate(ASCII_LOWER), any(/%AG-283.4%caught
+server-check-quoted-address-runs-on%tools/servercheck.py%s/if (mark == quote/if (False and mark == quote/%AG-283.4%caught
+server-check-any-quote-closes-an-address%tools/servercheck.py%s/if (mark == quote/if (mark in "\\"'`"/%AG-283.2%caught
+server-check-placeholder-instance-fails%tools/servercheck.py%s/out\.append((None if nobody else named(name),))/out.append((named(name),))/%AG-283.4%caught
+server-check-any-slot-excuses-a-hosted-name%tools/servercheck.py%s/any(is_hole(label) for label in labels\[provider\.who\])/any(is_hole(label) for label in labels)/%AG-283.4%caught
+server-check-documentation-address-punctuated%tools/servercheck.py%s/found = ip_address(host\.lstrip("\*_~")\.rstrip("\.,!?\*_~;}"))/found = ip_address(host)/%AG-283.2%caught
+server-check-non-ascii-server-lowered%tools/servercheck.py%s/host = SLOT_END\.sub("", host)\.rstrip(PUNCTUATION)\.translate(ASCII_LOWER)/host = SLOT_END.sub("", host).rstrip(PUNCTUATION).lower()/%AG-283.5%caught
+server-check-authority-with-no-port-is-whole%tools/servercheck.py%s/return bool(written) and all(SERVER\.fullmatch(part) for part in written\.split(","))/return bool(written)/%AG-283.2%caught
+server-check-first-part-word-in-front%tools/servercheck.py%s/r"(?:(?<!\[A-Za-z0-9\])|(?<=\\\\\[nrtfveb\]))(?:"/r"(?:(?<![A-Za-z0-9_-])|(?<=\\\\[nrtfveb]))(?:"/%AG-283.3%caught
+server-check-first-part-behind-an-escape-unread%tools/servercheck.py%s/r"(?:(?<!\[A-Za-z0-9\])|(?<=\\\\\[nrtfveb\]))(?:"/r"(?:(?<![A-Za-z0-9]))(?:"/%AG-283.3%caught
+server-check-project-id-word-joined%tools/servercheck.py%s/r"(?:(?<!\[A-Za-z0-9\.\])|(?<=\\\\\[nrtfveb\]))(?i:postgres)\\\.(\[a-z\]{20})(?!\[A-Za-z0-9\])")/r"(?:(?<![A-Za-z0-9_.-])|(?<=\\\\[nrtfveb]))(?i:postgres)\\.([a-z]{20})(?![A-Za-z0-9_-])")/%AG-283.3%caught
+server-check-project-id-behind-an-escape-unread%tools/servercheck.py%s/r"(?:(?<!\[A-Za-z0-9\.\])|(?<=\\\\\[nrtfveb\]))(?i:postgres)\\\.(\[a-z\]{20})(?!\[A-Za-z0-9\])")/r"(?:(?<![A-Za-z0-9.]))(?i:postgres)\\.([a-z]{20})(?![A-Za-z0-9])")/%AG-283.3%caught
+server-check-b-is-no-escape-letter%tools/servercheck.py%s/ESCAPE_LETTERS = "nrtfveb"/ESCAPE_LETTERS = "nrtfve"/%AG-283.7%caught
+server-check-reserved-first-part-fails%tools/servercheck.py%s/return \[(None,)\]/return []/%AG-283.4%caught
+server-check-providers-own-host-skipped-behind-a-letter%tools/servercheck.py%s/if len(labels) < provider\.fewest:/if len(labels) < provider.fewest or provider.is_own(labels):/%AG-283.4%caught
+server-check-whole-server-read-past%tools/servercheck.py%s/if early != head and is_done(early, head):/if False:/%AG-283.4%caught
+server-check-short-port-after-a-dotted-name%tools/servercheck.py%s/(?::(?:\[0-9\]{4,5}|port|\\ue001/(?::(?:[0-9]{1,5}|port|\\ue001/%AG-283.7%caught
+server-check-name-without-password-read-on%tools/servercheck.py%s/return not (early\[-1:\]\.isalnum() and QUOTED_NAME\.match(head, len(early)))/return False/%AG-283.4%caught
+server-check-quoted-user-name-cut%tools/servercheck.py%s/return not (early\[-1:\]\.isalnum() and QUOTED_NAME\.match(head, len(early)))/return True/%AG-283.2%caught
+server-check-pattern-front-is-a-name%tools/servercheck.py%s/any_server = "\*\." in front/any_server = False and "*." in front/%AG-283.4%caught
+server-check-wildcard-in-a-label-is-a-name%tools/servercheck.py%s/or "\*" in label//%AG-283.4%caught
+server-check-name-not-cut-at-its-end%tools/servercheck.py%s/host = NAME\.match(host\.lstrip(PUNCTUATION))\.group()/host = host.lstrip(PUNCTUATION)/%AG-283.7%caught
+server-check-bracket-not-seen%tools/servercheck.py%s/bracket = text\[at - 1\] if at and text\[at - 1\] in PARTNERS else None/bracket = None/%AG-283.4%caught
+server-check-generic-long-word-hidden%tools/servercheck.py%s/"default", "dev",/"dev",/%AG-283.5%caught
+server-check-long-part-hidden-as-a-word-only%tools/servercheck.py%s/whole = is_part and length < envcompare\.ANYWHERE_FROM/whole = is_part/%AG-283.5%caught
+server-check-path-unmasked%tools/servercheck.py%s/for c in masker\.masked(text))/for c in text)/%AG-283.5%caught
+server-check-coded-path-shown%tools/servercheck.py%s/if masker\.coded(text):/if False:/%AG-283.5%caught
+server-check-coded-path-asked-after-masking%tools/servercheck.py%s/if masker\.coded(text):/if masker.coded(masker.masked(text)):/%AG-283.5%caught
+server-check-literal-path-hidden-as-coded%tools/servercheck.py%s/return spelled != written and next(/return next(/%AG-283.5%caught
+server-check-query-host-unread%tools/servercheck.py%s/for match in QUERY_HOST\.finditer(framed):/for match in ():/%AG-283.2%caught
+server-check-query-host-of-a-later-value-read%tools/servercheck.py%s/for match in QUERY_HOST\.finditer(framed):/for match in QUERY_HOST.finditer(token):/%AG-283.4%caught
+server-check-leading-bracket-ends-an-address%tools/servercheck.py%s/token = token\.lstrip("<\\"'`")/token = token/%AG-283.2%caught
+server-check-round-bracket-kept-on-a-server%tools/servercheck.py%s/address = framed\.lstrip("(")/address = framed/%AG-283.2%caught
+server-check-slot-behind-a-server-kept%tools/servercheck.py%s/SLOT_END = re\.compile(r"(?<=\[\^\.\\ue000\])\\ue000\[\^\.\]\*\\Z")/SLOT_END = re.compile(r"(?!)")/%AG-283.7%caught
+server-check-slot-inside-a-label-cuts-the-name%tools/servercheck.py%s/SLOT_END = re\.compile(r"(?<=\[\^\.\\ue000\])\\ue000\[\^\.\]\*\\Z")/SLOT_END = re.compile(r"(?<=[^.\\ue000])\\ue000+(?![.\\ue000]).*")/%AG-283.7%caught
+server-check-split-password-unread%tools/servercheck.py%s/out\.extend(servers(authority_of(written\[written\.rfind("@") + 1:\])))/pass/%AG-283.2%caught
+server-check-front-reading-dropped%tools/servercheck.py%s/out = \[part for reading in (early, head) if is_whole(reading) for part in servers(reading)\]/out = [part for reading in (head,) if is_whole(reading) for part in servers(reading)]/%AG-283.2%caught
+server-check-head-reading-dropped%tools/servercheck.py%s/out = \[part for reading in (early, head) if is_whole(reading) for part in servers(reading)\]/out = [part for reading in (early,) if is_whole(reading) for part in servers(reading)]/%AG-283.2%caught
+server-check-no-reading-of-what-is-no-whole-server%tools/servercheck.py%s/            out = servers(early)/            pass/%AG-283.2%caught
+server-check-half-a-user-and-password-is-a-server%tools/servercheck.py%s/if not out and not half:/if not out:/%AG-283.4%caught
+server-check-list-comma-reads-as-half%tools/servercheck.py%s/not is_whole(early\.rstrip(","))/True/%AG-283.2%caught
+server-check-junk-port-alone-unread%tools/servercheck.py%s/and "@" in written)/and True)/%AG-283.2%caught
+server-check-authority-never-whole%tools/servercheck.py%s/elif early == head and is_whole(head):/elif False:/%AG-283.4%caught
+server-check-empty-list-item-not-allowed%tools/servercheck.py%s/written = written\.rstrip(",")/pass/%AG-283.4%caught
+server-check-userinfo-tested-as-a-server%tools/servercheck.py%s/for part in early\.rpartition("@")\[2\]\.rstrip(",\.")\.split(","))/for part in early.rstrip(",.").split(","))/%AG-283.4%caught
+server-check-punctuated-server-not-whole%tools/servercheck.py%s/for part in early\.rpartition("@")\[2\]\.rstrip(",\.")\.split(","))/for part in early.rpartition("@")[2].split(","))/%AG-283.4%caught
+server-check-database-port-not-read%tools/servercheck.py%s/|\[\\w-\]+:(?:" + PORTS + r")\\ue000\*",/",/%AG-283.4%caught
+server-check-slotted-password-with-a-quote-cut%tools/servercheck.py%s/bool(SLOTTED\.fullmatch(part)) and not quoted/bool(SLOTTED.fullmatch(part))/%AG-283.2%caught
+server-check-unfilled-host-and-port-read-on%tools/servercheck.py%s/bool(SLOTTED\.fullmatch(part)) and not quoted/False/%AG-283.4%caught
+server-check-plain-name-with-a-slot-port-read-on%tools/servercheck.py%s/|\[\\w\.\\x80-\\xff\\ue000-\]+:\\ue001\\ue000\*//%AG-283.4%caught
+server-check-slot-in-a-dotted-label-not-whole%tools/servercheck.py%s/\[\\w\\x80-\\xff\\ue000-\]+(?:\\\.\[\\w\\x80-\\xff\\ue000-\]+)+/[\\w\\x80-\\xff-]+(?:\\.[\\w\\x80-\\xff-]+)+/%AG-283.4%caught
+server-check-non-ascii-name-not-a-server%tools/servercheck.py%s/\*\\x80-\\xff\\ue000-\]+)(?::/*\\ue000-]+)(?::/%AG-283.4%caught
+server-check-bracket-partner-closes-nothing%tools/servercheck.py%s/or mark == PARTNERS\.get(bracket) and (not behind or behind in BRACKET_CLOSERS)/or False/%AG-283.4%caught
+server-check-wildcard-takes-the-instance%tools/servercheck.py%s/or any_server and all(is_shared(label) for label in labels))/or any_server)/%AG-283.3%caught
+server-check-template-brace-with-a-quote-unread%tools/servercheck.py%s/:\/\/)\[\^{}\\n@\]{0,200}\\}/:\/\/)[^{}\\n\\"'\/@]{0,200}\\}/%AG-283.2%caught
+server-check-percent-brace-unread%tools/servercheck.py%s/\[.#\]?\\{/\\{/%AG-283.2%caught
+server-check-double-bracket-unread%tools/servercheck.py%s/|\\\[\\\[\[\^\\\[\\\]\\n\]{0,60}\\\]\\\]//%AG-283.2%caught
+server-check-brace-slot-takes-an-address%tools/servercheck.py%s/(?!\[\^{}\\n\]{0,200}:\/\/)//%AG-283.2%caught
+server-check-brace-slot-takes-an-at%tools/servercheck.py%s/|\\\$\\{\[\^{}\\n@\]{0,200}\\}/|\\$\\{[^{}\\n]{0,200}\\}/%AG-283.2%caught
+server-check-shared-cell-not-read%tools/servercheck.py%s/c-?\[0-9\]+|//%AG-283.4%caught
+server-check-shared-letter-not-read%tools/servercheck.py%s/\[a-z\]|connect/connect/%AG-283.4%caught
+server-check-shared-service-word-not-read%tools/servercheck.py%s/|connect|/|/%AG-283.4%caught
+server-check-shared-short-region-not-read%tools/servercheck.py%s/|(?:use|usw|euw|euc|apne|apse|aps|sae|cac)\[0-9\]//%AG-283.4%caught
+server-check-shared-direction-region-not-read%tools/servercheck.py%s/|(?:us|eu|ap|sa|ca|me|af)-(?:/|(?:no)-(?:/%AG-283.4%caught
+server-check-shared-redns-not-read%tools/servercheck.py%s/|redns//%AG-283.4%caught
+server-check-shared-cloud-region-not-read%tools/servercheck.py%s/"|(?:aws|gcp|azure)-(\.+)")/"")/%AG-283.4%caught
+server-check-any-cloud-word-is-shared%tools/servercheck.py%s/return is_region(label) or bool(found) and (not found\.group(1) or is_region(found\.group(1)))/return is_region(label) or bool(found)/%AG-283.3%caught
+server-check-tag-keyword-behind-a-blank-unread%tools/servercheck.py%s/\[-~\\s\]\*(?:\[#\/\^!>\]/[-~]*(?:[#\/^!>]/%AG-283.3%caught
+server-check-tag-if-unlisted%tools/servercheck.py%s/KEYWORDS = r"if|/KEYWORDS = r"/%AG-283.3%caught
+server-check-endpoint-read-as-a-tag%tools/servercheck.py%s/end(?:if|for|with|block|macro|call|filter|raw|set|unless|each)?"/end\\w*"/%AG-283.4%caught
+server-check-tag-before-a-name-is-a-slot%tools/servercheck.py%/^def name_slot/,+9s/if TAGGED\.match(match\.string, match\.start()):/if False:/%AG-283.3%caught
+server-check-tag-between-servers-joins-them%tools/servercheck.py%s/return ","$/return HOLE/%AG-283.2%caught
+server-check-quoted-fallback-unread%tools/servercheck.py%s/out = QUOTED_FALLBACK\.findall(text)/out = []/%AG-283.2%caught
+server-check-bare-fallback-unread%tools/servercheck.py%s/bare = BARE_FALLBACK\.match(text)/bare = None/%AG-283.2%caught
+server-check-reference-namespace-read-as-default%tools/servercheck.py%s/(?!(?:oc\\\.env|env|self|opt|ssm|file|cf|sls|aws|sys|var|param):)/(?!env:)/%AG-283.4%caught
+server-check-colon-outside-a-variable-read-as-default%tools/servercheck.py%s/r"\\\$\\{(?:(?:oc/r"\\$?\\{(?:(?:oc/%AG-283.4%caught
+server-check-listed-names-unread%tools/servercheck.py%s/if LISTED\.fullmatch(text):/if False:/%AG-283.2%caught
+server-check-call-read-as-a-fallback%tools/servercheck.py%s/(?!\[\\w\.\\\[(-\])"/"/%AG-283.4%caught
+server-check-any-slot-is-a-port%tools/servercheck.py%s/and PORT_NAMED\.search(text):/and text:/%AG-283.2%caught
+server-check-port-slot-is-no-port%tools/servercheck.py%s/return PORT_HOLE/return HOLE/%AG-283.4%caught
+server-check-long-brace-slot-unread%tools/servercheck.py%/^MARKED = /,+2s/{0,200}/{0,80}/g%AG-283.2%caught
+server-check-slot-glued-to-a-port-unread%tools/servercheck.py%s/(?::(?:(?:\[0-9\]+|port|\\ue001)\\ue000\*|\\ue000+))?/(?::(?:[0-9]+|port|\\ue001|\\ue000))?/%AG-283.2%caught
+server-check-slot-glued-to-a-database-port-read-on%tools/servercheck.py%s/|\[\\w-\]+:(?:" + PORTS + r")\\ue000\*",/|[\\w-]+:(?:" + PORTS + r")",/%AG-283.4%caught
+server-check-slot-glued-to-a-port-behind-a-slot-read-on%tools/servercheck.py%/^SLOTTED = /,+1s/ue001)\\ue000\*)?/ue001))?/%AG-283.4%caught
+server-check-fallback-behind-else-unread%tools/servercheck.py%/^QUOTED_FALLBACK = /s/|\\belse\\b//%AG-283.2%caught
+server-check-fallback-in-backticks-unread%tools/servercheck.py%/^QUOTED_FALLBACK = /s/`\]" + FALLBACK/]" + FALLBACK/%AG-283.2%caught
+server-check-brace-read-by-a-backtracking-pattern%tools/servercheck.py%/^def name_slot/,+9s/if TAGGED\.match(match\.string, match\.start()):/if TAGGED.match(match.string, match.start()) or re.fullmatch(r"\\{a(?::|.(?<=:))*@", match.group()):/%AG-283.10%caught
+server-check-tag-statement-unread%tools/servercheck.py%s/r"\\{\[.#\]"/r"\\{#"/%AG-283.3%caught
+server-check-tag-comment-of-jinja-unread%tools/servercheck.py%s/r"\\{\[.#\]"/r"\\{\\x25"/%AG-283.3%caught
+server-check-tag-section-marks-unread%tools/servercheck.py%s/(?:\[#\/\^!>\]|/(?:#|/%AG-283.3%caught
+server-check-tag-behind-a-dollar-unread%tools/servercheck.py%s/r"|\\\$?\\{\\{/r"|\\{\\{/%AG-283.3%caught
+server-check-tag-object-unread%tools/servercheck.py%s/)\\s\*:"/)\\s*@:"/%AG-283.3%caught
+server-check-tag-counter-unread%tools/servercheck.py%s/r"|(?:\\{\[0-9\]+,/r"|(?:\\{@[0-9]+,/%AG-283.3%caught
+server-check-slot-inside-a-tag-not-marked%tools/servercheck.py%s/return marked_inside(match\.group(), name_slot)/return match.group()/%AG-283.4%caught
+server-check-word-port-read-as-a-slot%tools/servercheck.py%s/:\\ue001\\ue000\*|host:port"/:(?:\\ue001|port)\\ue000*|host:port"/%AG-283.2%caught
+server-check-words-host-port-read-on%tools/servercheck.py%s/|host:port", re\.IGNORECASE)/", re.IGNORECASE)/%AG-283.4%caught
+server-check-port-slot-not-a-server%tools/servercheck.py%s/(?:(?:\[0-9\]+|port|\\ue001)\\ue000\*|/(?:(?:[0-9]+|port)\\ue000*|/%AG-283.4%caught
+server-check-env-default-without-quotes-unread%tools/servercheck.py%s/(?:(?:oc\\\.)?env:\[/(?:env@[/%AG-283.2%caught
+server-check-counter-of-one-number-read-anywhere%tools/servercheck.py%s/(?<=\[\\\])\])//%AG-283.4%caught
+server-check-counter-behind-a-bracket-unread%tools/servercheck.py%s/(?<=\[\\\])\])/(?<=@)/%AG-283.3%caught
+server-check-counter-inside-a-label-cuts-it%tools/servercheck.py%s/(?!\[\\w-\])")/")/%AG-283.4%caught
+server-check-tag-elseif-unlisted%tools/servercheck.py%s/|elseif|/|/%AG-283.3%caught
+server-check-tag-partial-unread%tools/servercheck.py%s/(?:\[#\/\^!>\]/(?:[#\/^!]/%AG-283.3%caught
+server-check-env-default-with-a-colon-unread%tools/servercheck.py%s/(?:,|:\[-=?\]?)/,/%AG-283.2%caught
+server-check-oc-env-default-unread%tools/servercheck.py%s/(?:(?:oc\\\.)?env:/(?:env:/%AG-283.2%caught
+server-check-list-default-read-as-one-item%tools/servercheck.py%s/\.rstrip("}")\.split(","))/.rstrip("}").split(";"))/%AG-283.2%caught
+server-check-port-marker-in-a-host-kept%tools/servercheck.py%s/part\.replace(PORT_HOLE, HOLE)/part/%AG-283.4%caught
 selftest-anchor-that-matches-nothing%lib/command-scan.sh%s/CS_NO_SUCH_VARIABLE_IS_DEFINED_HERE/x/%FR-4%did-not-apply
 selftest-registered-against-the-wrong-requirement%lib/command-scan.sh%/^CS_WRAP_OPTION_WORDS=/s/nohup|//%GH-100%survived
+env-gh-nothing-compared%env-guard/ghtext.py%s/^    for folder in folders_of(line, cwd):$/    for folder in []:/%AG-284.1 AG-284.2 AG-284.3 AG-284.5%caught
+env-gh-inline-text-not-taken%env-guard/ghtext.py%s/^            self\.pieces\.append(Piece(label, value))$/            pass/%AG-284.1%caught
+env-gh-create-title-not-text%env-guard/ghtext.py%s/^        0, text="t\/title b\/body", file="F\/body-file T\/template -\/recover"/        0, text="b\/body", file="F\/body-file T\/template -\/recover"/%AG-284.1%caught
+env-gh-file-text-not-read%env-guard/ghtext.py%s/^            texts\.append((candidate, data\.decode("utf-8", "surrogateescape")))$/            texts.append((candidate, ""))/%AG-284.2%caught
+env-gh-template-not-looked-for%env-guard/ghtext.py%s/^                folders = self\.template_folders() if name == "template" else ()$/                folders = ()/%AG-284.2%caught
+env-gh-path-with-a-value-shown%env-guard/ghtext.py%s/^            where += " " + (HIDDEN_PATH if piece in hidden else piece\.path)$/            where += " " + piece.path/%AG-284.2%caught
+env-gh-standard-input-text-dropped%env-guard/ghtext.py%s/^            self\.pieces\.append(Piece(label, text, numbered=True))$/            pass/%AG-284.3%caught
+env-gh-heredoc-substitution-unread%env-guard/shellread.py%s/^            return here_text(self\.commands)$/            return None/%AG-284.3%caught
+env-gh-unwritten-value-permitted%env-guard/ghtext.py%s/^            self\.unwritten("the value of " + label, option)$/            pass/%AG-284.4%caught
+env-gh-cd-does-not-unsettle-a-path%env-guard/shellread.py%s/^        return joined(folder, word, self\.home), written and (absolute or not moved)$/        return joined(folder, word, self.home), written/%AG-284.4%caught
+env-gh-missing-file-permitted%env-guard/ghtext.py%s/^            return self\.problem("the file .s names is missing.*$/            return None/%AG-284.4%caught
+env-gh-special-file-read%env-guard/ghtext.py%s/^                if not stat\.S_ISREG(os\.fstat(handle)\.st_mode):$/                if False:/%AG-284.4%caught
+env-gh-editor-permitted%env-guard/ghtext.py%s/^            elif kind == "editor":$/            elif kind == "editor-never":/%AG-284.4%caught
+env-gh-xargs-permitted%env-guard/ghtext.py%s/^            self\.problem("xargs or parallel adds arguments/            str("xargs or parallel adds arguments/%AG-284.4%caught
+env-gh-option-before-subcommand-permitted%env-guard/ghtext.py%s/^                    if any(w\.value() is None or w\.value() in WRITING_WORDS for w in args\[at:\]):$/                    if False:/%AG-284.4%caught
+env-gh-variable-number-field-refused%env-guard/ghtext.py%s/^        if value\.value() is None and not_text(key):$/        if False:/%AG-284.4%caught
+env-gh-variable-text-field-permitted%env-guard/ghtext.py%s/^        if value\.value() is None and not_text(key):$/        if value.value() is None:/%AG-284.4%caught
+env-gh-same-call-write-not-looked-for%env-guard/ghtext.py%s/^        written = self\.written_here(path)$/        written = []/%AG-284.5%caught
+env-gh-unknown-writer-not-suspected%env-guard/ghtext.py%s/^            elif invocation\.name not in ("git", "gh") and not only_reads(invocation) \\$/            elif False and not only_reads(invocation) \\/%AG-284.5%caught
+env-gh-redirect-not-a-write%env-guard/ghtext.py%s/^        target = redirect\.writes()$/        target = None/%AG-284.5%caught
+env-gh-api-read-compared%env-guard/ghtext.py%s/^        if method in ("GET", "HEAD"):$/        if method == "NONE":/%AG-284.6%caught
+env-gh-graphql-query-taken-as-write%env-guard/ghtext.py%s/^        if endpoint\.shape()\.strip("\/") == "graphql" and not self\.mutates(fields, inputs):$/        if False:/%AG-284.6%caught
+env-gh-wrapper-permitted%no-env-value-in-gh.sh%s/^       0) WRAPPED=--wrapped ;;$/       0) ;;/%AG-284.15%caught
+env-gh-substituted-commands-not-read%env-guard/shellread.py%s/^                self\.commands\.append(command)$/                self.commands.append(command) if not command.scope else None/%AG-284.1%caught
+env-gh-prefix-words-not-stripped%env-guard/shellread.py%s/^        if name in words\.options or name in words\.operands or name in MORE_WRAPPERS:$/        if False:/%AG-284.1 AG-284.7%caught
+env-gh-control-words-not-stripped%env-guard/shellread.py%s/^        if not first\.quoted() and words\.control\.match(first\.shape()):$/        if False:/%AG-284.1 AG-284.7%caught
+env-gh-traced%no-env-value-in-gh.sh%s/^set +x$/:/%AG-284.14%caught
+env-gh-traceback-shown%env-guard/ghtext.py%s/^    except BaseException as error:$/    except KeyboardInterrupt as error:/%AG-284.14%caught
+env-gh-finding-quotes-the-text%env-guard/ghtext.py%s/^        entry = "  .s: .s" . (where, name)$/        entry = "  " + where + name + piece.text/%AG-284.14%caught
+env-gh-settings-folder-not-passed%env-guard/envcompare.py%s/^    if len(argv) == 3 and argv\[1\] == "--settings":$/    if len(argv) == 3 and argv[1] == "--settings-no":/%AG-284.1%caught
+env-gh-missing-comparison-not-asked%env-guard/ghtext.py%s/^    if not os\.path\.isfile(program):$/    if False:/%AG-284.11%caught
+env-gh-failed-comparison-permitted%env-guard/ghtext.py%s/^    raise Refused("the comparison program failed.*$/    return [], set()/%AG-284.11%caught
+env-gh-cannot-check-permitted%env-guard/ghtext.py%s/^        raise Refused(\*\["it could not check.*$/        return [], set()/%AG-284.11%caught
+env-gh-missing-guard-program-permitted%no-env-value-in-gh.sh%s/^\[ -r "$PROGRAM" \] || unreadable "env-guard\/ghtext\.py is missing from the plugin"$/[ -r "$PROGRAM" ] || exit 0/%AG-284.11%caught
+env-gh-limit-past-the-kill%env-guard/ghtext.py%s/^LIMIT = 20$/LIMIT = 40/%AG-284.12%caught
+env-gh-never-set-up-refused%env-guard/ghtext.py%s/^    if standing == "never":$/    if standing == "no":/%AG-284.13%caught
+env-gh-missing-settings-read-as-never%env-guard/ghtext.py%s/^    if os\.path\.lexists(os\.path\.join(folder, "hooks")):$/    if False:/%AG-284.13 AG-284.17%caught
+env-gh-installed-hookspath-read-as-never%env-guard/ghtext.py%s/^    if asked\.returncode == 1:$/    if asked.returncode in (0, 1):/%AG-284.13 AG-284.17%caught
+env-report-silent-on-never-set-up%report-stale-branches.sh%s/^  never) echo "gh text: NOT COMPARED.*$/  never) ;;/%AG-284.17%caught
+env-words-kept-when-a-list-is-broken%lib/command-scan.sh%s/^  unset -f cs_split cs_words$/  unset -f cs_split/%AG-284.16%caught
+env-gh-load-guard-short%no-env-value-in-gh.sh%s/^   || ! command -v cs_words >\/dev\/null 2>&1; then$/; then/%AG-284.16%caught
+env-bypass-load-guard-short%no-git-hook-off.sh%s/^   || ! command -v cs_words >\/dev\/null 2>&1; then$/; then/%AG-284.16%caught
+env-bypass-no-verify-permitted%env-guard/hookoff.py%s/^            if len(name) >= NO_VERIFY\[sub\] and "no-verify"\.startswith(name):$/            if False:/%AG-284.7%caught
+env-bypass-short-n-permitted%env-guard/hookoff.py%s/^                if letter == "n" and sub in NO_VERIFY_SHORT:$/                if False:/%AG-284.7%caught
+env-bypass-n-refused-on-push-and-merge%env-guard/hookoff.py%s/^NO_VERIFY_SHORT = ("commit", "am")$/NO_VERIFY_SHORT = ("commit", "am", "push", "merge")/%AG-284.7%caught
+env-bypass-message-read-as-options%env-guard/hookoff.py%/^                if letter in VALUED\[sub\]:$/{n;s/^.*$/                    skip = False/}%AG-284.7%caught
+env-bypass-config-key-case-kept%env-guard/hookoff.py%s/^    return value is None or value\.lower() == KEY$/    return value is None or value == KEY/%AG-284.8%caught
+env-bypass-command-line-key-case-kept%env-guard/hookoff.py%s/^        return key\.lower() == KEY$/        return key == KEY/%AG-284.8%caught
+env-bypass-config-writes-permitted%env-guard/hookoff.py%s/^    writes = actions & CONFIG_WRITES or len(positionals) > 1$/    writes = False/%AG-284.8%caught
+env-bypass-config-reads-refused%env-guard/hookoff.py%s/or len(positionals) > 1$/or len(positionals) > 0/%AG-284.8%caught
+env-bypass-section-changes-permitted%env-guard/hookoff.py%s/^    if actions & CONFIG_SECTIONS:$/    if False:/%AG-284.8%caught
+env-bypass-config-edit-permitted%env-guard/hookoff.py%s/^    if "edit" in actions:$/    if False:/%AG-284.8%caught
+env-bypass-environment-variables-permitted%env-guard/hookoff.py%s/^        return names_the_key(value)$/        return False/%AG-284.8%caught
+env-bypass-hidden-config-permitted%env-guard/hookoff.py%s/^                if environment_of(invocation) or earlier:$/                if False:/%AG-284.8%caught
+env-bypass-settings-folder-permitted%env-guard/hookoff.py%s/^    return any(names_folder(.*$/    return False/%AG-284.9%caught
+env-bypass-installer-permitted%env-guard/hookoff.py%s/^            if runs_installer(line, at, invocation, values):$/            if False:/%AG-284.9%caught
+env-bypass-cd-not-followed%env-guard/shellread.py%s/^            for target in moved_by(readings, home):$/            for target in []:/%AG-284.4 AG-284.9%caught
+env-bypass-wrapper-permitted%no-git-hook-off.sh%s/^      CARRIED=1$/      :/%AG-284.15%caught
+env-bypass-traced%no-git-hook-off.sh%s/^set +x$/:/%AG-284.14%caught
+env-edit-settings-folder-permitted%no-git-hook-off-edit.sh%s/^    \*\/\.agent-guards\/\*)$/    *\/.agent-guards-none\/*)/%AG-284.10%caught
+env-edit-git-folder-config-permitted%no-git-hook-off-edit.sh%s/^    \*\/\.git\/config|.*) return 0 ;;$/    __none__) return 0 ;;/%AG-284.10%caught
+env-edit-bare-config-permitted%no-git-hook-off-edit.sh%s/^      if \[ -f "$dir\/HEAD" \] .*$/      if false; then/%AG-284.10%caught
+env-edit-links-not-followed%no-git-hook-off-edit.sh%s/^REAL=$(resolved "$ABS")$/REAL=$ABS/%AG-284.10%caught
+env-edit-linked-user-config-permitted%no-git-hook-off-edit.sh%s/ && \[ "$path" != "$(resolved "$user")" \]//%AG-284.10%caught
+env-gh-git-taken-to-write-anywhere%env-guard/ghtext.py%s/^        return path\.startswith(os\.path\.realpath(tree) + os\.sep)$/        return True/%AG-284.5%caught
+env-gh-awk-always-a-reader%env-guard/ghtext.py%s/^        return not any(">" in word\.shape() for word in invocation\.words\[1:\])$/        return True/%AG-284.5%caught
+env-gh-indexed-field-taken-as-text%env-guard/ghtext.py%s/^    name = key\.partition("\[")\[0\]$/    name = key/%AG-284.4%caught
+env-gh-partly-written-query-refused%env-guard/ghtext.py%s/^    return shape if lead\.startswith(("{", "query")) else None$/    return None/%AG-284.4%caught
+env-bypass-naming-the-installer-runs-it%env-guard/hookoff.py%s/^    program, rest = invocation\.words\[0\], invocation\.words\[1:\]$/&\n    if any(installer(word) for word in rest): return True/%AG-284.9%caught
+env-gh-unparsed-command-permitted%env-guard/ghtext.py%s/^        raise Refused("the command could not be read:.*$/        return 0/%AG-284.4%caught
+env-gh-release-tag-and-labels-not-compared%env-guard/ghtext.py%s/^            self\.release_positionals(verb, positionals)$/            pass/%AG-284.1%caught
+env-gh-env-folder-not-followed%env-guard/shellread.py%s/options_of(r, "env", "-C", "--chdir") + /[] + /%AG-284.4%caught
+env-read-arithmetic-after-reserved-word%env-guard/shellread.py%s/^                if self\.peek(1) == "(" and not behind(command\.words, ("for",)) \\$/                if self.peek(1) == "(" and not command.words \\/%AG-284.1 AG-284.7%caught
+env-read-subshells-taken-as-arithmetic%env-guard/shellread.py%s/^            if opener == "(" and c == ")" and depth == 2 and self\.peek(1) != ")":$/            if False:/%AG-284.1 AG-284.7%caught
+env-read-dollar-bracket-unread%env-guard/shellread.py%s/^        if following == "\[":$/        if False:/%AG-284.1 AG-284.7%caught
+env-read-subscript-unread%env-guard/shellread.py%s/^            literal = \[taken for taken in \[self\.subscript()\] if taken\]$/            literal = []/%AG-284.1 AG-284.7%caught
+env-read-case-after-reserved-word%env-guard/shellread.py%s/^                rest = behind(command\.words)$/                rest = command.words/%AG-284.1 AG-284.7%caught
+env-read-for-case-taken-for-case%env-guard/shellread.py%s/^RESERVED = ("!", /RESERVED = ("for", "!", /%AG-284.1%caught
+env-read-heredoc-continuation%env-guard/shellread.py%s/^                while not quoted and stop < self\.end and .*$/                while False:/%AG-284.1 AG-284.7%caught
+env-read-array-comment%env-guard/shellread.py%s/^                    if self\.peek() == "#" and self\.text\[self\.at - 1\] in .*$/                    if False:/%AG-284.1%caught
+env-read-braces-not-expanded%env-guard/shellread.py%s/^                    command\.words\.extend(braced(word))$/                    command.words.append(word)/%AG-284.1 AG-284.7 AG-284.9%caught
+env-read-braces-unbounded%env-guard/shellread.py%s/^        if len(out) + len(left) > BRACED:$/        if False:/%AG-284.4%caught
+env-read-shell-payload-not-taken%env-guard/shellread.py%s/^    if invocation\.name not in SHELLS:$/    if True:/%AG-284.15%caught
+env-read-shell-syntax-check-judged%env-guard/shellread.py%s/^        if "n" in shape:$/        if False:/%AG-284.15%caught
+env-read-c-in-a-cluster%env-guard/shellread.py%s/^        given = given or "c" in shape$/        given = given or shape == "-c"/%AG-284.15%caught
+env-read-shell-option-value%env-guard/shellread.py%s/^        at += 2 if shape\[-1\] in "oO" else 1$/        at += 1/%AG-284.15%caught
+env-read-shell-standard-input%env-guard/shellread.py%s/^    fed = \[r\.text() or r\.body for r in invocation\.command\.redirects .*$/    fed = []/%AG-284.15%caught
+env-gh-array-permitted%env-guard/ghtext.py%/^    def subcommand/,/^    def added_arguments/s/^        if any(w\.spreads() for w in args):$/        if False:/%AG-284.4%caught
+env-gh-api-array-permitted%env-guard/ghtext.py%/^    def api(self, args):/,/^    def field_parts/s/^        if any(w\.spreads() for w in args):$/        if False:/%AG-284.4%caught
+env-gh-quoted-extra-argument-permitted%env-guard/ghtext.py%s/^        if len(positionals) > spec\["positionals"\]:$/        if len(positionals) > spec["positionals"] and dynamic:/%AG-284.4%caught
+env-gh-unquoted-argument-alone%env-guard/ghtext.py%s/^        elif dynamic and (not any(name not in ("repo", "help") for name, _, _ in options)$/        elif dynamic and (False/%AG-284.4%caught
+env-gh-unquoted-argument-after-a-number%env-guard/ghtext.py%s/^                          or spec\["positionals"\] == MANY and positionals\[0\]\.value() is not None):$/                          or False):/%AG-284.4%caught
+env-gh-api-unwritten-word-permitted%env-guard/ghtext.py%s/^        elif any(w\.splits() and all(p\.value() is None for p in w\.parts) for w in positionals):$/        elif False:/%AG-284.4%caught
+env-gh-address-value-permitted%env-guard/ghtext.py%s/^        if address_holds_text_unwritten(endpoint):$/        if False:/%AG-284.4%caught
+env-gh-address-name-refused%env-guard/ghtext.py%s/^                if unwritten and not (equals and not_text(key)):$/                if unwritten:/%AG-284.4%caught
+env-gh-asset-unwritten-permitted%env-guard/ghtext.py%s/^                elif asset\.parts\[-1\]\.value() is None:$/                elif False:/%AG-284.4%caught
+env-gh-too-large-permitted%env-guard/ghtext.py%s/^            if len(data) > FILE_LIMIT:$/            if False:/%AG-284.4%caught
+env-gh-target-pattern-not-matched%env-guard/ghtext.py%s/^        elif word\.value() is None or word\.globs():$/        elif False:/%AG-284.5%caught
+env-gh-unwritten-source-name%env-guard/ghtext.py%s/^            tail = source\.parts if source\.value() is None else \[$/            tail = [] if False else [/%AG-284.5%caught
+env-gh-folder-target-taken-as-file%env-guard/ghtext.py%s/^        if not plain\[-1\]\.shape()\.endswith("\/"):$/        if True:/%AG-284.5%caught
+env-gh-first-write-taken-as-certain%env-guard/ghtext.py%s/^        candidates = \[path\] + .*$/        if written and all(w.at < self.at for w in written):\n            return None\n&/%AG-284.5%caught
+env-gh-rewritten-file-not-explained%env-guard/ghtext.py%s/^    if any(piece\.rewritten for piece, _, _ in found):$/    if False:/%AG-284.5%caught
+env-gh-tree-change-by-gh-unseen%env-guard/ghtext.py%s/^GH_TREE_CHANGES = .*$/GH_TREE_CHANGES = () and (/%AG-284.5%caught
+env-gh-download-unseen%env-guard/ghtext.py%s/^GH_DOWNLOADS = .*$/GH_DOWNLOADS = () and (/%AG-284.5%caught
+env-gh-download-folder-ignored%env-guard/ghtext.py%s/^            folder, named = shellread\.joined(folder, word, self\.line\.home), True$/            pass/%AG-284.5%caught
+env-gh-download-single-file-ignored%env-guard/ghtext.py%s/^        if any(s in ("-O", "--output") or .*$/        if False:/%AG-284.5%caught
+env-gh-grep-o-taken-as-output%env-guard/ghtext.py%s/^        if name in NO_OUTPUT_OPTION or first in NO_OUTPUT_OPTION:$/        if False:/%AG-284.5%caught
+env-gh-payload-write-permitted%env-guard/ghtext.py%s/^    if wraps_a_write(line) or "--wrapped" in arguments \\$/    if "--wrapped" in arguments \\/%AG-284.15%caught
+env-gh-settings-folder-unreadable-read-as-never%env-guard/ghtext.py%/^    except OSError:$/{n;s/return "broken"$/return "never"/}%AG-284.13%caught
+env-gh-graphql-file-taken-as-query%env-guard/ghtext.py%s/^                    queries\.append(self\.text_of(path))$/                    queries.append("query")/%AG-284.1%caught
+env-gh-graphql-input-taken-as-query%env-guard/ghtext.py%s/^            queries\.append(self\.text_of(word))$/            queries.append("query")/%AG-284.1%caught
+env-gh-repo-before-group-unread%env-guard/ghtext.py%s/^                if shape in ("-R", "--repo", "--hostname"):$/                if False:/%AG-284.1%caught
+env-gh-alias-of-create-unread%env-guard/ghtext.py%s/^ALIASES = {"new": "create"}$/ALIASES = {}/%AG-284.1%caught
+env-gh-revert-text-not-text%env-guard/ghtext.py%s/^    ("pr", "revert"): table(1, text="t\/title b\/body", /    ("pr", "revert"): table(1, text="", /%AG-284.1%caught
+env-gh-project-item-text-not-text%env-guard/ghtext.py%s/^        0, text="-\/title -\/body -\/text",$/        0, text="-\/title",/%AG-284.1%caught
+env-gh-own-clock-permits%env-guard/ghtext.py%s/^    raise Refused("the check did not finish within .*$/    return/%AG-284.12%caught
+env-bypass-own-clock-permits%env-guard/hookoff.py%/^    except TimeoutError:$/,/return 2$/s/return 2$/return 0/%AG-284.12%caught
+env-gh-killed-check-permitted%no-env-value-in-gh.sh%s/^  \*) unreadable "the check failed or ran out of time (exit $STATUS)" ;;$/  *) exit 0 ;;/%AG-284.11%caught
+env-bypass-killed-check-permitted%no-git-hook-off.sh%s/^  \*) unreadable "the check failed or ran out of time (exit $STATUS)" ;;$/  *) exit 0 ;;/%AG-284.11%caught
+env-gh-no-python-permitted%no-env-value-in-gh.sh%s/^  unreadable "python3 is not on PATH"$/  exit 0/%AG-284.11%caught
+env-bypass-no-python-permitted%no-git-hook-off.sh%s/^  unreadable "python3 is not on PATH"$/  exit 0/%AG-284.11%caught
+env-gh-no-python-loop-read-as-never%no-env-value-in-gh.sh%s/ && \[ ! -L "$HOME\/\.agent-guards" \]//%AG-284.11%caught
+env-edit-xdg-config-permitted%no-git-hook-off-edit.sh%s/^\[ -z "${XDG_CONFIG_HOME:-}" \] .*$/:/%AG-284.10%caught
+env-edit-named-global-config-permitted%no-git-hook-off-edit.sh%s/^\[ -z "${GIT_CONFIG_GLOBAL:-}" \] .*$/:/%AG-284.10%caught
+env-bypass-commands-that-commit-unlisted%env-guard/hookoff.py%s/^COMMITS = frozenset(.*$/COMMITS = frozenset(("commit", "merge", "push"))/%AG-284.8%caught
+env-bypass-global-option-values-unskipped%env-guard/hookoff.py%s/^GLOBAL_VALUED = .*$/GLOBAL_VALUED = ("-C",)/%AG-284.7%caught
+env-bypass-folder-pattern-unmatched%env-guard/hookoff.py%s/^    if not part\.startswith("\.") or not fnmatch\.fnmatchcase(FOLDER, part):$/    if True:/%AG-284.9%caught
+env-bypass-any-dot-pattern-refused%env-guard/hookoff.py%s/^    return re\.split(.*$/    return True/%AG-284.9%caught
+env-bypass-quoted-pattern-expanded%env-guard/hookoff.py%s/^    parts = spelled(line\.path(at, word\.globbed())\[0\], values)\.split("\/")$/    parts = spelled(line.path(at, word)[0], values).split("\/")/%AG-284.9%caught
+env-bypass-clone-config-permitted%env-guard/hookoff.py%s/^            if sub == "clone" and clone_sets_the_key(args):$/            if False:/%AG-284.8%caught
+env-bypass-gh-clone-config-permitted%env-guard/hookoff.py%s/^            if invocation\.name == "gh" and gh_clone_sets_the_key(.*$/            if False:/%AG-284.8%caught
+env-bypass-clone-cluster-unread%env-guard/hookoff.py%s/^                if letter == "c":$/                if letter == "c" and index == 1:/%AG-284.8%caught
+env-bypass-clone-abbreviation-unread%env-guard/hookoff.py%s/^            if len(name) > 1 and "config"\.startswith(name):$/            if name == "config":/%AG-284.8%caught
+env-bypass-spellings-not-sent-to-the-reader%no-git-hook-off.sh%s/^carries -i "$NAMES|.*" || exit 0$/carries -i 'git|\\.agent-guards|install\\.py' || exit 0/%AG-284.8 AG-284.9%caught
+env-bypass-payload-not-judged%env-guard/hookoff.py%s/^                found += problems(inner, depth + 1, .*$/                pass/%AG-284.15%caught
+env-bypass-payload-environment-dropped%env-guard/hookoff.py%s/environment_of(invocation) + earlier)$/[])/%AG-284.15%caught
+env-gh-remove-milestone-on-pr-taken-as-valued%env-guard/ghtext.py%s/^                          switch="-\/remove-milestone"),$/                          switch=""),/%AG-284.1%caught
+env-gh-remove-milestone-on-issue-taken-as-valued%env-guard/ghtext.py%s/^        switch="-\/remove-milestone -\/remove-parent -\/remove-type"),$/        switch="-\/remove-parent -\/remove-type"),/%AG-284.1%caught
+env-gh-written-surplus-permitted%env-guard/ghtext.py%s/^        if len(positionals) > spec\["positionals"\]:$/        if len(positionals) > spec["positionals"] and any(w.value() is None for w in positionals):/%AG-284.4%caught
+env-gh-api-surplus-permitted%env-guard/ghtext.py%s/^        elif len(positionals) > 1 and not any(kind == "unknown" .*$/        elif False:/%AG-284.4%caught
+env-gh-api-unknown-value-counted-as-surplus%env-guard/ghtext.py%s/^        elif len(positionals) > 1 and not any(kind == "unknown" .*$/        elif len(positionals) > 1:/%AG-284.4%caught
+env-gh-option-as-long-value-taken%env-guard/ghtext.py%s/^                    if value is not None and reads_as_option(spec, value):$/                    if False:/%AG-284.4%caught
+env-gh-option-as-short-value-taken%env-guard/ghtext.py%s/^                            if reads_as_option(spec, value):$/                            if False:/%AG-284.4%caught
+env-gh-spaced-value-taken-as-option%env-guard/ghtext.py%s/^            and not any(c\.isspace() for c in shape))$/            )/%AG-284.4%caught
+env-gh-discussion-unread%env-guard/ghtext.py%s/^GROUPS = ("agent-task", "discussion", /GROUPS = ("agent-task", /%AG-284.1%caught
+env-gh-agent-task-unread%env-guard/ghtext.py%s/^GROUPS = ("agent-task", /GROUPS = (/%AG-284.1%caught
+env-gh-agent-task-other-names-unread%env-guard/ghtext.py%s/^GROUP_ALIASES = .*$/GROUP_ALIASES = {}/%AG-284.1%caught
+env-gh-artifact-command-unread%env-guard/ghtext.py%s/^        while at < len(args) and len(path) < (3 if path == \["issue", "artifact"\] else 2):$/        while at < len(args) and len(path) < 2:/%AG-284.1%caught
+env-gh-artifact-file-not-read%env-guard/ghtext.py%s/^                self\.artifact(word)$/                pass/%AG-284.1%caught
+env-gh-artifact-link-taken-as-file%env-guard/ghtext.py%s/^        if re\.match(r"https?:\/\/", shape):$/        if False:/%AG-284.1%caught
+env-gh-artifact-name-not-text%env-guard/ghtext.py%s/^            self\.inline("an artifact's name", .*$/            pass/%AG-284.1%caught
+env-gh-agent-task-description-not-text%env-guard/ghtext.py%s/^                self\.inline("the task description", word, "--from-file")$/                pass/%AG-284.1%caught
+env-gh-artifact-download-unseen%env-guard/ghtext.py%s/^ARTIFACT_DOWNLOAD = .*$/ARTIFACT_DOWNLOAD = ()/%AG-284.5%caught
+env-gh-compared-only-where-it-starts%env-guard/ghtext.py%s/^    for folder, _ in line\.places:$/    for folder, _ in []:/%AG-284.1%caught
+env-gh-unreadable-folder-permitted%env-guard/ghtext.py%s/^            if gh\.pieces and line\.unknown\[at\]:$/            if False:/%AG-284.4%caught
+env-gh-unreadable-folder-refuses-without-text%env-guard/ghtext.py%s/^            if gh\.pieces and line\.unknown\[at\]:$/            if line.unknown[at]:/%AG-284.4%caught
+env-read-later-absolute-move-not-settling%env-guard/shellread.py%s/^                    unknown = False$/                    pass/%AG-284.4%caught
+env-read-home-variable-folder-unread%env-guard/shellread.py%s/^        parts = parts\[1:\]$/        pass/%AG-284.4%caught
+env-read-cd-without-folder-unread%env-guard/shellread.py%s/^                targets\.append(Word(\[Part("lit", home)\]))$/                targets.append(None)/%AG-284.4%caught
+env-read-builtin-hides-the-command%env-guard/shellread.py%s/^        if name == "builtin" and len(found) > 1:$/        if False:/%AG-284.1 AG-284.8%caught
+env-read-wrapper-chain-not-followed%env-guard/shellread.py%s/^            if len(before) > taken:$/            if False:/%AG-284.1 AG-284.8%caught
+env-read-further-wrapper-options-unread%env-guard/shellread.py%s/^        options(wrapper)$/        pass/%AG-284.7%caught
+env-read-env-split-string-unread%env-guard/shellread.py%s/^            match = SPLIT_STRING\.match(word\.shape()) if wrapper == "env" else None$/            match = None/%AG-284.7 AG-284.8%caught
+env-read-env-split-string-in-cluster-unread%env-guard/shellread.py%s/^SPLIT_STRING = re\.compile(r"-\[iv0\]\*S|/SPLIT_STRING = re.compile(r"-S|/%AG-284.8%caught
+env-read-env-folder-in-further-reading%env-guard/shellread.py%s/^                        key=lambda given: .*$/                        key=len)/%AG-284.1%caught
+env-read-expansion-quote-unpaired%env-guard/shellread.py%s/^                elif c == "'":$/                elif c == "'" and not quoted:/%AG-284.8%caught
+env-read-expansion-ansi-quote-unread%env-guard/shellread.py%s/^                elif c == "\$" and self\.peek(1) == "'":$/                elif False:/%AG-284.8%caught
+env-bypass-clustered-empty-environment-unseen%env-guard/hookoff.py%s/^EMPTIES = .*$/EMPTIES = re.compile(r"-\\Z|-i\\Z|--ignore-environment\\Z")/%AG-284.8%caught
+env-bypass-clustered-unset-unseen%env-guard/hookoff.py%s/^UNSETS = .*$/UNSETS = re.compile(r"(?!)")/%AG-284.8%caught
+env-gh-folder-pattern-not-expanded%env-guard/ghtext.py%s/^        matched = \[folder\] if os\.path\.isdir(folder) else list($/        matched = [folder] or list(/%AG-284.1%caught
+env-read-tilde-name-not-expanded%env-guard/shellread.py%s/^            path = os\.path\.expanduser(path)$/            pass/%AG-284.1%caught
+env-read-previous-folder-taken-as-told%env-guard/shellread.py%s/^    if word\.tilde() and word\.shape()\.startswith("~-"):$/    if False:/%AG-284.4%caught
+env-read-pushd-rotation-taken-as-a-folder%env-guard/shellread.py%s/ and not args\[0\]\.shape()\.startswith("+")//%AG-284.4%caught
+env-read-known-wrapper-values-unused%env-guard/shellread.py%s/^        out\.insert(0, Invocation(command, found, prefixes, assignments))$/        pass/%AG-284.5%caught
+env-gh-further-reading-writes-unseen%env-guard/ghtext.py%s/^    for invocation in readings:$/    for invocation in readings[:1]:/%AG-284.5%caught
+env-gh-further-reading-tree-change-unseen%env-guard/ghtext.py%s/ for r in readings):$/ for r in readings[:1]):/%AG-284.5%caught
+env-gh-wrapped-further-reading-unasked%env-guard/ghtext.py%s/^                    for reading in found:$/                    for reading in found[:1]:/%AG-284.15%caught
+env-gh-wrapped-unreadable-subcommand-permitted%env-guard/ghtext.py%s/^                        if gh\.writing or gh\.problems:$/                        if gh.writing:/%AG-284.15%caught
+env-gh-develop-checkout-unseen%env-guard/ghtext.py%s/^GH_TREE_OPTIONS = {("issue", "develop"): .*$/GH_TREE_OPTIONS = {("issue", "develop"): r"(?!)",/%AG-284.5%caught
+env-gh-close-delete-branch-unseen%env-guard/ghtext.py%s/^                   ("pr", "close"): .*$/                   ("pr", "close"): r"(?!)",/%AG-284.5%caught
+env-gh-merge-delete-branch-unseen%env-guard/ghtext.py%s/^                   ("pr", "merge"): r"--delete-branch.*$/                   ("pr", "merge"): r"(?!)"}/%AG-284.5%caught
+env-gh-codespace-copy-unseen%env-guard/ghtext.py%s/("codespace", "cp"), //%AG-284.5%caught
+env-gh-skill-writes-unseen%env-guard/ghtext.py%s/^                   ("skill", "install"), ("skill", "update"))$/                   )/%AG-284.5%caught
+env-gh-parallel-arguments-permitted%env-guard/ghtext.py%s/in ("parallel", "xargs") for/in ("xargs",) for/%AG-284.4%caught
+env-read-parallel-not-a-wrapper%env-guard/shellread.py%s/^MORE_WRAPPERS = ("parallel",)$/MORE_WRAPPERS = ()/%AG-284.7%caught
+env-read-find-exec-unread%env-guard/shellread.py%s/^    if invocation\.name == "find":$/    if False:/%AG-284.1 AG-284.7 AG-284.9%caught
+env-read-bisect-run-unread%env-guard/shellread.py%s/^        if shapes\[at + 1:at + 2\] == \["run"\]:$/        if False:/%AG-284.7%caught
+env-read-submodule-foreach-unread%env-guard/shellread.py%s/^    if subcommand == \["submodule"\]:$/    if False:/%AG-284.7 AG-284.15%caught
+env-read-rebase-exec-unread%env-guard/shellread.py%s/^    if subcommand != \["rebase"\]:$/    if True:/%AG-284.7%caught
+env-read-parallel-template-unread%env-guard/shellread.py%s/^    if any(basename(w) == "parallel" for w in invocation\.prefixes) and " " in first\.shape():$/    if False:/%AG-284.15%caught
+env-bypass-unwritten-git-argument-permitted%env-guard/hookoff.py%s/^            if sub in NO_VERIFY and argument_unwritten(sub, args):$/            if False:/%AG-284.7%caught
+env-bypass-array-as-option-value-permitted%env-guard/hookoff.py%s/^        if word\.spreads():$/        if False:/%AG-284.7%caught
+env-bypass-long-option-value-counted%env-guard/hookoff.py%s/^            skip = not equals and len(name) > 2 and any(o\.startswith(name) for o in LONG_VALUED\[sub\])$/            skip = False/;/^def argument_unwritten/,/^def resolved/!b%AG-284.7%caught
+env-bypass-short-option-value-counted%env-guard/hookoff.py%/^def argument_unwritten/,/^def resolved/s/^                    skip = index == len(shape) - 1$/                    skip = False/%AG-284.7%caught
+env-bypass-paths-after-the-separator-counted%env-guard/hookoff.py%/^def argument_unwritten/,/^def resolved/s/^            return False$/            pass/%AG-284.7%caught
+env-bypass-assigned-folder-not-resolved%env-guard/hookoff.py%s/^        value = values\.get(match\.group(1) or match\.group(2))$/        value = None/%AG-284.9%caught
+env-bypass-backstop-dropped%env-guard/hookoff.py%s/^        if carried and shellread\.wrapper_runs(.*$/        if False:/%AG-284.15%caught
+env-gh-backstop-dropped%env-guard/ghtext.py%s/^            and shellread\.wrapper_runs(command, line, arguments\["--wrapper"\]):$/            and False:/%AG-284.15%caught
+env-read-message-heredoc-kept%env-guard/shellread.py%s/^        text = text\[:start\] + text\[end:\]$/        pass/%AG-284.3 AG-284.7%caught
+env-read-any-command-heredoc-cut%env-guard/shellread.py%s/^            if invocation\.name not in ("gh", "git"):$/            if False:/%AG-284.15%caught
+env-read-any-git-command-takes-a-message%env-guard/shellread.py%s/^    if invocation\.name == "git" and not {"commit", "tag"} & set(shapes):$/    if False:/%AG-284.15%caught
+env-read-any-gh-command-takes-a-message%env-guard/shellread.py%s/^    return any(a in MESSAGE_FILES and b == "-" .*$/    return True/%AG-284.15%caught
+env-read-attached-message-option-unread%env-guard/shellread.py%s/"--body-file=-", "--file=-", "--notes-file=-"/"--no-such=-"/%AG-284.3%caught
+env-read-field-message-unread%env-guard/shellread.py%s/shape\.endswith("=@-") or //%AG-284.3%caught
+env-read-substituted-message-kept%env-guard/shellread.py%s/^                        found += part\.commands\[0\]\.redirects$/                        pass/%AG-284.3%caught
+env-read-unquoted-heredoc-taken-as-text%env-guard/shellread.py%s/^            if quoted:$/            if True:/%AG-284.15%caught
+env-read-positions-of-another-text%env-guard/shellread.py%s/^                if self\.whole:$/                if True:/%AG-284.15%caught
+env-read-failed-wrapper-grep-permits%env-guard/shellread.py%s/^    return asked\.returncode != 1$/    return asked.returncode == 0/%AG-284.3%caught
+env-read-lone-hyphen-taken-as-a-script%env-guard/shellread.py%s/^        if shape in ("-", "--"):$/        if shape == "-":\n            return []\n        if shape == "--":/%AG-284.7%caught
+env-gh-quoted-attached-command-unseen%no-env-value-in-gh.sh%s/ "$SPACED" | grep / | grep /%AG-284.15%caught
+env-gh-escape-next-to-gh-unseen%no-env-value-in-gh.sh%s/^  || printf .*grep -qE .*gh.*$/  || false/%AG-284.15%caught
+env-gh-echo-behind-xargs-taken-as-written%env-guard/ghtext.py%s/^        if redirect\.fd in (None, 1) and not added:$/        if redirect.fd in (None, 1):/%AG-284.5%caught
+env-gh-perl-digit-hides-in-place%env-guard/ghtext.py%s/in ("sed", "perl") and any(re\.match(r"-\[A-Za-z0-9\]\*i|--in-place", a\.shape())$/in ("sed", "perl") and any(re.match(r"-[A-Za-z]*i|--in-place", a.shape())/%AG-284.5%caught
+env-bypass-perl-digit-hides-in-place%env-guard/hookoff.py%s/r"-\[A-Za-z0-9\]\*i|--in-place"/r"-[A-Za-z]*i|--in-place"/%AG-284.9%caught
+env-gh-pattern-folders-uncapped%env-guard/ghtext.py%s/^        if len(matched) > MATCHES:$/        if False:/%AG-284.4%caught
+env-bypass-assigned-variable-only-for-folders%env-guard/hookoff.py%s/^        readings = readings + assigned_readings(readings, values)$/        pass/%AG-284.7%caught
+env-bypass-assigned-value-not-split%env-guard/hookoff.py%s/^            if word\.splits() and re\.search(r"\\s", given\.shape()):$/            if False:/%AG-284.7%caught
+env-bypass-assigned-installer-not-spelled%env-guard/hookoff.py%s/^        return word is not None and spelled(line\.path(at, word)\[0\], values)\.endswith($/        return word is not None and line.path(at, word)[0].endswith(/%AG-284.9%caught
+env-bypass-variable-with-an-operator-unread%env-guard/hookoff.py%s/(?::?\[?=-\]\[^}\]\*)?//%AG-284.9%caught
+env-bypass-no-python-refuses-any-pattern%no-git-hook-off.sh%s/^  carries -i "$NAMES" || exit 0$/  :/%AG-284.11%caught
+env-bypass-no-python-folder-pattern-unseen%no-git-hook-off.sh%s/^\(NAMES=.*\)|\\\.ag\[^.*'$/\1'/%AG-284.11%caught
+env-read-foreach-options-dropped-everywhere%env-guard/shellread.py%s/^        command = list(rest\[inner\.index("foreach") + 1:\])$/        command = [w for w in rest[inner.index("foreach") + 1:] if not w.shape().startswith("-")]/%AG-284.7%caught
+env-bypass-backstop-n-wants-a-blank%no-git-hook-off.sh%s/\*n\[A-Za-z\]\*\(.*\)\[^-A-Za-z0-9_\])'/*n[A-Za-z]*\1[[:space:]])'/%AG-284.15%caught
+env-bypass-config-env-attached-permitted%env-guard/hookoff.py%s/^        elif shape\.startswith("--config-env="):$/        elif False:/%AG-284.8%caught
 MUTATIONS
 )
 

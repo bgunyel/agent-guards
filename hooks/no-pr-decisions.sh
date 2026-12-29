@@ -28,7 +28,7 @@
 # branch question -- is it THE dev-NN origin currently holds highest -- is
 # answered by reading refs/remotes/origin/dev-*, the same two lines
 # no-work-on-stale-branch.sh and report-stale-branches.sh derive that branch
-# from, so that the three files cannot disagree about which branch is active.
+# from, so that no two files can disagree about which branch is active.
 # They did: this file accepted every dev-NN string whatever refs origin held,
 # while the stale guard in the same repository refused a commit naming the
 # higher of two. Issue #144.
@@ -502,11 +502,11 @@ read_active_dev() {
 # Why the digit filter and the version sort are both load-bearing is argued once, in
 # no-work-on-stale-branch.sh's header, rather than twice here in different words
 # -- a second copy of an argument goes stale in silence when the first one is
-# corrected. The next two lines stand verbatim in that file and in
-# report-stale-branches.sh, and are written at column 0 inside this function for
-# exactly that reason: the three are compared as strings, and an indented copy is
-# a different string.
-# check-hooks.sh holds the three equal, so a change here is a change there.
+# corrected. The next two lines stand verbatim in that file, in
+# report-stale-branches.sh and in no-commit-to-main.sh, and are written at
+# column 0 inside this function for exactly that reason: the four are compared
+# as strings, and an indented copy is a different string.
+# check-hooks.sh holds the four equal, so a change here is a change there.
 DEV=$(git for-each-ref --format='%(refname:lstrip=2)' 'refs/remotes/origin/dev-*' 2>/dev/null \
       | grep -E '^origin/dev-[0-9]+$' | sort -V | tail -1)
   ACTIVE_DEV=${DEV#origin/}

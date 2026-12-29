@@ -7,9 +7,11 @@ repository adds is its own values, in `.claude/agent-guards.json` (see
 [configuration.md](configuration.md)).
 
 Some of these rules are enforced by the hooks and some are not. Where a hook
-enforces a rule, this file names it; where nothing does, it says so. The
-working policy and where a worktree branch starts are enforced by nothing, so
-an agent learns them only by reading this file.
+enforces a rule, this file names it; where nothing does, it says so. Of the
+working policy, one part is enforced: `no-commit-to-main.sh` refuses the
+commands listed under *Working policy* on a `dev-NN` branch. The rest of it, and
+where a worktree branch starts, are enforced by nothing, so an agent learns
+them only by reading this file.
 
 Issue numbers written `clause-and-effect#<n>` are from the repository these
 guards were built in, where most of the reasoning below was argued.
@@ -23,6 +25,16 @@ guards were built in, where most of the reasoning below was argued.
 * **When an agent is going to wait for a long run of a test/check suite, a review or something else, it will commit and push to its corresponding worktree branch before it hands off its work.**
 * **Unless otherwise stated, an agent should NOT wait for human approval to commit or push to its dedicated worktree branch.**
 * **Unless otherwise stated, an agent should NOT wait for human approval to post a comment on an issue related to the work it's working.**
+
+"Unless otherwise stated" does not lift the one refusal among these. With a
+`dev-NN` branch checked out, the active one or a superseded one, in the main
+checkout or in a linked worktree, `no-commit-to-main.sh` refuses `git commit`,
+`merge`, `cherry-pick`, `revert`, `rebase` and `am`, whatever an agent has been
+told. A person who wants a commit there makes it from their own terminal, or
+with `!` in the session, which no hook sees. It does not refuse `git pull`,
+which can write a merge commit, and it does not make a session work in a
+worktree of its own: in the main checkout, a commit on a branch that is neither
+`main` nor `dev-NN` passes.
 
 ## The boundary
 
@@ -46,15 +58,72 @@ once that has merged. `main` and `dev-NN` are a person's to push; on GitHub,
 pull request, which no ruleset can do for `dev-NN` while an agent acts with that
 person's credentials, since the server cannot tell the two apart. Enforced by
 `no-git-push.sh`, `no-pr-decisions.sh`, `no-commit-to-main.sh` and
-`no-work-on-stale-branch.sh`, all four built on `lib/command-scan.sh`, two of
+`no-work-on-stale-branch.sh`, all four built on `lib/command-scan.sh`, three of
 them — `no-pr-decisions.sh` for the branch a pull request's base is judged
-against, and `no-work-on-stale-branch.sh` for the branch a commit is measured
-against — reading refs that `report-stale-branches.sh` prunes for them each
-session, so that both are only as current as that session's fetch;
+against, `no-work-on-stale-branch.sh` for the branch a commit is measured
+against, and `no-commit-to-main.sh` for the base its refusal names — reading
+refs that `report-stale-branches.sh` prunes for them each session, so that each
+is only as current as that session's fetch;
 agent-guards' suite, `hooks/check-hooks.sh`, checks the boundary in both
 directions, and that this paragraph names every hook that carries it. These
 hooks see only the Bash tool, so a person's own terminal is not subject to any
 of this.
+
+## Values from `.env` files
+
+Nothing from an `.env` file leaves the computer, except the values on a list of
+exceptions that only the computer's owner edits. A git hook the owner installs
+once per computer holds commits and pushes to that (the README says how), and in
+an agent's session with this plugin two more things are refused.
+
+**A `gh` command whose text holds any part of an `.env` value**
+(`no-env-value-in-gh.sh`): the title or text of a pull request, issue, comment,
+review, release, discussion, issue artifact or agent task, closing comments and
+`gh api` writes included, and the files those options name. It is compared with
+the `.env` files of the configured folders, and of the repository the command
+starts in and of each one it moves to; after a `cd` whose target cannot be told it is
+refused. Text the guard cannot read is refused, so write it to a file
+and name the file: a variable, the output of a command, piped input, an editor,
+a path the command changes folder before, or a file the same command writes or
+may write, its target a variable or a pattern. An array, `"$@"` or an unquoted
+variable that could carry an option is refused too; quote a number held in one.
+The file's path is written out, not held in a variable. A computer where the git
+hook was never installed has nothing to compare with, and the guard permits;
+the session-start report says so.
+
+**Switching the git hook off** (`no-git-hook-off.sh` and, for `Edit` and
+`Write`, `no-git-hook-off-edit.sh`): `--no-verify`, `git commit -n` and
+`git am -n`; any change to `core.hooksPath`, on the command line, through
+`git config` or the environment; an edit of a git config file; a change to
+`~/.agent-guards` through `Edit`, `Write`, `rm`, `mv`, `cp`, `truncate`, `tee`,
+`sed -i`, `perl -i` or a `>` redirect; `git clone -c core.hooksPath=…`, which
+the new repository keeps; and running the installer. Reading the configuration and
+setting other keys are permitted. A person does the rest from their own
+terminal. This applies whether or not the computer is set up.
+
+**The limits.** Only an agent's commands in a session with the plugin are
+covered: not text typed on github.com, not `curl`, not another tool that writes
+to GitHub, and not a person's own terminal. A gist, a repository's description
+or a label's, a project's title and readme, a repository variable, the inputs of
+`gh workflow run` and the contents of a release asset are not compared. A
+command handed on by `trap` or `su -c`, or piped into a shell, is not read.
+`find` on the settings folder with `-exec` or `-delete` is not refused. A program
+in front of the command that the guards do not know as a wrapper hides it (`exec
+gh …`, `uv run gh …`, `watch git commit -n`), and so does a `gh` alias (`gh
+alias set c 'issue comment'`, then `gh c 5 --body …`). The guard on the git hook
+follows a variable the command assigns outright, not one set by `local`, `for`
+or `read`; the `gh` guard does not follow one to the command, so `GH=gh; $GH
+issue comment 5 --body …` passes it.
+`include.path`, which makes git read further config, `git pull --no-verify`, a
+git alias (`git ci -n` where `ci` is `commit`, `git config alias.ci 'commit -n'`)
+and a wrapper that changes the environment itself (`sudo -i`, `sudo -H`, `su`)
+are not refused. In the
+settings folder, `>>` is permitted, as it is onto a protected history file, and
+so is any command outside the list above, `chmod`, `ln`, `find -delete` and `dd`
+among them. A git config file is guarded against `Edit` and `Write` and the `git
+config` command, not against a shell command that rewrites it. A program that
+writes a file without the command naming it is not seen. As with the other
+guards, these stop mistakes, not adversaries.
 
 ## Where a worktree branch starts
 
@@ -131,8 +200,10 @@ last time.
 4. **A base written after a command substitution is not seen as that
    command's**, because the tokeniser cuts on its parens; name the base first.
 
-5. **Nothing guards `.claude/settings.json` or the hook files themselves.** The
-   only `Edit|Write` hook, `append-only-docs-edit.sh`, guards the folders
+5. **Nothing guards `.claude/settings.json` or the hook files themselves.** Of
+   the two `Edit|Write` hooks, `no-git-hook-off-edit.sh` guards git config files
+   and the env guard's settings folder (see *Values from `.env` files*), and
+   `append-only-docs-edit.sh` guards the folders
    `.claude/agent-guards.json` declares — wherever they stand in a path, a
    linked worktree's under `.claude/worktrees/` among them — and that file
    itself, which an agent may not edit or create
@@ -269,15 +340,18 @@ reserved act, below — so the tip an agent reads is the remote-tracking ref, wh
 the SessionStart fetch in `report-stale-branches.sh` refreshes.
 
 *Which* `dev-NN` is active is read the same way everywhere: the highest
-`refs/remotes/origin/dev-[0-9]+` by version sort. Three files derive it from that
-one pipeline — the report above, `no-work-on-stale-branch.sh`, and since
+`refs/remotes/origin/dev-[0-9]+` by version sort. Four files derive it from that
+one pipeline — the report above, `no-work-on-stale-branch.sh`, since
 clause-and-effect#144 `no-pr-decisions.sh`, which judges a pull request's base
-against it. So a session that has not fetched since a rotation reads the
+against it, and since AG-258 `no-commit-to-main.sh`, which names it as the base
+in the worktree command of a refusal. So a session that has not fetched since a rotation reads the
 superseded branch as active, and that costs a wrong verdict in BOTH directions:
 `--base dev-05` is permitted after the rotation to `dev-06`, which lands a pull
 request on the branch on its way out, and `--base dev-06` — the correct base —
 is refused. Measured in a fixture holding only the superseded ref. Only where no
 `dev-NN` ref can be read at all does the rule fall back to accepting any of them.
+A refusal of `no-commit-to-main.sh` read then names the superseded branch as the
+base of the worktree it sends an agent to.
 _Avoid_: development branch, current branch
 
 **Reserved act**:
@@ -291,16 +365,18 @@ Reserved is not a synonym for refused. The hooks refuse the ordinary spellings
 of some of these and they stop mistakes, not adversaries; others nothing refuses
 at all. `git worktree remove`, the whole of the sweep, and `git branch -d`,
 which both the sweep and a rotation end with, pass every hook and are reserved
-all the same. So do `git branch -f`, `git fetch origin dev-NN:dev-NN` and a
-fast-forward in the main checkout, each of which moves a local branch a person
-owns. Git refuses the first two while that branch is checked out anywhere, so
-they reach one that is not; the fast-forward reaches the checked-out one, and
-rewrites files with edits in progress.
+all the same. So do `git branch -f`, `git fetch origin dev-NN:dev-NN` and
+`git pull --ff-only` in the main checkout, each of which moves a local branch a
+person owns. Git refuses the first two while that branch is checked out
+anywhere, so they reach one that is not; the pull reaches the checked-out one,
+and rewrites files with edits in progress. `git merge --ff-only`, the other
+spelling of that fast-forward, is refused on a `dev-NN` branch by
+`no-commit-to-main.sh`.
 
 Nothing refuses a remote force-move or deletion of the active dev branch's ref
 at all, and the wording of this entry was one clause short of naming either
-until clause-and-effect#143 measured it. Both pass all seven registered Bash
-hooks whenever they are spelled through `gh api` rather than as a push, and
+until clause-and-effect#143 measured it. Both pass every registered Bash
+hook whenever they are spelled through `gh api` rather than as a push, and
 `dev-NN` carries no ruleset to refuse them afterwards the way a protected
 `main` does. So does a write to `origin`'s contents that advances the same ref,
 and so does a REST merge of any branch into it — an endpoint no hook names at

@@ -4,8 +4,11 @@
 # working tree with `claude --plugin-dir .`, which replaces the installed
 # release, but the files checked are the same as anyone's.
 #
-# Called by path, so the workflow and the hooks it runs are this commit's own:
-# a change to the check is tested here before any tag ships it.
+# And to its own server check (AG-283), which every repository that opts in
+# calls beside it: no file of this repository may name a real database server.
+#
+# Both are called by path, so a workflow and the code it runs are this commit's
+# own: a change to a check is tested here before any tag ships it.
 name: config
 run-name: >-
   ${{ github.event_name == 'pull_request'
@@ -28,3 +31,5 @@ concurrency:
 jobs:
   agent-guards:
     uses: ./.github/workflows/config-check.yml
+  agent-guards-servers:
+    uses: ./.github/workflows/server-check.yml

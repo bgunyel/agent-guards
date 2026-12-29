@@ -3,6 +3,9 @@
 # The boundary hooks: no-git-push.sh, no-pr-decisions.sh, no-commit-to-main.sh
 # and no-work-on-stale-branch.sh. The convention hooks: pytest-via-uv-group.sh,
 # alembic-via-uv-group.sh, append-only-docs.sh and append-only-docs-edit.sh.
+# The hooks of AG-284: no-env-value-in-gh.sh, which compares the text of a gh
+# write with the .env values, and no-git-hook-off.sh and
+# no-git-hook-off-edit.sh, which keep the env guard's git hook on.
 # The session report, report-stale-branches.sh, and the tokeniser most of them
 # source, lib/command-scan.sh. And the files that run or describe them: the
 # hooks.json that registers them, this repository's settings.json, which
@@ -33,6 +36,13 @@
 # establishes, which requirements.md and the requirements/ directory beside this
 # suite define, and a requirement
 # no check reaches points at the section of runbook.md it is verified by (#110).
+# And the env guard, the git hook a person installs once per computer: the
+# comparison program, the git side, the installer and the dispatcher under
+# env-guard/, driven against a made-up computer under the fixtures (AG-282).
+# And the server check, that no file of a commit names a real database server:
+# the check under tools/ and its program, the workflow that calls it, the
+# opt-in script's job for it, and the key it reads as configuration.md gives it
+# (AG-283).
 # The section "this suite's header names every file it checks" holds
 # this paragraph to settings.json, to the disk and to what the suite reads.
 #
@@ -730,6 +740,76 @@ done
 # them; see the load-contract section for why that question is asked in one place
 # now.
 
+# THE OPT-IN FIXTURES, what tools/opt-in.sh is driven with (AG-250); here
+# since AG-261's issue file became their second user. The helpers that drive it
+# are in the library.
+AG250="$FIXTURES/ag250"
+AG250_STUB="$AG250/stub"
+mkdir -p "$AG250_STUB"
+# The stand-in claude. It appends its arguments to $AG250_LOG, one call a line,
+# and acts on $AG250_CLAUDE: `ok` does what the real CLI does, `fail` exits 1,
+# and `no-marketplace` or `no-install` exits 0 from that command having
+# written nothing, so each of the script's two reads after the calls is asked
+# alone.
+cat > "$AG250_STUB/claude" <<'EOF'
+#!/bin/bash
+printf '%s\n' "$*" >> "$AG250_LOG"
+case "${AG250_CLAUDE:-ok}" in
+  fail)   echo "stand-in claude: failing as told" >&2; exit 1 ;;
+esac
+s=.claude/settings.json
+mkdir -p .claude
+[ -f "$s" ] || echo '{}' > "$s"
+case "$*" in
+  'plugin marketplace add bgunyel/agent-guards --scope project')
+    [ "${AG250_CLAUDE:-ok}" = no-marketplace ] && exit 0
+    jq -e '.extraKnownMarketplaces["agent-guards"]' "$s" >/dev/null && exit 0
+    f='.extraKnownMarketplaces["agent-guards"] = {source: {source: "github", repo: "bgunyel/agent-guards"}}' ;;
+  'plugin install agent-guards@agent-guards --scope project')
+    [ "${AG250_CLAUDE:-ok}" = no-install ] && exit 0
+    jq -e '.enabledPlugins["agent-guards@agent-guards"] == true' "$s" >/dev/null && exit 0
+    f='.enabledPlugins["agent-guards@agent-guards"] = true' ;;
+  *) echo "stand-in claude: not a call opt-in.sh makes: $*" >&2; exit 3 ;;
+esac
+jq "$f" "$s" > "$s.new" && mv "$s.new" "$s"
+EOF
+chmod +x "$AG250_STUB/claude"
+# The three settings rows check-config.sh prints when all pass.
+AG250_ROWS_OK='ok    settings.json declares the marketplace agent-guards, from GitHub, bgunyel/agent-guards|ok    settings.json enables agent-guards@agent-guards|ok    settings.json sets worktree.baseRef to "fresh"'
+AG250_CALLS='plugin marketplace add bgunyel/agent-guards --scope project|plugin install agent-guards@agent-guards --scope project'
+# A workflow, other than guards.yml or not, that calls config-check.yml.
+AG250_CALLER='jobs:\n  ag:\n    uses: bgunyel/agent-guards/.github/workflows/config-check.yml@agent-guards--v0.2.0\n'
+AG250_WF=.github/workflows/guards.yml
+# The stand-in git fails check-ignore for the path AG250_GIT_PATH names, with
+# AG250_GIT_STATUS, and is the real git for everything else. With
+# AG250_GIT_FORM it fails only the query whose first option that is, so the
+# second of the script's two is failed after the first has answered.
+AG250_GIT="$AG250/git-stub"
+mkdir -p "$AG250_GIT"
+cat > "$AG250_GIT/git" <<EOF
+#!/bin/bash
+if [ "\$1" = check-ignore ] && [ "\${*: -1}" = "\$AG250_GIT_PATH" ] \\
+   && case "\${AG250_GIT_FORM:-any}" in any|"\$2") true ;; *) false ;; esac; then
+  echo "stand-in git: failing as told" >&2
+  exit "\$AG250_GIT_STATUS"
+fi
+exec $(printf %q "$(command -v git)") "\$@"
+EOF
+chmod +x "$AG250_GIT/git"
+# A repository for a fixture to add as a submodule, holding a folder c.
+ag250_repo submodule-source
+mkdir "$AG250/submodule-source/c"
+touch "$AG250/submodule-source/c/keep"
+ag250_isolated git -C "$AG250/submodule-source" add -A
+ag250_commit "$AG250/submodule-source"
+# A stand-in that was not written would leave the real claude or git to answer,
+# and a source with no commit cannot be added as a submodule.
+[ -x "$AG250_STUB/claude" ] && [ -x "$AG250_GIT/git" ] \
+  && ag250_isolated git -C "$AG250/submodule-source" rev-parse -q --verify HEAD:c/keep >/dev/null || {
+  echo "the opt-in fixtures were not built; the checks against them would prove nothing" >&2
+  exit 1
+}
+
 # The library UNDER CHECK, not the one beside this file: the checks below call
 # its functions directly, and under #107's override the copy being judged is the
 # one they have to call.
@@ -940,8 +1020,8 @@ GH-107.2:2755331717:3017 GH-108.1:1735229711:765 GH-108.2:2104747290:1161
 GH-108.3:3492012368:611 GH-108.4:272803982:544 GH-108.5:450734685:1460
 GH-108.6:4185336533:1248 GH-108.7:132764282:816 GH-108.8:32710089:758
 GH-108.9:1889065276:1360 GH-108.10:1327094914:1146 GH-109.1:722393216:550
-GH-109.2:2307138995:2509 GH-109.3:655958765:398 GH-109.4:2245848118:874
-GH-109.5:1126951843:1652 GH-117:149840679:3224 GH-117.1:1575625511:1967
+GH-109.2:2307138995:2509 GH-109.3:2850634579:478 GH-109.4:2245848118:874
+GH-109.5:2036187605:1650 GH-117:149840679:3224 GH-117.1:1575625511:1967
 GH-118:2799415947:9483 GH-124:95512510:244 GH-127:705289083:213
 GH-128:3819682974:2698 GH-130:3976834831:1480 GH-130.1:2601395581:1689
 GH-130.2:2650910486:1268 GH-130.3:3706264335:2146 GH-130.4:1739224337:1217
