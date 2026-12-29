@@ -1083,6 +1083,44 @@ tok 'thousands of names, addresses and backslashes are read within a minute' 'ex
 tok 'and it says how many places it found' \
   'server check: 103 files read, 20001 found, 0 could not be read' "$(printf '%s' "$AG283_OUT" | tail -n 1)"
 
+# MANY ADDRESSES IN ONE LINE COST ABOUT WHAT THEY COST IN LINES OF THEIR OWN.
+# The limit is a ratio and not a number of seconds. A check that reads each
+# address to the end of its line took 60 s or more over the queries above on
+# most machines and less on a fast one, where nothing went red. That check is
+# quick over short lines, so what those cost says how fast the machine is.
+# CPU time and not the wall clock, for the reason GH-293.sh gives. Measured: one
+# line costs less than twice what the short ones do, and about 100 times as much
+# when each address is read to the end, so the bound of 20 is far from both.
+ag283_repo apart
+ag283_repo joined
+python3 -I -c 'import sys
+address = "redis://a?host=b" + chr(46) + "io&"
+for path, end in ((sys.argv[1], "\n"), (sys.argv[2], "")):
+    with open(path, "w") as f:
+        f.write((address + end) * 4000 + "\n")' "$AG283/apart/queries" "$AG283/joined/queries"
+ag283_commit apart
+ag283_commit joined
+ag283_cost() {  # ag283_cost <name> -- AG283_OUT, AG283_ST and AG283_MS, the check's CPU time in ms
+  local cpu TIMEFORMAT='%3U %3S'
+  { time timeout 60 bash "$HOOKS/tools/check-servers.sh" "$AG283/$1" > "$AG283/out" 2>&1; } 2> "$AG283/cpu"
+  AG283_ST=$?
+  AG283_OUT=$(< "$AG283/out")
+  cpu=$(tail -n 1 "$AG283/cpu")
+  cpu=${cpu//[!0-9 ]/}
+  AG283_MS=$(( 10#${cpu% *} + 10#${cpu#* } ))
+}
+ag283_cost apart
+AG283_APART=$AG283_MS
+tok 'four thousand addresses in lines of their own are read' \
+  'exit 1, server check: 1 files read, 4000 found, 0 could not be read' \
+  "exit $AG283_ST, $(tail -n 1 <<< "$AG283_OUT")"
+ag283_cost joined
+tok 'and so are the same ones in one line, a finding a line' \
+  'exit 1, server check: 1 files read, 1 found, 0 could not be read' \
+  "exit $AG283_ST, $(tail -n 1 <<< "$AG283_OUT")"
+tok 'which costs at most 20 times as much' 'yes' \
+  "$([ "$AG283_MS" -le "$((AG283_APART * 20))" ] && echo yes || echo "no: $AG283_MS ms of CPU, against $AG283_APART")"
+
 # A BRACE IS READ IN ONE PASS, whatever it holds. A first pattern for what a
 # slot holds tried every way of cutting a brace that it did not know: each
 # repeat below doubled the time, and twenty-odd keys of a minified script held
