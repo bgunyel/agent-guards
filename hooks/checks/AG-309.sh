@@ -505,13 +505,22 @@ a function or tokeniser variable this run start
 a command this suite called was not found, so e
 the not-found record was moved during the run a' \
   "$(sed -n 's/^  F''AIL \(.\{1,47\}\).*/\1/p' <<< "$AG309_OUT" | sed 's/ *$//')"
-# And the three that read an edited input say which one.
-holds 'the narrowed GH-205.1 check names the hand edit' "$AG309_OUT" \
-  'requirements/GH-205.1.md: not, byte for byte, its declaration in checks/GH-205.sh'
-holds 'and the legacy entry marked generated' "$AG309_OUT" \
-  'requirements/GH-61.md: a legacy entry carrying a generated field'
-holds 'and pins_bad, whose literal a partial run has, names the entry added to it' "$AG309_OUT" \
-  'GH-205.1: in INV_SCOPE, which holds the legacy entries'
+# AND THE TWO THAT READ AN EDITED INPUT NAME WHAT WAS EDITED, AND NOTHING ELSE:
+# the row is red here either way, so a narrowed check that also asked about what
+# no chosen file declared would show only in what else it named.
+ag309_got() {  # ag309_got <start of a row's label> -- what that FAIL row of the output says it got
+  awk -v row="  F""AIL $1" '
+    index($0, row) == 1 { want = 1; next }
+    want && sub(/^ +got +[|]/, "") { got = 1; want = 0 }
+    got { last = sub(/[|]$/, ""); sub(/^ +/, ""); print; if (last) exit }' <<< "$AG309_OUT"
+}
+tok 'the narrowed GH-205.1 check names the hand edit and the entry marked generated, and nothing else' \
+  "requirements/GH-205.1.md: not, byte for byte, its declaration in checks/GH-205.sh
+requirements/GH-61.md: a legacy entry carrying a generated field, which only a declared entry's file carries" \
+  "$(ag309_got 'every entry a chosen file declares')"
+tok 'and pins_bad, whose literal a partial run has, names the entry added to it and nothing else' \
+  "GH-205.1: in INV_SCOPE, which holds the legacy entries; a generated entry's variants are pinned in the issue file that declares it" \
+  "$(ag309_got 'REQUIREMENT_SHAPE and INV_SCOPE hold legacy')"
 
 # --- what the end-of-run file reads, and where it is told the kind of run -------
 # A name only a check file assigns is empty in a partial run that did not choose
