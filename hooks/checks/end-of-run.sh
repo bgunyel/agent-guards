@@ -2236,6 +2236,48 @@ OUT=$(req_fixture "$R223_AGREE")
 holds 'and refuses one that gives a field twice, as the generator refuses its declaration' "$R223_NL$OUT$R223_NL" \
   "${R223_NL}FAIL${TAB}FR-45${TAB}GH-5.1: the field text is given twice$R223_NL"
 
+echo "--- AG-309: a partial run reads every entry as a whole run does ---"
+# Every fixture of the reader above, asked both ways. A partial run's findings
+# are a whole run's without the coverage and the shape, and its matrix a whole
+# run's with the heading and the verdict of each active requirement reworded:
+# so nothing else the reader says of a partial run can differ, whichever rule it
+# is of, the ones added after this too. The two rewordings are written here,
+# apart from the program that does them.
+r309_findings() {  # r309_findings -- a whole run's findings on stdin, as a partial run has them
+  awk -F'\t' '$2 != "FR-46 FR-33" && $2 != "FR-45 FR-46"'
+}
+r309_matrix() {  # r309_matrix -- a whole run's matrix on stdin, as a partial run has it
+  awk '/^requirements matrix: / { sub(/^requirements matrix: /, "requirements matrix of a partial run: ")
+                                  sub(/ active, [0-9]+ of them covered;/, " active;") }
+       /^(US|FR|GH|AG)-[0-9.]+  active  (covered|NOT COVERED) \(/ {
+         n = $0; sub(/^[^(]*\(/, "", n); split(n, c, /[^0-9]+/)
+         sub(/  (covered|NOT COVERED) \(/, (c[1] + c[2] + c[3] > 0) ? "  asked in part (" : "  not asked in this partial run (")
+       }
+       { print }'
+}
+r309_read() {  # r309_read <mode> <fixture dir> [<partial>]
+  local ledger=$2/ledger
+  [ -f "$ledger" ] || ledger="$REQ_FIX/clean/ledger"
+  requirements_read "$1" "$2/requirements.md" "$ledger" "$REQ_FIX/clean/suite" \
+    "$REQ_FIX/clean/root" "$2/runbook.md" '37:2' "$FIX_SHAPE" "${3-}"
+}
+req AG-309.5 AG-309.6
+R309_DIFFER=
+R309_ASKED=0
+for R309_DIR in "$REQ_FIX"/*/ "$R223_AGREE/"; do
+  R309_DIR=${R309_DIR%/}
+  [ -f "$R309_DIR/requirements.md" ] || continue
+  R309_ASKED=$((R309_ASKED + 1))
+  [ "$(r309_read findings "$R309_DIR" 1)" = "$(r309_read findings "$R309_DIR" | r309_findings)" ] \
+    || R309_DIFFER+="findings:${R309_DIR##*/} "
+  [ "$(r309_read matrix "$R309_DIR" 1)" = "$(r309_read matrix "$R309_DIR" | r309_matrix)" ] \
+    || R309_DIFFER+="matrix:${R309_DIR##*/} "
+done
+tok 'over every fixture of the reader, a partial run finds and lists what a whole run does, coverage and shape aside' \
+  '' "$R309_DIFFER"
+[ "$R309_ASKED" -ge 20 ] \
+  || fail static 'only %s fixtures of the reader were asked both ways, so the check above asked too little' "$R309_ASKED"
+
 echo "--- every result goes through pass and fail ---"
 # A result printed any other way is printed and not recorded, so it covers
 # nothing and is refused for having no tag by nothing. The lines that print a

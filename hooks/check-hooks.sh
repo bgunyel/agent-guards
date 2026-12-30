@@ -448,10 +448,11 @@ MATRIX=
 SUITE_ONLY=
 SUITE_BAD=
 SUITE_NAMES=()
-# Whether the option is there is asked of each argument whole: a test of them
-# joined also matched one argument holding `--only` and a name, which then set
-# no option and ran the whole suite.
-for SUITE_ARG; do [ "$SUITE_ARG" != --only ] || SUITE_ONLY=1; done
+# An argument that begins with `--only` and is not exactly it, `--only=x` or a
+# quoted `--only x`, is read here as the option misspelt, and refused below:
+# asked only of the whole word, it set no option and, after `--matrix`, ran the
+# whole suite. A test of the arguments joined also matched a word inside one.
+for SUITE_ARG; do case $SUITE_ARG in --only*) SUITE_ONLY=1 ;; esac; done
 if [ -n "$SUITE_ONLY" ]; then
   SUITE_TAKING=
   SUITE_GIVEN=
@@ -498,6 +499,12 @@ if [ -n "$SUITE_ONLY" ]; then
   done
   SUITE_PARTIAL="$SUITE_CHOSEN $SUITE_LAST"
 fi
+# AND A COPY OF IT, which the last lines and the EXIT trap read: every check
+# file shares this shell, and one that assigned SUITE_PARTIAL would otherwise
+# turn a partial run's last line into a whole run's, or have a whole run leave
+# out the checks and still say all of them passed. The two differing fails the
+# run, at the foot of this file.
+SUITE_PARTIAL_AT_HEAD=$SUITE_PARTIAL
 # With --matrix the check lines go nowhere and the matrix is what is printed, on
 # the stdout this line keeps as fd 3. A fixture guard still speaks on stderr.
 # SUITE_OUT_FD is that stdout, for what is said of a partial run.
@@ -583,8 +590,8 @@ if [[ $SUITE_STATUS == 0 && -n $SOURCED ]] && [[ $(< "$SOURCED") != "$SOURCED_WA
   printf "%s\n" "the run ended with status 0 before every file it sources had run to its last line; the sourcing record says:" "$(< "$SOURCED")" >&2
   SUITE_STATUS=1
 fi
-if [[ -n $SUITE_PARTIAL && -z $SUITE_SAID ]]; then
-  printf "PARTIAL RUN FAILED: it ended before its verdict; chosen to run: %s\n" "$SUITE_PARTIAL" >&$SUITE_OUT_FD
+if [[ -n $SUITE_PARTIAL_AT_HEAD && -z $SUITE_SAID ]]; then
+  printf "PARTIAL RUN FAILED: it ended before its verdict; chosen to run: %s\n" "$SUITE_PARTIAL_AT_HEAD" >&$SUITE_OUT_FD
   [[ $SUITE_STATUS != 0 ]] || SUITE_STATUS=1
 fi
 rm -rf "$FIXTURES"
@@ -1293,16 +1300,17 @@ REQ=
 
 # The foot's questions, asked again after every helper has run, and then the
 # ledger, for a FAIL the first verdict did not keep. Between
-# them and the exit stand only `echo`, `[[ ]]`, `exit` and one assignment, which
-# are builtins, a keyword and no command -- unless a function shadows a builtin
+# them and the exit stand only `echo`, `[[ ]]`, `exit` and assignments, which
+# are builtins, a keyword and no commands -- unless a function shadows a builtin
 # of that name, the limit GH-204.1 names (round 6 of the review). See
 # FOOT_VERDICT_CODE.
 eval "$SOURCED_VERDICT_CODE"
 eval "$FOOT_VERDICT_CODE"
 eval "$LEDGER_VERDICT_CODE"
+[[ $SUITE_PARTIAL == "$SUITE_PARTIAL_AT_HEAD" ]] || { echo "SUITE_PARTIAL, which says what this run is, was changed during it" >&2; FAILED=1; }
 echo
-if [[ -n $SUITE_PARTIAL ]]; then
-  if [[ $FAILED -eq 0 ]]; then echo "PARTIAL RUN PASSED: $SUITE_PARTIAL"; else echo "PARTIAL RUN FAILED: $SUITE_PARTIAL"; fi
+if [[ -n $SUITE_PARTIAL_AT_HEAD ]]; then
+  if [[ $FAILED -eq 0 ]]; then echo "PARTIAL RUN PASSED: $SUITE_PARTIAL_AT_HEAD"; else echo "PARTIAL RUN FAILED: $SUITE_PARTIAL_AT_HEAD"; fi
 elif [[ $FAILED -eq 0 ]]; then echo "ALL CHECKS PASSED"; else echo "SOME CHECKS FAILED"; fi
 SUITE_SAID=1
 exit $FAILED

@@ -6,7 +6,9 @@
 # it whose check files are stubs: the real check-hooks.sh, checks/library.sh,
 # lib/ and fixtures/, and under checks/ a file for each thing asked, so that a
 # run costs the driver's prelude and nothing else. And the real suite twice,
-# with a real file chosen, for what only the real end-of-run file says.
+# with a real file chosen, for what only the real end-of-run file says: once as
+# it stands, and once a copy of it with a violation planted for each check that
+# reads the run's own state, each of which has to be red there.
 #
 # WHAT IS NOT HERE. The fixtures for the matrix and the findings of a partial
 # run are in the end-of-run file, which defines the reader they are asked of and
@@ -34,8 +36,9 @@ requirement AG-309.2 <<'REQ'
 - text: `--only` with no name, with a name that is not on the list, with a name
   given twice, or naming `library.sh` or `end-of-run.sh`, is a usage error: the
   driver exits 64, names the problem on stderr, sources no check file, and
-  prints no verdict and no matrix. So is `--only` given twice, and any other
-  argument beside `--only` that is neither `--matrix` nor a name after it.
+  prints no verdict and no matrix. So is `--only` given twice, an argument
+  that begins with `--only` and is not exactly it, and any other argument
+  beside `--only` that is neither `--matrix` nor a name after it.
 - from: AG-309
 - kind: defect-permitting
 - status: active
@@ -48,7 +51,8 @@ requirement AG-309.3 <<'REQ'
   `ALL CHECKS PASSED` nor `SOME CHECKS FAILED`, also when every file is named.
   With `--matrix` both lines are on the stdout the matrix is on. No line a
   partial run adds opens with a file name or a requirement ID, and none looks
-  like a result row.
+  like a result row. A check file that changes the variable saying what kind
+  of run this is fails the run, and a partial run's lines still say partial.
 - from: AG-309
 - kind: defect-permitting
 - status: active
@@ -83,7 +87,9 @@ REQ
 requirement AG-309.6 <<'REQ'
 - text: A check of `end-of-run.sh` that a partial run cannot answer is left out
   and named in the output, with and without `--matrix`, or narrowed to the
-  chosen files; every other check there runs unchanged. Left out: the two
+  chosen files; every other check there runs unchanged, on definitions a
+  partial run has too, and reads every requirement entry as in a whole run.
+  Left out: the two
   GH-144.4 readings of the judged record, the GH-205.1 question for a file
   nothing declares and its guard that an entry was declared, the GH-205.3
   comparison of the families' scope with the pins, the FR-46 coverage finding,
@@ -197,14 +203,59 @@ ag309_suite "$AG309/exit-0"
 ag309_stub "$AG309/exit-0" GH-2.sh 'exit 0'
 ag309_suite "$AG309/exit-3"
 ag309_stub "$AG309/exit-3" GH-2.sh 'exit 3'
+ag309_suite "$AG309/moved"
+ag309_stub "$AG309/moved" GH-2.sh 'SUITE_PARTIAL='
+ag309_stub "$AG309/moved" GH-10.sh 'SUITE_PARTIAL=x'
+ag309_suite "$AG309/silent"
+printf 'chosen_checks() { return 1; }\n' >> "$AG309/silent/checks/library.sh"
+
+# THE COPY WITH VIOLATIONS PLANTED, a whole copy of the suite with a repository
+# of its own, which the GH-144.4 readers need. Three edits to what the narrowed
+# checks and `pins_bad` read, and lines at the foot of a chosen file, one for
+# each check of the end-of-run file that reads the run's own state. The result
+# prefix and the verdict's `eval` are split here, so that this file is not what
+# the two checks that read every check file find.
+AG309_PLANTED="$AG309/planted"
+rm -rf -- "$AG309_PLANTED"
+cp -R -- "$SUITE_DIR" "$AG309_PLANTED" && git init -q "$AG309_PLANTED" || {
+  echo "the AG-309 copy to plant violations in was not made at $AG309_PLANTED; the checks against it prove nothing" >&2
+  exit 1
+}
+ag309_plant() {  # ag309_plant <sed script> <file>... -- and it has to have changed one of them
+  local script=$1 f changed=
+  shift
+  for f; do
+    cp -- "$AG309_PLANTED/$f" "$AG309/unplanted" && sed -i -e "$script" "$AG309_PLANTED/$f" \
+      && { cmp -s "$AG309/unplanted" "$AG309_PLANTED/$f" || changed=1; }
+  done
+  [ -n "$changed" ] || {
+    echo "the AG-309 plant $script changed none of $*; the checks against it prove nothing" >&2
+    exit 1
+  }
+}
+{ printf '%s\n' \
+    "REQ=; pass static 'planted, with no tag'" \
+    'req AG-309.6' \
+    "if false; then echo '  o""k   planted'; eval \"\$FOOT_VERDICT""_CODE\"; fi" \
+    'planted-command-that-is-not-there' \
+    'cp "$NOT_FOUND" "$NOT_FOUND.moved"; NOT_FOUND="$NOT_FOUND.moved"' \
+    'cp "$SUITE_PINNED" "$SUITE_PINNED.moved"; SUITE_PINNED="$SUITE_PINNED.moved"' \
+    'arms() { :; }' \
+    "section '=== planted: a heading with no row under it ==='"
+} > "$AG309/planted-lines"
+ag309_plant 's/^- from: #205$/- from: #205, edited by hand/' requirements/GH-205.1.md
+ag309_plant '$a- generated: checks/GH-61.sh' requirements/GH-61.md
+ag309_plant 's/^GH-156:transformation$/GH-156:transformation GH-205.1:none/' check-hooks.sh checks/unsplit.sh
+ag309_plant "/^sourced_to_end\$/e cat '$AG309/planted-lines'" checks/GH-205.sh
 
 # THE REAL SUITE, TWICE, started first since these are the longest, for what
 # only the real end-of-run file says: a partial run with --matrix over a file
 # that declares no entry and defines nothing the end-of-run file reads, and one
-# without it over a file that declares entries, for the narrowed checks to have
-# something to ask. Neither holds a file that would run this again.
+# without it over the copy with violations planted, whose chosen file declares
+# entries, for the narrowed checks to have something to ask. Neither holds a
+# file that would run this again.
 ag309_start real '' "$SUITE_DIR" --only AG-261.sh --matrix
-ag309_start declares '' "$SUITE_DIR" --only GH-205.sh
+ag309_start planted '' "$AG309_PLANTED" --only GH-205.sh
 ag309_start order '' "$AG309_SUITE" --only AG-1.sh GH-2.sh
 ag309_start all '' "$AG309_SUITE" --only unsplit.sh GH-2.sh GH-10.sh AG-1.sh
 ag309_start whole '' "$AG309_SUITE"
@@ -218,6 +269,8 @@ ag309_start exit-0 '' "$AG309/exit-0" --only GH-2.sh
 ag309_start exit-0-matrix '' "$AG309/exit-0" --only GH-2.sh --matrix
 ag309_start exit-0-whole '' "$AG309/exit-0"
 ag309_start exit-3 '' "$AG309/exit-3" --only GH-2.sh
+ag309_start cleared '' "$AG309/moved" --only GH-2.sh
+ag309_start set '' "$AG309/moved"
 
 ag309_take order
 req AG-309.1
@@ -287,13 +340,27 @@ ag309_refused '--only is given twice' --only GH-2.sh --only AG-1.sh
 ag309_refused '--bogus is not an option' --only GH-2.sh --bogus
 ag309_refused 'GH-10.sh does not follow --only or one of its names' --only GH-2.sh --matrix GH-10.sh
 ag309_refused 'GH-2.sh does not follow --only or one of its names' GH-2.sh --only AG-1.sh
-# Only an argument that is `--only` is the option. One that holds it and a name,
-# as a quoted command line does, is read as it was before there was an option:
-# not as a whole run that says all checks passed.
-ag309_start usage '' "$AG309_SUITE" '--only GH-2.sh'
+# The option misspelt, in either place: none of them runs the whole suite.
+ag309_refused '--only GH-2.sh is not an option' '--only GH-2.sh'
+ag309_refused '--only GH-2.sh is not an option' --matrix '--only GH-2.sh'
+ag309_refused '--only=GH-2.sh is not an option' --matrix --only=GH-2.sh
+ag309_refused '--onlyGH-2.sh is not an option' --onlyGH-2.sh
+# And a choosing that fails without saying why still refuses, rather than
+# leaving the list to run.
+ag309_start usage '' "$AG309/silent" --only GH-2.sh
 ag309_take usage
-tok 'one argument holding the option and a name is a usage error, and runs nothing' \
-  "status 64|ran |out |err $AG309_USAGE_WANT" "status $AG309_ST|ran $AG309_RAN|out $AG309_OUT|err $AG309_ERR"
+tok 'a choosing of names that fails silently is a usage error too' \
+  "status 64|ran |out |err check-hooks.sh: the names could not be held to the list; nothing was judged
+$AG309_USAGE_WANT" "status $AG309_ST|ran $AG309_RAN|out $AG309_OUT|err $AG309_ERR"
+
+# --- the variable that says what kind of run it is ----------------------------
+req AG-309.3
+ag309_take cleared
+tok 'a chosen file that clears it fails the run, whose last line still says partial' \
+  'status 1: PARTIAL RUN FAILED: GH-2.sh end-of-run.sh' "status $AG309_ST: $(ag309_last)"
+ag309_take set
+tok 'and a file that sets it in a whole run fails that run' \
+  'status 1: SOME CHECKS FAILED' "status $AG309_ST: $(ag309_last)"
 
 # --- the guards against a file that stops early -------------------------------
 req AG-309.4
@@ -328,6 +395,21 @@ tok 'one that exits with a failure keeps its status, and says the same' \
   "status 3: $AG309_EARLY" "status $AG309_ST: $(ag309_last)"
 ag309_take exit-0-whole
 lacks 'and a whole run that ends early says nothing of a partial run' "$AG309_OUT$AG309_ERR" 'PARTIAL'
+# THE TRAP'S OWN STATUS, where the sourcing record is complete and the last line
+# was not printed: no file can leave the run there, so it is asked of the code.
+ag309_trap() {  # ag309_trap <partial> <said> -- what SUITE_EXIT_CODE prints and exits with on `exit 0`
+  ( FIXTURES="$AG309/trap-scratch"; mkdir -p "$FIXTURES"
+    SOURCED="$AG309/trap-record"; printf 'x' > "$SOURCED"; SOURCED_WANT=x
+    SUITE_PARTIAL_AT_HEAD=$1 SUITE_SAID=$2 SUITE_OUT_FD=1
+    trap "$SUITE_EXIT_CODE" EXIT
+    exit 0 ) 2>&1
+  printf ' status %s' "$?"
+}
+tok 'a partial run that leaves with status 0 before its last line leaves with 1' \
+  'PARTIAL RUN FAILED: it ended before its verdict; chosen to run: a.sh
+ status 1' "$(ag309_trap a.sh '')"
+tok 'and one that has printed it, or a whole run, keeps its 0' ' status 0 status 0' \
+  "$(ag309_trap a.sh 1; ag309_trap '' '')"
 
 # --- the narrowed checks, asked of their pieces -------------------------------
 req AG-309.6
@@ -358,6 +440,9 @@ tok 'so an entry a chosen file declared and --check does not list is missing fro
   'exit 0: ' "$(chosen_listed "$AG309_SAID"$'\nexit 0' GH-7.sh)"
 tok 'where no file declares an entry, none is listed' 'exit 0: ' \
   "$(chosen_listed $'generate-requirements.sh: no issue file declares an entry\nexit 0' GH-205.sh)"
+tok 'a report with a line after its list is handed back whole, not read as ending with the list' \
+  "$AG309_SAID"$'\nanother line\nexit 0' \
+  "$(chosen_listed "$AG309_SAID"$'\nanother line\nexit 0' GH-205.sh)"
 tok 'and what is not the report of a clean check is handed back whole' \
   "$AG309_SAID"$'\nexit 1|a refusal\nexit 1' \
   "$(chosen_listed "$AG309_SAID"$'\nexit 1' GH-205.sh; printf '|'; chosen_listed $'a refusal\nexit 1' GH-205.sh)"
@@ -395,17 +480,76 @@ AG309_ENTRIES=$(( $(grep -cE '^### (US|FR)-[0-9]' "$SUITE_DIR/requirements.md") 
 tok 'and it holds one heading for every requirement, and no other line that opens as one' \
   "$AG309_ENTRIES" "$(ag309_headings | grep -c .)"
 
-ag309_take declares
+ag309_take planted
 req AG-309.6
-tok 'a partial run over a file that declares entries is green without --matrix' \
-  'status 0: PARTIAL RUN PASSED: GH-205.sh end-of-run.sh' "status $AG309_ST: $(ag309_last)"
+tok 'a partial run over a file that declares entries, with violations planted, fails' \
+  'status 1: PARTIAL RUN FAILED: GH-205.sh end-of-run.sh' "status $AG309_ST: $(ag309_last)"
 tok 'and names the same nine checks it leaves out' \
   "$(grep -F 'left out of this partial run' <<< "$AG309_REAL" | LC_ALL=C sort)" \
   "$(grep -F 'left out of this partial run' <<< "$AG309_OUT" | LC_ALL=C sort)"
-# The narrowed checks are asked, of the entries that file declares: a row of
-# each, by its label, so that neither can be dropped without this one going red.
-holds 'it asks the narrowed GH-205.1 check' "$AG309_OUT" \
-  '  o''k   every entry a chosen file declares is, byte for byte, its declaration'
-holds 'and the narrowed GH-205.2 check' "$AG309_OUT" \
-  '  o''k   generate-requirements.sh would write nothing, and lists for the chosen files'
+# EVERY ROW THAT IS RED IN IT, by the start of its label, and no other: one of
+# GH-205.sh's own, and each check of the end-of-run file that reads the run's
+# state, narrowed or unchanged. A check that stopped asking in a partial run is
+# missing from this list, and a row red on the unplanted hooks is one too many.
+tok 'and every check of the end-of-run file that reads the run is red for what was planted' \
+'and each is in the split set with the checksum
+every entry a chosen file declares is, byte for
+generate-requirements.sh would write nothing, a
+REQUIREMENT_SHAPE and INV_SCOPE hold legacy ent
+the declared and pinned records are the files t
+the only lines that print a check result are th
+a check carries no tag: planted, with no tag
+and no check file evaluates a verdict'"'"'s code ou
+every heading section wrote down has at least o
+a function or tokeniser variable this run start
+a command this suite called was not found, so e
+the not-found record was moved during the run a' \
+  "$(sed -n 's/^  F''AIL \(.\{1,47\}\).*/\1/p' <<< "$AG309_OUT" | sed 's/ *$//')"
+# And the three that read an edited input say which one.
+holds 'the narrowed GH-205.1 check names the hand edit' "$AG309_OUT" \
+  'requirements/GH-205.1.md: not, byte for byte, its declaration in checks/GH-205.sh'
+holds 'and the legacy entry marked generated' "$AG309_OUT" \
+  'requirements/GH-61.md: a legacy entry carrying a generated field'
+holds 'and pins_bad, whose literal a partial run has, names the entry added to it' "$AG309_OUT" \
+  'GH-205.1: in INV_SCOPE, which holds the legacy entries'
+
+# --- what the end-of-run file reads, and where it is told the kind of run -------
+# A name only a check file assigns is empty in a partial run that did not choose
+# that file, and a check that reads it may pass having asked nothing, as half of
+# `pins_bad` did with INV_SCOPE. So of the names the end-of-run file reads, those
+# that no file every run sources assigns are these, each read only by a check a
+# partial run leaves out. A name assigned only inside a string of one of those
+# three files reads as assigned here.
+ag309_code() { sed 's/^[[:space:]]*#.*$//' "$@"; }  # ag309_code <file>... -- without the comment lines
+ag309_unassigned() {  # ag309_unassigned <reader> <file>... -- the names <reader> reads that no <file> assigns
+  local reader=$1
+  shift
+  LC_ALL=C comm -23 \
+    <(ag309_code "$reader" | grep -oE '\$\{?[#!]?[A-Z][A-Z0-9_]{2,}' | grep -oE '[A-Z][A-Z0-9_]+' | LC_ALL=C sort -u) \
+    <(ag309_code "$@" \
+        | grep -oE "(^|[;&|({[:space:]])[A-Z][A-Z0-9_]+\+?=|(^|[[:space:]])(read|for|mapfile|declare|local)( +-[a-zA-Z]+( +'')?)*( +[A-Z][A-Z0-9_]+)+" \
+        | grep -oE '[A-Z][A-Z0-9_]+' | LC_ALL=C sort -u) \
+    | tr '\n' ' ' | sed 's/ $//'
+}
+tok 'the names the end-of-run file reads that no file every run loads assigns are those of the left-out checks' \
+  'INV_SCOPE_DERIVED MUT REQ_ACTIVE_HERE' \
+  "$(ag309_unassigned "$SUITE_DIR/checks/end-of-run.sh" "${SUITE_FILES[0]}" \
+       "$SUITE_DIR/checks/library.sh" "$SUITE_DIR/checks/end-of-run.sh")"
+# AND THE LINES THAT ASK WHAT KIND OF RUN THIS IS, as literals. The planted run
+# above holds the checks that read the run; a check over fixtures is green there
+# either way, so a new skip of one is caught here, and has to be written down
+# with the `left_out` that names it.
+tok 'the lines of the end-of-run file that ask what kind of run it is, or which files it chose, are these' \
+'if [ -z "$SUITE_PARTIAL" ]; then
+if [ -z "$SUITE_PARTIAL" ]; then
+'"'"''"'"' "$(generated_bad "$SUITE_DECLARED" "$HOOKS/requirements" "$REQUIREMENTS_LEGACY" "$REQUIREMENTS_GH_CLOSED" "$SUITE_PARTIAL")"
+if [ -z "$SUITE_PARTIAL" ]; then
+"exit 0: $R205_DECLARED_IDS" "$(chosen_listed "$R205_CHECKED" $SUITE_CHOSEN)"
+if [ -z "$SUITE_PARTIAL" ]; then
+"$SUITE_TEXT" "$REPO_ROOT" "$HOOKS/runbook.md" "$PROVENANCE_COUNTS" "$REQUIREMENT_SHAPE_HELD" "$SUITE_PARTIAL")
+if [ -n "$SUITE_PARTIAL" ]; then
+if [ -z "$SUITE_PARTIAL" ]; then
+if [ -z "$SUITE_PARTIAL" ]; then
+"$REPO_ROOT" "$HOOKS/runbook.md" "$PROVENANCE_COUNTS" "$REQUIREMENT_SHAPE_HELD" "$SUITE_PARTIAL" >&3' \
+  "$(ag309_code "$SUITE_DIR/checks/end-of-run.sh" | grep -E 'SUITE_(PARTIAL|CHOSEN|UNCHOSEN|ONLY)' | sed 's/^[[:space:]]*//')"
 sourced_to_end
