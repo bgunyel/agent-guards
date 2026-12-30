@@ -11073,10 +11073,6 @@ tok 'the seeds cover every functional requirement (FR-) with a command spelling,
 # branch before review counted them.
 # The literal, INV_SCOPE, is in the driver's prelude since AG-309, where a
 # partial run has it too.
-# One row per entry that is either in scope or carries the field: `<ID>|in|out`,
-# the `variants` keyword, and whatever follows it. An entry out of scope is
-# emitted only when it carries the field, which is how a field written on an
-# entry that has no business with it is caught rather than ignored.
 # Sorted, one space between, for a comparison that reads as a set rather than as
 # whatever order a file happens to be in. Defined above the `req` below rather
 # than between it and the check it serves: a definition sets no requirement, and

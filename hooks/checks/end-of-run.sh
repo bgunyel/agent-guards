@@ -1048,14 +1048,17 @@ OUT=$(requirements_read matrix "$REQ_FIX/clean/requirements.md" "$REQ_FIX/partia
         "$REQ_FIX/clean/suite" "$REQ_FIX/clean/root" "$REQ_FIX/clean/runbook.md" '37:2' "$FIX_SHAPE" 1)
 R309_WHOLE=$(requirements_read matrix "$REQ_FIX/clean/requirements.md" "$REQ_FIX/clean/ledger" \
         "$REQ_FIX/clean/suite" "$REQ_FIX/clean/root" "$REQ_FIX/clean/runbook.md" '37:2' "$FIX_SHAPE")
+r309_verdicts() {  # r309_verdicts -- "<ID>  <status>  <verdict>" of each heading of a matrix on stdin
+  awk '/^(US|FR|GH)-/ { id = $1; sub(/^[A-Z]+-[0-9.]+  /, ""); sub(/ \(.*/, ""); print id "  " $0 }'
+}
 holds 'the matrix of a partial run says so in its heading, and gives no covered count' \
   "${OUT%%$'\n'*}" 'requirements matrix of a partial run: 7 requirements; 5 active; 1 marked a gap; 2 check results recorded'
 tok 'every requirement keeps its heading, reading asked in part with results, not asked without, and as in a whole run when it is not active' \
-  "$(awk '/^(US|FR|GH)-/ { id = $1; sub(/^[A-Z]+-[0-9.]+  /, ""); sub(/ \(.*/, ""); print id "  " $0 }' <<< "$R309_WHOLE" \
+  "$(r309_verdicts <<< "$R309_WHOLE" \
        | sed -e 's/^\(US-1\|GH-5\.1\)  active  covered$/\1  active  asked in part/' \
              -e 's/^\([A-Z0-9.-]*\)  active  covered$/\1  active  not asked in this partial run/' \
              -e 's/^\([A-Z0-9.-]*\)  active  NOT COVERED$/\1  active  not asked in this partial run/')" \
-  "$(awk '/^(US|FR|GH)-/ { id = $1; sub(/^[A-Z]+-[0-9.]+  /, ""); sub(/ \(.*/, ""); print id "  " $0 }' <<< "$OUT")"
+  "$(r309_verdicts <<< "$OUT")"
 holds 'and a requirement with results shows its counts and its rows' \
   "$OUT" $'US-1  active  asked in part (1 refusing, 1 permitting, 0 static)\n    ok  '
 lacks 'and nothing in it says covered or uncovered' "$(grep -E '^([A-Z]+-[0-9]|requirements matrix)' <<< "$OUT")" 'covered'

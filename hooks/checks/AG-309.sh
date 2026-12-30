@@ -5,12 +5,12 @@
 # WHAT IS DRIVEN, in two ways. The driver itself, as a process, over a copy of
 # it whose check files are stubs: the real check-hooks.sh, checks/library.sh,
 # lib/ and fixtures/, and under checks/ a file for each thing asked, so that a
-# run costs the driver's prelude and nothing else. And once the real suite, with
-# a real file chosen, for what only the real end-of-run file says.
+# run costs the driver's prelude and nothing else. And the real suite twice,
+# with a real file chosen, for what only the real end-of-run file says.
 #
-# WHAT IS NOT HERE. The matrix and the findings of a partial run are asked
-# against requirements fixtures in the end-of-run file, which defines the
-# reader and is sourced after this one.
+# WHAT IS NOT HERE. The fixtures for the matrix and the findings of a partial
+# run are in the end-of-run file, which defines the reader they are asked of and
+# is sourced after this one.
 
 section "=== issue AG-309: a partial run runs the chosen files, and never passes for a whole run ==="
 
@@ -128,9 +128,9 @@ status 1: end-of-run.sh cannot be chosen: every run sources it, after the last c
 # --- the driver, over stub check files ----------------------------------------
 # AG309_SUITE is the driver and what it needs, with stubs under checks/. Each
 # stub writes its name to $AG309_LOG, which says what ran and in which order.
-# The runs are processes of their own over folders of their own, so they are
-# all started first and read afterwards: each costs the driver's prelude, and
-# one after another they would add up.
+# Each run is a process of its own with a log and outputs of its own, and only
+# reads its folder, so they are all started first and read afterwards: each
+# costs the driver's prelude, and one after another they would add up.
 AG309_SUITE="$AG309/suite"
 ag309_stub() {  # ag309_stub <suite> <name> [line]... -- checks/<name>, ending in its marker
   local f="$1/checks/$2" name=$2
@@ -198,11 +198,13 @@ ag309_stub "$AG309/exit-0" GH-2.sh 'exit 0'
 ag309_suite "$AG309/exit-3"
 ag309_stub "$AG309/exit-3" GH-2.sh 'exit 3'
 
-# THE REAL SUITE, ONCE, started first since it is the longest: a partial run
-# over a file that declares no entry and defines nothing the end-of-run file
-# reads, for what only the real end-of-run file says. It holds no file that
-# would run this again.
+# THE REAL SUITE, TWICE, started first since these are the longest, for what
+# only the real end-of-run file says: a partial run with --matrix over a file
+# that declares no entry and defines nothing the end-of-run file reads, and one
+# without it over a file that declares entries, for the narrowed checks to have
+# something to ask. Neither holds a file that would run this again.
 ag309_start real '' "$SUITE_DIR" --only AG-261.sh --matrix
+ag309_start declares '' "$SUITE_DIR" --only GH-205.sh
 ag309_start order '' "$AG309_SUITE" --only AG-1.sh GH-2.sh
 ag309_start all '' "$AG309_SUITE" --only unsplit.sh GH-2.sh GH-10.sh AG-1.sh
 ag309_start whole '' "$AG309_SUITE"
@@ -285,6 +287,13 @@ ag309_refused '--only is given twice' --only GH-2.sh --only AG-1.sh
 ag309_refused '--bogus is not an option' --only GH-2.sh --bogus
 ag309_refused 'GH-10.sh does not follow --only or one of its names' --only GH-2.sh --matrix GH-10.sh
 ag309_refused 'GH-2.sh does not follow --only or one of its names' GH-2.sh --only AG-1.sh
+# Only an argument that is `--only` is the option. One that holds it and a name,
+# as a quoted command line does, is read as it was before there was an option:
+# not as a whole run that says all checks passed.
+ag309_start usage '' "$AG309_SUITE" '--only GH-2.sh'
+ag309_take usage
+tok 'one argument holding the option and a name is a usage error, and runs nothing' \
+  "status 64|ran |out |err $AG309_USAGE_WANT" "status $AG309_ST|ran $AG309_RAN|out $AG309_OUT|err $AG309_ERR"
 
 # --- the guards against a file that stops early -------------------------------
 req AG-309.4
@@ -353,7 +362,7 @@ tok 'and what is not the report of a clean check is handed back whole' \
   "$AG309_SAID"$'\nexit 1|a refusal\nexit 1' \
   "$(chosen_listed "$AG309_SAID"$'\nexit 1' GH-205.sh; printf '|'; chosen_listed $'a refusal\nexit 1' GH-205.sh)"
 
-# --- the one partial run of the real suite, started above ---------------------
+# --- the two partial runs of the real suite, started above --------------------
 ag309_take real
 AG309_REAL=$AG309_OUT
 req AG-309.3 AG-309.6
@@ -385,4 +394,18 @@ AG309_ENTRIES=$(( $(grep -cE '^### (US|FR)-[0-9]' "$SUITE_DIR/requirements.md") 
                   + $(ls "$SUITE_DIR/requirements" | grep -c '\.md$') ))
 tok 'and it holds one heading for every requirement, and no other line that opens as one' \
   "$AG309_ENTRIES" "$(ag309_headings | grep -c .)"
+
+ag309_take declares
+req AG-309.6
+tok 'a partial run over a file that declares entries is green without --matrix' \
+  'status 0: PARTIAL RUN PASSED: GH-205.sh end-of-run.sh' "status $AG309_ST: $(ag309_last)"
+tok 'and names the same nine checks it leaves out' \
+  "$(grep -F 'left out of this partial run' <<< "$AG309_REAL" | LC_ALL=C sort)" \
+  "$(grep -F 'left out of this partial run' <<< "$AG309_OUT" | LC_ALL=C sort)"
+# The narrowed checks are asked, of the entries that file declares: a row of
+# each, by its label, so that neither can be dropped without this one going red.
+holds 'it asks the narrowed GH-205.1 check' "$AG309_OUT" \
+  '  o''k   every entry a chosen file declares is, byte for byte, its declaration'
+holds 'and the narrowed GH-205.2 check' "$AG309_OUT" \
+  '  o''k   generate-requirements.sh would write nothing, and lists for the chosen files'
 sourced_to_end

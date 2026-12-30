@@ -391,8 +391,9 @@ JUDGED=
 # THE FILES THIS DRIVER SOURCES, all of them under checks/, in the order it
 # sources them: the library first, here, and then the checks, through
 # `source_checks` at the end of this prelude -- $SUITE_CHECKS, the unsplit file
-# first and then each issue file in ascending order of its issue number, and
-# $SUITE_LAST after them, whatever $SUITE_CHECKS says.
+# first and then each issue file in ascending order of its issue number, or the
+# part of it `--only` named (AG-309), and $SUITE_LAST after them, whatever the
+# list says.
 #
 # DERIVED, AND NOT A GLOB (#295). $SUITE_CHECKS was a line written here, and
 # every loop that added an issue file appended its name to it, so any two such
@@ -447,25 +448,30 @@ MATRIX=
 SUITE_ONLY=
 SUITE_BAD=
 SUITE_NAMES=()
-case " $* " in
-  *' --only '*)
-    SUITE_TAKING=
-    for SUITE_ARG; do
-      case $SUITE_ARG in
-        --matrix) MATRIX=1; SUITE_TAKING= ;;
-        --only) [ -z "$SUITE_ONLY" ] || SUITE_BAD=${SUITE_BAD:-'--only is given twice'}
-                SUITE_ONLY=1; SUITE_TAKING=1 ;;
-        -*) SUITE_BAD=${SUITE_BAD:-"$SUITE_ARG is not an option"} ;;
-        *) if [ -n "$SUITE_TAKING" ]; then SUITE_NAMES+=("$SUITE_ARG")
-           else SUITE_BAD=${SUITE_BAD:-"$SUITE_ARG does not follow --only or one of its names"}; fi ;;
-      esac
-    done ;;
-  *) case "${1:-}" in
-       '') ;;
-       --matrix) MATRIX=1 ;;
-       *) echo "$SUITE_USAGE" >&2; exit 64 ;;
-     esac ;;
-esac
+# Whether the option is there is asked of each argument whole: a test of them
+# joined also matched one argument holding `--only` and a name, which then set
+# no option and ran the whole suite.
+for SUITE_ARG; do [ "$SUITE_ARG" != --only ] || SUITE_ONLY=1; done
+if [ -n "$SUITE_ONLY" ]; then
+  SUITE_TAKING=
+  SUITE_GIVEN=
+  for SUITE_ARG; do
+    case $SUITE_ARG in
+      --matrix) MATRIX=1; SUITE_TAKING= ;;
+      --only) [ -z "$SUITE_GIVEN" ] || SUITE_BAD=${SUITE_BAD:-'--only is given twice'}
+              SUITE_GIVEN=1; SUITE_TAKING=1 ;;
+      -*) SUITE_BAD=${SUITE_BAD:-"$SUITE_ARG is not an option"} ;;
+      *) if [ -n "$SUITE_TAKING" ]; then SUITE_NAMES+=("$SUITE_ARG")
+         else SUITE_BAD=${SUITE_BAD:-"$SUITE_ARG does not follow --only or one of its names"}; fi ;;
+    esac
+  done
+else
+  case "${1:-}" in
+    '') ;;
+    --matrix) MATRIX=1 ;;
+    *) echo "$SUITE_USAGE" >&2; exit 64 ;;
+  esac
+fi
 # SUITE_CHOSEN is the check files this run sources before the end-of-run file:
 # every one on the list, or those `--only` named. $SUITE_CHECKS stays whole,
 # with $SUITE_SOURCED, $SUITE_FILES and $SUITE_TEXT below, since checks read
@@ -563,8 +569,8 @@ SOURCED_WANT=$(for f in $SUITE_CHOSEN $SUITE_LAST; do
                done)
 # Set once the last line has been printed, for the EXIT trap to ask.
 SUITE_SAID=
-# THE EXIT TRAP, which removes the fixtures and asks one question on the way out
-# that nothing else can: a check file that runs `exit 0` ends the run there, with
+# THE EXIT TRAP, which removes the fixtures and asks on the way out what nothing
+# else can: a check file that runs `exit 0` ends the run there, with
 # no verdict printed and a status a caller reads as a pass. So a run leaving
 # with status 0 and a sourcing record short of what it has to say leaves with 1
 # instead, and says why. Any other status is kept: a fixture guard's `exit 1`
@@ -1176,8 +1182,7 @@ GH-279.3 GH-293 GH-295
 # did not choose that file read them as empty: the requirements reader failed,
 # and half of `pins_bad` passed having asked nothing. They are here, where
 # both kinds of run have them before any check file is sourced. The unsplit
-# file reads them too, and the comments on what each is for stand with their
-# readers there.
+# file reads them too.
 #
 # INV_SCOPE, the in-scope set of the legacy entries with each entry's answer
 # (#141); the #141 section of the unsplit file says what the literal is for.
@@ -1215,6 +1220,10 @@ REQ_FIELD_AWK=$(cat <<'AWK'
   function after_colon(v) { if (index(v, ":") == 0) return ""; return trim(substr(v, index(v, ":") + 1)) }
 AWK
 )
+# One row per entry that is either in scope or carries the field: `<ID>|in|out`,
+# the `variants` keyword, and whatever follows it. An entry out of scope is
+# emitted only when it carries the field, which is how a field written on an
+# entry that has no business with it is caught rather than ignored.
 INV_VARIANTS_AWK=$(cat <<'AWK'
   function flush(   inscope) {
     if (id == "") return
@@ -1255,9 +1264,10 @@ AWK
 # and the split set. An entry ends at the next heading, or where its file ends
 # (#200): without the first line, an entry with no status would be given the
 # status of whatever the next file opens with, if that is not a heading. Both
-# halves of that are FR-45 findings of their own, so the line changes what this
-# audit says only where the suite is red already -- and there it is the
-# difference between the audit naming the row's real fault and naming another.
+# halves of that are FR-45 findings of their own, so the line changes what the
+# unsplit file's registry audit says only where the suite is red already -- and
+# there it is the difference between the audit naming the row's real fault and
+# naming another.
 # A named program so that the #200 section can drive that line with a fixture.
 MUT_STATUS_AWK='
   FNR == 1 && f { exit }
@@ -1283,9 +1293,10 @@ REQ=
 
 # The foot's questions, asked again after every helper has run, and then the
 # ledger, for a FAIL the first verdict did not keep. Between
-# them and the exit stand only `echo`, `[[ ]]` and `exit`, which are builtins and
-# a keyword -- unless a function shadows a builtin of that name, the limit
-# GH-204.1 names (round 6 of the review). See FOOT_VERDICT_CODE.
+# them and the exit stand only `echo`, `[[ ]]`, `exit` and one assignment, which
+# are builtins, a keyword and no command -- unless a function shadows a builtin
+# of that name, the limit GH-204.1 names (round 6 of the review). See
+# FOOT_VERDICT_CODE.
 eval "$SOURCED_VERDICT_CODE"
 eval "$FOOT_VERDICT_CODE"
 eval "$LEDGER_VERDICT_CODE"
