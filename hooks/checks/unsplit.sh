@@ -14639,20 +14639,19 @@ all ok, already failed 1' "$( ( FAILED=0; LEDGER=$LV_FAIL; eval "$LEDGER_VERDICT
 verdict_fixtures end
 # AND IT IS WHAT THE DRIVER ENDS ON: the verdict is only final if nothing that
 # could clear FAILED runs after it, so its place is asserted, not only its text.
-# The driver's last nine statements, comments and blank lines aside, as a
+# The driver's last eight statements, comments and blank lines aside, as a
 # literal; the first two lines of the literal are split, so that this check's
 # own text is not what it finds. A partial run prints its own line and neither
 # of the whole run's two (AG-309).
 tok 'the driver ends by taking the final verdict, then printing it and exiting with it' \
 'eval "$FOOT_VERDICT''_CODE"
 eval "$LEDGER_VERDICT''_CODE"
-[[ $SUITE_PARTIAL == "$SUITE_PARTIAL_AT_HEAD" ]] || { echo "SUITE_PARTIAL, which says what this run is, was changed during it" >&2; FAILED=1; }
 echo
 if [[ -n $SUITE_PARTIAL_AT_HEAD ]]; then
   if [[ $FAILED -eq 0 ]]; then echo "PARTIAL RUN PASSED: $SUITE_PARTIAL_AT_HEAD"; else echo "PARTIAL RUN FAILED: $SUITE_PARTIAL_AT_HEAD"; fi
 elif [[ $FAILED -eq 0 ]]; then echo "ALL CHECKS PASSED"; else echo "SOME CHECKS FAILED"; fi
 SUITE_SAID=1
-exit $FAILED' "$(grep -v '^[[:space:]]*#' "${SUITE_FILES[0]}" | grep -v '^[[:space:]]*$' | tail -9)"
+exit $FAILED' "$(grep -v '^[[:space:]]*#' "${SUITE_FILES[0]}" | grep -v '^[[:space:]]*$' | tail -8)"
 
 # THE LIBRARY RUNS NOTHING. It is sourced before the first section, so a check
 # written into it would run ahead of every fixture under whatever tag was set.
@@ -15154,7 +15153,7 @@ tok 'the driver compares the record with what its list says once the last file h
 tok 'the driver takes the sourcing verdict just before the other two' \
 'eval "$SOURCED_VERDICT''_CODE"
 eval "$FOOT_VERDICT''_CODE"' \
-    "$(grep -v '^[[:space:]]*#' "${SUITE_FILES[0]}" | grep -v '^[[:space:]]*$' | tail -10 | head -2)"
+    "$(grep -v '^[[:space:]]*#' "${SUITE_FILES[0]}" | grep -v '^[[:space:]]*$' | tail -9 | head -2)"
 
 # EVERY SECTION HEADING HAS A ROW UNDER IT, a `---` subheading's rows counting
 # for the `===` heading above it. `section` writes each heading down with the

@@ -52,7 +52,8 @@ requirement AG-309.3 <<'REQ'
   With `--matrix` both lines are on the stdout the matrix is on. No line a
   partial run adds opens with a file name or a requirement ID, and none looks
   like a result row. A check file that changes the variable saying what kind
-  of run this is fails the run, and a partial run's lines still say partial.
+  of run this is, by assigning it or by declaring it, fails the run, which
+  names that file, and a partial run's lines still say partial.
 - from: AG-309
 - kind: defect-permitting
 - status: active
@@ -206,6 +207,9 @@ ag309_stub "$AG309/exit-3" GH-2.sh 'exit 3'
 ag309_suite "$AG309/moved"
 ag309_stub "$AG309/moved" GH-2.sh 'SUITE_PARTIAL='
 ag309_stub "$AG309/moved" GH-10.sh 'SUITE_PARTIAL=x'
+ag309_suite "$AG309/declared-kind"
+ag309_stub "$AG309/declared-kind" GH-2.sh 'declare SUITE_PARTIAL='
+ag309_stub "$AG309/declared-kind" GH-10.sh 'declare SUITE_PARTIAL=x'
 ag309_suite "$AG309/silent"
 printf 'chosen_checks() { return 1; }\n' >> "$AG309/silent/checks/library.sh"
 
@@ -271,6 +275,8 @@ ag309_start exit-0-whole '' "$AG309/exit-0"
 ag309_start exit-3 '' "$AG309/exit-3" --only GH-2.sh
 ag309_start cleared '' "$AG309/moved" --only GH-2.sh
 ag309_start set '' "$AG309/moved"
+ag309_start cleared-local '' "$AG309/declared-kind" --only GH-2.sh
+ag309_start set-local '' "$AG309/declared-kind"
 
 ag309_take order
 req AG-309.1
@@ -355,12 +361,22 @@ $AG309_USAGE_WANT" "status $AG309_ST|ran $AG309_RAN|out $AG309_OUT|err $AG309_ER
 
 # --- the variable that says what kind of run it is ----------------------------
 req AG-309.3
-ag309_take cleared
-tok 'a chosen file that clears it fails the run, whose last line still says partial' \
-  'status 1: PARTIAL RUN FAILED: GH-2.sh end-of-run.sh' "status $AG309_ST: $(ag309_last)"
-ag309_take set
-tok 'and a file that sets it in a whole run fails that run' \
-  'status 1: SOME CHECKS FAILED' "status $AG309_ST: $(ag309_last)"
+# Each file is one assignment or one `declare`, which is local to
+# `source_checks` and gone before the driver's last lines.
+AG309_CHANGED='changed SUITE_PARTIAL, which says what kind of run this is'
+for ag309_run in cleared cleared-local; do
+  ag309_take "$ag309_run"
+  tok "a chosen file that clears it fails the run, whose last line still says partial: $ag309_run" \
+    'status 1: PARTIAL RUN FAILED: GH-2.sh end-of-run.sh' "status $AG309_ST: $(ag309_last)"
+  holds "and the run names that file: $ag309_run" "$AG309_OUT" "FAIL GH-2.sh $AG309_CHANGED"
+done
+for ag309_run in set set-local; do
+  ag309_take "$ag309_run"
+  tok "a file that sets it in a whole run fails that run: $ag309_run" \
+    'status 1: SOME CHECKS FAILED' "status $AG309_ST: $(ag309_last)"
+  holds "and the run names that file: $ag309_run" "$AG309_OUT" "FAIL GH-10.sh $AG309_CHANGED"
+  lacks "and no file sourced after it: $ag309_run" "$AG309_OUT" "FAIL AG-1.sh $AG309_CHANGED"
+done
 
 # --- the guards against a file that stops early -------------------------------
 req AG-309.4

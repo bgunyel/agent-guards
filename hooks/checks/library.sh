@@ -20,7 +20,7 @@
 # WHAT IT DOES: it defines functions and nothing else. Sourcing it runs no
 # check, prints nothing and records nothing; the variables its functions read
 # -- $LEDGER, $REQ, $RAN, $HOOKS, $FIXTURES, $SUITE_DIR, $SUITE_DECLARED,
-# $SUITE_PINNED, $SUITE_LIBRARY, $SUITE_LAST, $SUITE_UNCHOSEN and the
+# $SUITE_PINNED, $SUITE_LIBRARY, $SUITE_LAST, $SUITE_UNCHOSEN, $SUITE_PARTIAL and the
 # fixtures' own -- are set by check-hooks.sh, before the
 # call that reads them; and $STDERR_WRITE, which `arms` and `fn_writes` read, by the unsplit
 # file's #109 section, which is sourced before any issue file that calls them.
@@ -1433,7 +1433,11 @@ verdict_evals_outside() {  # verdict_evals_outside <file>... -- <file>:<line> of
 # its last line is `sourced_to_end`; and, once it has recorded a start marker,
 # sourced the file into this shell and cleared REQ again, that the file left the
 # shell's options, working directory, umask and traps as it found them, and
-# that it ran to its last line in this shell.
+# that it ran to its last line in this shell. And of each file, under AG-309,
+# that it did not change SUITE_PARTIAL, which says what kind of run this is.
+# Asked here and not by the driver: a `declare` at a file's top level makes the
+# variable local to this routine (below), which the end-of-run file reads and a
+# comparison made after this returns never sees.
 #
 # REQ IS CLEARED AT EVERY FILE BOUNDARY, as `section` clears it at a heading:
 # a file that ended inside a `req` would otherwise tag the first rows of the
@@ -1468,7 +1472,7 @@ verdict_evals_outside() {  # verdict_evals_outside <file>... -- <file>:<line> of
 # read after the last file has run -- by the driver's verdict, say -- has to be
 # declared in the driver or with `declare -g`.
 source_checks() {  # source_checks <dir> <file>... -- source each file of <dir>, in order, into this shell
-  local sc_dir=$1 sc_file
+  local sc_dir=$1 sc_file sc_partial
   shift
   [ -n "$SOURCED" ] || { sourcing_fail 'there is no sourcing record, so nothing can say what ran'; return 1; }
   while IFS= read -r sc_file; do
@@ -1488,6 +1492,7 @@ source_checks() {  # source_checks <dir> <file>... -- source each file of <dir>,
       || sourcing_fail '%s does not end with the line sourced_to_end, so nothing can say it ran to its end' \
            "$sc_file"
     shell_state "$SOURCED.before"
+    sc_partial=${SUITE_PARTIAL-}
     sourced_mark start "$sc_dir/$sc_file"
     . "$sc_dir/$sc_file"
     REQ=
@@ -1498,6 +1503,14 @@ source_checks() {  # source_checks <dir> <file>... -- source each file of <dir>,
     [ "$(tail -n 1 -- "$SOURCED" 2>/dev/null)" = "end $sc_dir/$sc_file $(sed -n '$=' -- "$sc_dir/$sc_file")" ] \
       || sourcing_fail '%s did not run to its last line in this shell: it returned early, or was sourced in a subshell, and the last marker recorded is not its end marker written from its last line' \
            "$sc_file"
+    # Against the value before this file, so that the file that changed it is
+    # the one named, and not each one after it.
+    [ "${SUITE_PARTIAL-}" = "$sc_partial" ] || {
+      REQ=AG-309.3
+      fail static '%s changed SUITE_PARTIAL, which says what kind of run this is, from "%s" to "%s"' \
+        "$sc_file" "$sc_partial" "${SUITE_PARTIAL-}"
+      REQ=
+    }
   done
 }
 # A FAIL of the routine's, under its own requirement and no other, which it

@@ -502,8 +502,8 @@ fi
 # AND A COPY OF IT, which the last lines and the EXIT trap read: every check
 # file shares this shell, and one that assigned SUITE_PARTIAL would otherwise
 # turn a partial run's last line into a whole run's, or have a whole run leave
-# out the checks and still say all of them passed. The two differing fails the
-# run, at the foot of this file.
+# out the checks and still say all of them passed. `source_checks` fails the run
+# on a file that changes it.
 SUITE_PARTIAL_AT_HEAD=$SUITE_PARTIAL
 # With --matrix the check lines go nowhere and the matrix is what is printed, on
 # the stdout this line keeps as fd 3. A fixture guard still speaks on stderr.
@@ -1300,14 +1300,13 @@ REQ=
 
 # The foot's questions, asked again after every helper has run, and then the
 # ledger, for a FAIL the first verdict did not keep. Between
-# them and the exit stand only `echo`, `[[ ]]`, `exit` and assignments, which
-# are builtins, a keyword and no commands -- unless a function shadows a builtin
+# them and the exit stand only `echo`, `[[ ]]`, `exit` and one assignment, which
+# are builtins, a keyword and no command -- unless a function shadows a builtin
 # of that name, the limit GH-204.1 names (round 6 of the review). See
 # FOOT_VERDICT_CODE.
 eval "$SOURCED_VERDICT_CODE"
 eval "$FOOT_VERDICT_CODE"
 eval "$LEDGER_VERDICT_CODE"
-[[ $SUITE_PARTIAL == "$SUITE_PARTIAL_AT_HEAD" ]] || { echo "SUITE_PARTIAL, which says what this run is, was changed during it" >&2; FAILED=1; }
 echo
 if [[ -n $SUITE_PARTIAL_AT_HEAD ]]; then
   if [[ $FAILED -eq 0 ]]; then echo "PARTIAL RUN PASSED: $SUITE_PARTIAL_AT_HEAD"; else echo "PARTIAL RUN FAILED: $SUITE_PARTIAL_AT_HEAD"; fi
