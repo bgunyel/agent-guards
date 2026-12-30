@@ -239,10 +239,12 @@ tok 'each grammar'"'"'s spelling stands in each file as many times as #223 count
 split-requirements.sh 2 1 0 0 0 0 1 1 0 1 1
 checks/library.sh 0 0 0 1 0 1 0 0 0 0 0
 checks/end-of-run.sh 1 0 0 1 1 0 2 2 0 1 1
-checks/unsplit.sh 0 0 0 0 0 0 2 1 1 1 1' \
+check-hooks.sh 0 0 0 0 0 0 2 1 1 1 1
+checks/unsplit.sh 0 0 0 0 0 0 0 0 0 0 0' \
   "$(for rel in generate-requirements.sh split-requirements.sh \
-                checks/library.sh checks/end-of-run.sh checks/unsplit.sh; do
-       case $rel in checks/*) f=$SUITE_DIR/$rel ;; *) f=$HOOKS/$rel ;; esac
+                checks/library.sh checks/end-of-run.sh check-hooks.sh checks/unsplit.sh; do
+       # The driver by the name it was given in SUITE_FILES, and not by its path.
+       case $rel in check-hooks.sh) f=${SUITE_FILES[0]} ;; checks/*) f=$SUITE_DIR/$rel ;; *) f=$HOOKS/$rel ;; esac
        printf '%s' "$rel"
        for l in "${R223_SPELLINGS[@]}"; do
          printf ' %s' "$(r223_count "$f" "$l")"

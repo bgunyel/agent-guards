@@ -20,7 +20,8 @@
 # WHAT IT DOES: it defines functions and nothing else. Sourcing it runs no
 # check, prints nothing and records nothing; the variables its functions read
 # -- $LEDGER, $REQ, $RAN, $HOOKS, $FIXTURES, $SUITE_DIR, $SUITE_DECLARED,
-# $SUITE_PINNED and the fixtures' own -- are set by check-hooks.sh, before the
+# $SUITE_PINNED, $SUITE_LIBRARY, $SUITE_LAST, $SUITE_UNCHOSEN, $SUITE_PARTIAL, $SUITE_PARTIAL_AT_HEAD and the
+# fixtures' own -- are set by check-hooks.sh, before the
 # call that reads them; and $STDERR_WRITE, which `arms` and `fn_writes` read, by the unsplit
 # file's #109 section, which is sourced before any issue file that calls them.
 #
@@ -1432,7 +1433,14 @@ verdict_evals_outside() {  # verdict_evals_outside <file>... -- <file>:<line> of
 # its last line is `sourced_to_end`; and, once it has recorded a start marker,
 # sourced the file into this shell and cleared REQ again, that the file left the
 # shell's options, working directory, umask and traps as it found them, and
-# that it ran to its last line in this shell.
+# that it ran to its last line in this shell. And of each file, under AG-309,
+# that it changed neither SUITE_PARTIAL, which says what kind of run this is,
+# nor SUITE_PARTIAL_AT_HEAD, the copy the last lines and the EXIT trap read.
+# One that did is named and the value put back, so that the rest of the run, and
+# its last line, are still those of the kind of run it is. Asked here and not by
+# the driver: a `declare` at a file's top level makes the variable local to this
+# routine (below), which the end-of-run file reads and a comparison made after
+# this returns never sees.
 #
 # REQ IS CLEARED AT EVERY FILE BOUNDARY, as `section` clears it at a heading:
 # a file that ended inside a `req` would otherwise tag the first rows of the
@@ -1467,11 +1475,12 @@ verdict_evals_outside() {  # verdict_evals_outside <file>... -- <file>:<line> of
 # read after the last file has run -- by the driver's verdict, say -- has to be
 # declared in the driver or with `declare -g`.
 source_checks() {  # source_checks <dir> <file>... -- source each file of <dir>, in order, into this shell
-  local sc_dir=$1 sc_file
+  local sc_dir=$1 sc_file sc_partial sc_held sc_name sc_value
   shift
   [ -n "$SOURCED" ] || { sourcing_fail 'there is no sourcing record, so nothing can say what ran'; return 1; }
   while IFS= read -r sc_file; do
-    case " $* $SUITE_LIBRARY " in *" $sc_file "*) continue ;; esac
+    # A file on the list that this partial run did not choose is not a stray.
+    case " $* $SUITE_LIBRARY ${SUITE_UNCHOSEN-} " in *" $sc_file "*) continue ;; esac
     sourcing_fail '%s is under %s and on no list the driver sources, so no check in it runs' \
       "$sc_file" "$sc_dir"
   done < <(cd -- "$sc_dir" 2>/dev/null && find . ! -type d | sed 's|^\./||' | LC_ALL=C sort)
@@ -1486,6 +1495,7 @@ source_checks() {  # source_checks <dir> <file>... -- source each file of <dir>,
       || sourcing_fail '%s does not end with the line sourced_to_end, so nothing can say it ran to its end' \
            "$sc_file"
     shell_state "$SOURCED.before"
+    sc_partial=${SUITE_PARTIAL-} sc_held=${SUITE_PARTIAL_AT_HEAD-}
     sourced_mark start "$sc_dir/$sc_file"
     . "$sc_dir/$sc_file"
     REQ=
@@ -1496,6 +1506,18 @@ source_checks() {  # source_checks <dir> <file>... -- source each file of <dir>,
     [ "$(tail -n 1 -- "$SOURCED" 2>/dev/null)" = "end $sc_dir/$sc_file $(sed -n '$=' -- "$sc_dir/$sc_file")" ] \
       || sourcing_fail '%s did not run to its last line in this shell: it returned early, or was sourced in a subshell, and the last marker recorded is not its end marker written from its last line' \
            "$sc_file"
+    # Against the values before this file, so that the file that changed one is
+    # the one named. Each is put back where this routine sees it.
+    for sc_name in "SUITE_PARTIAL=$sc_partial" "SUITE_PARTIAL_AT_HEAD=$sc_held"; do
+      sc_value=${sc_name#*=}
+      sc_name=${sc_name%%=*}
+      [ "${!sc_name-}" != "$sc_value" ] || continue
+      REQ=AG-309.3
+      fail static '%s changed %s, which says what kind of run this is, from "%s" to "%s"' \
+        "$sc_file" "$sc_name" "$sc_value" "${!sc_name-}"
+      REQ=
+      printf -v "$sc_name" '%s' "$sc_value"
+    done
   done
 }
 # A FAIL of the routine's, under its own requirement and no other, which it
@@ -1544,6 +1566,8 @@ sourcing_run() {  # sourcing_run <dir> <file>... -- what source_checks printed, 
     # the first trap a fixture set would otherwise read as every other removed.
     trap ':' EXIT
     SOURCED="$1.record"; : > "$SOURCED"; SOURCED_SHELL=$BASHPID; SUITE_LIBRARY=library.sh
+    # A fixture's directory holds none of the files a partial run left unchosen.
+    SUITE_UNCHOSEN=
     # Entered with a tag already set, as a driver that left one would: the first
     # file must open without it, which only the clear before each file gives --
     # the one after each file cannot reach the first.
@@ -1603,6 +1627,55 @@ suite_checks() {  # suite_checks <dir> -- the unsplit file, then every issue fil
   [ -z "$sc_list" ] || printf '%s' "$sc_list"
 }
 
+# THE NAMES `--only` GAVE, held to the list of check files (AG-309): printed in
+# the list's order whatever order they were given in, space-separated, with
+# status 0; or what is wrong with them, with status 1. A name is compared whole
+# with one name of the list, so an argument holding two is neither.
+chosen_checks() {  # chosen_checks <list> <name>...
+  local - list=$1 name listed found out= IFS=$' \t\n'
+  local -A seen=()
+  set -f
+  shift
+  [ "$#" -gt 0 ] || { printf -- '--only names no file'; return 1; }
+  for name; do
+    case $name in
+      "$SUITE_LIBRARY") printf '%s cannot be chosen: it is the helper library, which every run loads' "$name"; return 1 ;;
+      "$SUITE_LAST") printf '%s cannot be chosen: every run sources it, after the last chosen file' "$name"; return 1 ;;
+    esac
+    found=
+    for listed in $list; do [ "$name" != "$listed" ] || found=1; done
+    [ -n "$found" ] || { printf '%s is not a check file of this suite' "$name"; return 1; }
+    [ -z "${seen[$name]+set}" ] || { printf '%s is named twice' "$name"; return 1; }
+    seen[$name]=1
+  done
+  for listed in $list; do
+    [ -z "${seen[$listed]+set}" ] || out="$out${out:+ }$listed"
+  done
+  printf '%s' "$out"
+}
+# WHAT `generate-requirements.sh --check` LISTED, KEPT TO THE CHOSEN FILES
+# (AG-309). The script reads every issue file, and a partial run sourced only
+# some, so the IDs it lists are held to the declared ones only where the ID's
+# issue file was chosen: `GH-205.1` is `GH-205.sh`'s. Takes the script's output
+# with its `exit <n>` line, and prints `exit 0: <ids>`; an output that is not
+# the report of a clean check is printed whole, so that the comparison shows it.
+chosen_listed() {  # chosen_listed <--check output> <chosen file>...
+  local - out=$1 id file ids= kept= tail=$'\nexit 0' IFS=$' \t\n'
+  local head='generate-requirements.sh: every generated entry is its declaration: '
+  set -f
+  shift
+  case $out in
+    "generate-requirements.sh: no issue file declares an entry$tail") ;;
+    "$head"*"$tail") ids=${out#"$head"}; ids=${ids%"$tail"} ;;
+    *) printf '%s' "$out"; return ;;
+  esac
+  [[ $ids != *$'\n'* ]] || { printf '%s' "$out"; return; }
+  for id in $ids; do
+    for file; do [[ $file != "${id%%.*}.sh" ]] || kept="$kept${kept:+ }$id"; done
+  done
+  printf 'exit 0: %s' "$kept"
+}
+
 # EVERY SECTION HEADING HAS A ROW UNDER IT. `section` writes each heading down
 # with the number of rows the ledger held when it was printed, and a heading
 # the next one follows with no row recorded between them -- or that the ledger
@@ -1644,8 +1717,11 @@ generated_id() {  # generated_id <ID> -- true when it is GH-<n>, GH-<n>.<m>, AG-
 # wherever it is declared, since `GH-` is clause-and-effect's numbering. Given
 # as empty, no `GH-` ID is refused for it, which is how the fixtures written
 # before AG-2 still ask what they asked.
-generated_bad() {  # generated_bad <declared record> <requirements dir> <legacy literal> [<closed GH- literal>]
-  local - rec id file body want seen=' ' legacy closed f n fam label IFS=$' \t\n'
+# A PARTIAL RUN (AG-309), the fifth argument given as anything: the files it did
+# not choose declared nothing it saw, so a file outside the legacy set that
+# nothing declares is not asked about. Everything else is.
+generated_bad() {  # generated_bad <declared record> <requirements dir> <legacy literal> [<closed GH- literal> [<partial>]]
+  local - rec id file body want seen=' ' legacy closed f n fam label partial=${5-} IFS=$' \t\n'
   set -f
   legacy=" $(printf '%s ' $3)"
   closed=" $(printf '%s ' ${4-})"
@@ -1696,7 +1772,8 @@ generated_bad() {  # generated_bad <declared record> <requirements dir> <legacy 
                      && printf 'requirements/%s: a legacy entry carrying a generated field, which only a declared entry'"'"'s file carries\n' "$f" ;;
         *) case "$seen" in
              *" $id "*) ;;
-             *) printf 'requirements/%s: outside the legacy set, and no issue file the suite ran declares it\n' "$f" ;;
+             *) [[ -n $partial ]] \
+                  || printf 'requirements/%s: outside the legacy set, and no issue file the suite ran declares it\n' "$f" ;;
            esac ;;
       esac
     done < <(set +f; cd -- "$2" 2>/dev/null && for f in GH-*.md AG-*.md; do [ -f "$f" ] && printf '%s\n' "$f"; done)
