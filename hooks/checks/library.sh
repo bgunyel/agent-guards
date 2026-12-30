@@ -20,7 +20,8 @@
 # WHAT IT DOES: it defines functions and nothing else. Sourcing it runs no
 # check, prints nothing and records nothing; the variables its functions read
 # -- $LEDGER, $REQ, $RAN, $HOOKS, $FIXTURES, $SUITE_DIR, $SUITE_DECLARED,
-# $SUITE_PINNED and the fixtures' own -- are set by check-hooks.sh, before the
+# $SUITE_PINNED, $SUITE_LIBRARY, $SUITE_LAST, $SUITE_UNCHOSEN and the
+# fixtures' own -- are set by check-hooks.sh, before the
 # call that reads them; and $STDERR_WRITE, which `arms` and `fn_writes` read, by the unsplit
 # file's #109 section, which is sourced before any issue file that calls them.
 #
@@ -1471,7 +1472,8 @@ source_checks() {  # source_checks <dir> <file>... -- source each file of <dir>,
   shift
   [ -n "$SOURCED" ] || { sourcing_fail 'there is no sourcing record, so nothing can say what ran'; return 1; }
   while IFS= read -r sc_file; do
-    case " $* $SUITE_LIBRARY " in *" $sc_file "*) continue ;; esac
+    # A file on the list that this partial run did not choose is not a stray.
+    case " $* $SUITE_LIBRARY ${SUITE_UNCHOSEN-} " in *" $sc_file "*) continue ;; esac
     sourcing_fail '%s is under %s and on no list the driver sources, so no check in it runs' \
       "$sc_file" "$sc_dir"
   done < <(cd -- "$sc_dir" 2>/dev/null && find . ! -type d | sed 's|^\./||' | LC_ALL=C sort)
@@ -1544,6 +1546,8 @@ sourcing_run() {  # sourcing_run <dir> <file>... -- what source_checks printed, 
     # the first trap a fixture set would otherwise read as every other removed.
     trap ':' EXIT
     SOURCED="$1.record"; : > "$SOURCED"; SOURCED_SHELL=$BASHPID; SUITE_LIBRARY=library.sh
+    # A fixture's directory holds none of the files a partial run left unchosen.
+    SUITE_UNCHOSEN=
     # Entered with a tag already set, as a driver that left one would: the first
     # file must open without it, which only the clear before each file gives --
     # the one after each file cannot reach the first.
@@ -1603,6 +1607,55 @@ suite_checks() {  # suite_checks <dir> -- the unsplit file, then every issue fil
   [ -z "$sc_list" ] || printf '%s' "$sc_list"
 }
 
+# THE NAMES `--only` GAVE, held to the list of check files (AG-309): printed in
+# the list's order whatever order they were given in, space-separated, with
+# status 0; or what is wrong with them, with status 1. A name is compared whole
+# with one name of the list, so an argument holding two is neither.
+chosen_checks() {  # chosen_checks <list> <name>...
+  local - list=$1 name listed found out= IFS=$' \t\n'
+  local -A seen=()
+  set -f
+  shift
+  [ "$#" -gt 0 ] || { printf -- '--only names no file'; return 1; }
+  for name; do
+    case $name in
+      "$SUITE_LIBRARY") printf '%s cannot be chosen: it is the helper library, which every run loads' "$name"; return 1 ;;
+      "$SUITE_LAST") printf '%s cannot be chosen: every run sources it, after the last chosen file' "$name"; return 1 ;;
+    esac
+    found=
+    for listed in $list; do [ "$name" != "$listed" ] || found=1; done
+    [ -n "$found" ] || { printf '%s is not a check file of this suite' "$name"; return 1; }
+    [ -z "${seen[$name]+set}" ] || { printf '%s is named twice' "$name"; return 1; }
+    seen[$name]=1
+  done
+  for listed in $list; do
+    [ -z "${seen[$listed]+set}" ] || out="$out${out:+ }$listed"
+  done
+  printf '%s' "$out"
+}
+# WHAT `generate-requirements.sh --check` LISTED, KEPT TO THE CHOSEN FILES
+# (AG-309). The script reads every issue file, and a partial run sourced only
+# some, so the IDs it lists are held to the declared ones only where the ID's
+# issue file was chosen: `GH-205.1` is `GH-205.sh`'s. Takes the script's output
+# with its `exit <n>` line, and prints `exit 0: <ids>`; an output that is not
+# the report of a clean check is printed whole, so that the comparison shows it.
+chosen_listed() {  # chosen_listed <--check output> <chosen file>...
+  local - out=$1 id file ids= kept= tail=$'\nexit 0' IFS=$' \t\n'
+  local head='generate-requirements.sh: every generated entry is its declaration: '
+  set -f
+  shift
+  case $out in
+    "generate-requirements.sh: no issue file declares an entry$tail") ;;
+    "$head"*"$tail") ids=${out#"$head"}; ids=${ids%"$tail"} ;;
+    *) printf '%s' "$out"; return ;;
+  esac
+  [[ $ids != *$'\n'* ]] || { printf '%s' "$out"; return; }
+  for id in $ids; do
+    for file; do [[ $file != "${id%%.*}.sh" ]] || kept="$kept${kept:+ }$id"; done
+  done
+  printf 'exit 0: %s' "$kept"
+}
+
 # EVERY SECTION HEADING HAS A ROW UNDER IT. `section` writes each heading down
 # with the number of rows the ledger held when it was printed, and a heading
 # the next one follows with no row recorded between them -- or that the ledger
@@ -1644,8 +1697,11 @@ generated_id() {  # generated_id <ID> -- true when it is GH-<n>, GH-<n>.<m>, AG-
 # wherever it is declared, since `GH-` is clause-and-effect's numbering. Given
 # as empty, no `GH-` ID is refused for it, which is how the fixtures written
 # before AG-2 still ask what they asked.
-generated_bad() {  # generated_bad <declared record> <requirements dir> <legacy literal> [<closed GH- literal>]
-  local - rec id file body want seen=' ' legacy closed f n fam label IFS=$' \t\n'
+# A PARTIAL RUN (AG-309), the fifth argument given as anything: the files it did
+# not choose declared nothing it saw, so a file outside the legacy set that
+# nothing declares is not asked about. Everything else is.
+generated_bad() {  # generated_bad <declared record> <requirements dir> <legacy literal> [<closed GH- literal> [<partial>]]
+  local - rec id file body want seen=' ' legacy closed f n fam label partial=${5-} IFS=$' \t\n'
   set -f
   legacy=" $(printf '%s ' $3)"
   closed=" $(printf '%s ' ${4-})"
@@ -1696,7 +1752,8 @@ generated_bad() {  # generated_bad <declared record> <requirements dir> <legacy 
                      && printf 'requirements/%s: a legacy entry carrying a generated field, which only a declared entry'"'"'s file carries\n' "$f" ;;
         *) case "$seen" in
              *" $id "*) ;;
-             *) printf 'requirements/%s: outside the legacy set, and no issue file the suite ran declares it\n' "$f" ;;
+             *) [[ -n $partial ]] \
+                  || printf 'requirements/%s: outside the legacy set, and no issue file the suite ran declares it\n' "$f" ;;
            esac ;;
       esac
     done < <(set +f; cd -- "$2" 2>/dev/null && for f in GH-*.md AG-*.md; do [ -f "$f" ] && printf '%s\n' "$f"; done)

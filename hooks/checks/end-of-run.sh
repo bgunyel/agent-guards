@@ -8,10 +8,24 @@
 # together as REQUIREMENT_SHAPE_HELD. check-hooks.sh sources it last, whatever
 # else it sources.
 #
+# A PARTIAL RUN (AG-309), which $SUITE_PARTIAL says this is when it is not
+# empty, has sourced only some check files, so some checks here cannot be
+# answered. Each of those is left out and named with `left_out`, or narrowed to
+# the chosen files, and every other one runs as in a whole run. The list is the
+# same in every partial run, whichever files were chosen.
+#
 # THE COMMENTS KEPT THE POSITIONAL WORDS they were written with. "Above",
 # "below", "this file" and "this suite" in a comment here mean the suite as one
 # text, its files in the order the driver sources them -- which is the order
 # they stood in when they were one file.
+
+# What a partial run leaves out, a line each, printed once the matrix, if there
+# is one, has been: with --matrix the lines printed where a check stands go
+# nowhere. No line of it opens as a requirement heading or a result row does.
+SUITE_LEFT_OUT=
+left_out() {  # left_out <the check> -- this partial run does not ask it
+  SUITE_LEFT_OUT+="  left out of this partial run: $1"$'\n'
+}
 
 section "=== issue #144: what was judged where, read off the run and not off the suite's text ==="
 # WHY THIS IS HERE AND NOT IN THE #144 ISSUE FILE, which holds the rest of
@@ -119,10 +133,15 @@ tok 'the reader names a dev-NN run in any directory of this repository, and no o
 # judge a dev-NN base, so a record that holds no run there is a record that was
 # not written, and a reader that matched nothing would otherwise report no
 # offender and pass.
-holds 'the run recorded dev-NN payloads judged in $ON_DEV, so the absence below is one that was looked for' \
-  "$(judged_dev_dirs "$JUDGED")" "$ON_DEV_P"
-tok 'and not one dev-NN payload was judged in a directory that reads this repository'"'"'s refs' \
-  '' "$(judged_here "$JUDGED" "$THIS_COMMON")"
+if [ -z "$SUITE_PARTIAL" ]; then
+  holds 'the run recorded dev-NN payloads judged in $ON_DEV, so the absence below is one that was looked for' \
+    "$(judged_dev_dirs "$JUDGED")" "$ON_DEV_P"
+  tok 'and not one dev-NN payload was judged in a directory that reads this repository'"'"'s refs' \
+    '' "$(judged_here "$JUDGED" "$THIS_COMMON")"
+else
+  left_out 'GH-144.4, the run recorded dev-NN payloads judged in $ON_DEV'
+  left_out "GH-144.4, no dev-NN payload was judged against this repository's refs"
+fi
 
 section "=== issue #104: every requirement is covered, and every check says which ==="
 # The suite reads the requirements -- requirements.md, and the `GH-` entries
@@ -528,10 +547,16 @@ REQUIREMENTS_AWK=$(cat <<'AWK'
         if (kw == "active") { nactive++; if (covered(id)) ncovered++ }
         if (kw == "gap") ngap++
       }
-      printf "requirements matrix: %d requirements; %d active, %d of them covered; %d marked a gap; %d check results recorded\n", nreq, nactive, ncovered, ngap, nres
+      if (partial == "")
+        printf "requirements matrix: %d requirements; %d active, %d of them covered; %d marked a gap; %d check results recorded\n", nreq, nactive, ncovered, ngap, nres
+      else
+        printf "requirements matrix of a partial run: %d requirements; %d active; %d marked a gap; %d check results recorded\n", nreq, nactive, ngap, nres
       for (i = 1; i <= nreq; i++) {
         id = order[i]; st = get(id, "status"); kw = keyword(st)
-        if (kw == "active") mverdict = covered(id) ? "covered" : "NOT COVERED"
+        # Of a partial run, only whether anything here asked: a file that was not
+        # chosen may ask too, so what is here says neither covered nor not.
+        if (kw == "active" && partial != "") mverdict = (cnt[id, "refuse"] + cnt[id, "permit"] + cnt[id, "static"] > 0) ? "asked in part" : "not asked in this partial run"
+        else if (kw == "active") mverdict = covered(id) ? "covered" : "NOT COVERED"
         else if (kw == "gap" && get(id, "seam") != "none" && covered(id)) mverdict = "not asked, though its tags now meet coverage"
         else mverdict = "not asked"
         extra = ""
@@ -554,15 +579,16 @@ REQUIREMENTS_AWK=$(cat <<'AWK'
     for (i = 1; i <= nuntagged; i++) emit("FAIL", "GH-104.1", "a check carries no tag: " untagged[i])
     for (i = 1; i <= nbaddir; i++) emit("FAIL", "GH-104.1", "a check records a direction that is none of refuse, permit and static: " baddir[i])
     nuncovered = 0
-    for (i = 1; i <= nreq; i++) {
+    for (i = 1; partial == "" && i <= nreq; i++) {
       id = order[i]
       if (get(id, "status") != "active" || covered(id)) continue
       nuncovered++
       d = keyword(get(id, "direction"))
       emit("FAIL", "FR-46 FR-33", id " is active and not covered: " counts(id) (d == "" ? "" : ", declared " d))
     }
-    if (nuncovered == 0) emit("ok", "FR-46 FR-33", "every active requirement is covered")
-    if (onlyfile == "" && onlylit == "")
+    if (partial == "" && nuncovered == 0) emit("ok", "FR-46 FR-33", "every active requirement is covered")
+    if (partial != "") { }
+    else if (onlyfile == "" && onlylit == "")
       emit("ok", "FR-45 FR-46", "requirements.md and requirements/ have the shape this suite holds: " nreq " entries by ID, " (noffrule + 0) " of them off the both-directions rule")
     else {
       shapemsg = "requirements.md and requirements/ have changed shape"
@@ -649,12 +675,24 @@ runbook_state() {  # runbook_state <path> -- absent, notfile, unreadable, empty,
   elif [ ! -s "$1" ]; then echo empty
   fi
 }
-requirements_read() {  # requirements_read <findings|matrix> <requirements> <ledger> <suite> <root> <runbook> <counts> <shape>
+requirements_split_other() {  # requirements_split_other <requirements.md> -- names beside it that are not regular files
+  local dir
+  dir="$(dirname -- "$1")/requirements"
+  [ -d "$dir" ] || return 0
+  ( set +f; cd -- "$dir" && for f in *; do
+      { [ -e "$f" ] || [ -L "$f" ]; } && [ ! -f "$f" ] && printf '%s\n' "$f"
+    done ) | LC_ALL=C sort
+}
+# A ninth argument given as anything says the ledger is a partial run's
+# (AG-309). The findings then leave out the coverage and the shape, which the
+# files not chosen would answer, and the matrix says which requirements were
+# asked. Only the calls about this run give it: the fixtures' are whole.
+requirements_read() {  # requirements_read <findings|matrix> <requirements> <ledger> <suite> <root> <runbook> <counts> <shape> [<partial>]
   REQ_SPLIT_LIST=$(requirements_split "$2") \
   REQ_SPLIT_OTHER=$(requirements_split_other "$2") \
   REQ_RUNBOOK_STATE=$(runbook_state "$6") \
   awk -v mode="$1" -v reqs="$2" -v ledger="$3" -v suite="$4" -v root="$5" \
-      -v runbook="$6" -v counts_literal="$7" -v shape_literal="$8" \
+      -v runbook="$6" -v counts_literal="$7" -v shape_literal="$8" -v partial="${9:+1}" \
       "$REQ_FIELD_AWK$REQUIREMENTS_AWK" </dev/null
 }
 
@@ -998,6 +1036,34 @@ holds 'and does not say it of a gap no check can reach' \
   "$(requirements_read matrix "$REQ_FIX/seam-gap/requirements.md" "$REQ_FIX/clean/ledger" \
        "$REQ_FIX/clean/suite" "$REQ_FIX/clean/root" "$REQ_FIX/clean/runbook.md" '37:2' "$FIX_SHAPE")" \
   "FR-2  gap → ${H}7  not asked (0 refusing, 0 permitting, 0 static, seam: none, verify: tests/present.py)"
+
+echo "--- AG-309: the matrix and the findings of a partial run, against the same fixture ---"
+# The clean fixture's ledger holds what a whole run's would, so a second ledger,
+# with the rows tagged US-1 alone, stands for the files a partial run chose: one
+# of the two is tagged GH-5.1 as well.
+req AG-309.5
+awk -F'\t' '$1 ~ /^US-1( |$)/' "$REQ_FIX/clean/ledger" > "$REQ_FIX/partial-ledger"
+[ -s "$REQ_FIX/partial-ledger" ] || fail static 'the partial ledger fixture holds no row, so the rows below ask about nothing'
+OUT=$(requirements_read matrix "$REQ_FIX/clean/requirements.md" "$REQ_FIX/partial-ledger" \
+        "$REQ_FIX/clean/suite" "$REQ_FIX/clean/root" "$REQ_FIX/clean/runbook.md" '37:2' "$FIX_SHAPE" 1)
+R309_WHOLE=$(requirements_read matrix "$REQ_FIX/clean/requirements.md" "$REQ_FIX/clean/ledger" \
+        "$REQ_FIX/clean/suite" "$REQ_FIX/clean/root" "$REQ_FIX/clean/runbook.md" '37:2' "$FIX_SHAPE")
+holds 'the matrix of a partial run says so in its heading, and gives no covered count' \
+  "${OUT%%$'\n'*}" 'requirements matrix of a partial run: 7 requirements; 5 active; 1 marked a gap; 2 check results recorded'
+tok 'every requirement keeps its heading, reading asked in part with results, not asked without, and as in a whole run when it is not active' \
+  "$(awk '/^(US|FR|GH)-/ { id = $1; sub(/^[A-Z]+-[0-9.]+  /, ""); sub(/ \(.*/, ""); print id "  " $0 }' <<< "$R309_WHOLE" \
+       | sed -e 's/^\(US-1\|GH-5\.1\)  active  covered$/\1  active  asked in part/' \
+             -e 's/^\([A-Z0-9.-]*\)  active  covered$/\1  active  not asked in this partial run/' \
+             -e 's/^\([A-Z0-9.-]*\)  active  NOT COVERED$/\1  active  not asked in this partial run/')" \
+  "$(awk '/^(US|FR|GH)-/ { id = $1; sub(/^[A-Z]+-[0-9.]+  /, ""); sub(/ \(.*/, ""); print id "  " $0 }' <<< "$OUT")"
+holds 'and a requirement with results shows its counts and its rows' \
+  "$OUT" $'US-1  active  asked in part (1 refusing, 1 permitting, 0 static)\n    ok  '
+lacks 'and nothing in it says covered or uncovered' "$(grep -E '^([A-Z]+-[0-9]|requirements matrix)' <<< "$OUT")" 'covered'
+OUT=$(requirements_read findings "$REQ_FIX/clean/requirements.md" "$REQ_FIX/partial-ledger" \
+        "$REQ_FIX/clean/suite" "$REQ_FIX/clean/root" "$REQ_FIX/clean/runbook.md" '37:2' 'US-1' 1)
+holds 'the findings of a partial run still ask the entries' "$OUT" "ok${TAB}FR-45${TAB}every requirement entry is well formed"
+lacks 'and leave out the coverage, though most entries have no row here' "$OUT" 'covered'
+lacks 'and the shape, though the literal handed over holds one entry of the seven' "$OUT" 'shape'
 
 echo "--- #110: every runbook section names the requirements that point at it ---"
 # WHY THESE ARE HERE AND NOT IN THE #110 ISSUE FILE, which declares GH-110.5.
@@ -2072,10 +2138,16 @@ echo "--- #205: every GH- entry outside the legacy set is generated from its dec
 req GH-205.1
 R205_DECLARED_IDS=$(while IFS= read -r -d '' R205_REC; do printf '%s\n' "${R205_REC%%$'\t'*}"; done < "$SUITE_DECLARED" \
                       | LC_ALL=C sort -V | tr '\n' ' ' | sed 's/ $//')
-[ -n "$R205_DECLARED_IDS" ] \
-  || fail static 'no issue file declared an entry, so the checks below ask about none'
-tok 'every GH- and AG- entry outside the legacy set is, byte for byte, its declaration as this run read it, in its own issue'"'"'s file, every legacy entry is a hand-written file, and no GH- ID is outside the closed set' \
-  '' "$(generated_bad "$SUITE_DECLARED" "$HOOKS/requirements" "$REQUIREMENTS_LEGACY" "$REQUIREMENTS_GH_CLOSED")"
+R205_EVERY='every GH- and AG- entry outside the legacy set is, byte for byte, its declaration as this run read it, in its own issue'"'"'s file, every legacy entry is a hand-written file, and no GH- ID is outside the closed set'
+if [ -z "$SUITE_PARTIAL" ]; then
+  [ -n "$R205_DECLARED_IDS" ] \
+    || fail static 'no issue file declared an entry, so the checks below ask about none'
+else
+  R205_EVERY='every entry a chosen file declares is, byte for byte, its declaration as this run read it, in its own issue'"'"'s file, every legacy entry is a hand-written file, and no GH- ID declared here is outside the closed set'
+  left_out 'GH-205.1, a file outside the legacy set that no issue file declares, and that one declared an entry'
+fi
+tok "$R205_EVERY" \
+  '' "$(generated_bad "$SUITE_DECLARED" "$HOOKS/requirements" "$REQUIREMENTS_LEGACY" "$REQUIREMENTS_GH_CLOSED" "$SUITE_PARTIAL")"
 # The script is the judged one, and it is run over the issue files this run
 # sourced and the judged requirements/, which `generator_view` puts in one
 # directory; the #205 issue file drives it against a judged side that has no
@@ -2089,9 +2161,15 @@ tok 'every GH- and AG- entry outside the legacy set is, byte for byte, its decla
 # #222, round 4, and re-measured).
 req GH-205.2
 R205_VIEW=$(generator_view "$SUITE_DIR" "$HOOKS" "$FIXTURES/generator-view")
-tok 'generate-requirements.sh reads the declarations this run read, and would write nothing' \
-  "generate-requirements.sh: every generated entry is its declaration: $R205_DECLARED_IDS
-exit 0" "$(bash "$HOOKS/generate-requirements.sh" --check "$R205_VIEW" 2>&1; printf 'exit %s' "$?")"
+R205_CHECKED=$(bash "$HOOKS/generate-requirements.sh" --check "$R205_VIEW" 2>&1; printf 'exit %s' "$?")
+if [ -z "$SUITE_PARTIAL" ]; then
+  tok 'generate-requirements.sh reads the declarations this run read, and would write nothing' \
+    "generate-requirements.sh: every generated entry is its declaration: $R205_DECLARED_IDS
+exit 0" "$R205_CHECKED"
+else
+  tok 'generate-requirements.sh would write nothing, and lists for the chosen files the declarations this run read of them' \
+    "exit 0: $R205_DECLARED_IDS" "$(chosen_listed "$R205_CHECKED" $SUITE_CHOSEN)"
+fi
 # #211, decided: the shared literals hold the legacy entries, and a generated
 # entry's tokens are pinned in its issue file. The shape pins are compared with
 # the entries in the #104 findings below, handed over as REQUIREMENT_SHAPE_HELD;
@@ -2105,10 +2183,14 @@ exit 0" "$(bash "$HOOKS/generate-requirements.sh" --check "$R205_VIEW" 2>&1; pri
 req GH-205.3
 tok 'REQUIREMENT_SHAPE and INV_SCOPE hold legacy entries only, and each generated entry is pinned once, in the issue file that declares it' \
   '' "$(pins_bad "$SUITE_DECLARED" "$SUITE_PINNED" "$REQUIREMENT_SHAPE" "$INV_SCOPE" "$REQUIREMENTS_LEGACY")"
-tok 'the generated entries in the families scope are these, each with what it says the families do with it, as their issue files pin them' \
+if [ -z "$SUITE_PARTIAL" ]; then
+  tok 'the generated entries in the families scope are these, each with what it says the families do with it, as their issue files pin them' \
   "$(awk -F'\t' '$1 == "variants" { n = split($3, t, " "); for (i = 1; i <= n; i++) print t[i] }' "$SUITE_PINNED" \
        | LC_ALL=C sort | tr '\n' ' ')" \
   "$(legacy_tokens out "$REQUIREMENTS_LEGACY" "$INV_SCOPE_DERIVED")"
+else
+  left_out "GH-205.3, the generated entries in the families' scope are the ones pinned"
+fi
 
 echo "--- #223: the records are where the driver put them, and the reader agrees with the generator ---"
 # Asked here for the reason the #205 checks above are: what the records hold,
@@ -2174,8 +2256,12 @@ echo "--- this repository ---"
 # check above this line; their own results reach the matrix and not this reading.
 cp "$LEDGER" "$FIXTURES/ledger-read"
 FINDINGS=$(requirements_read findings "$HOOKS/requirements.md" "$FIXTURES/ledger-read" \
-             "$SUITE_TEXT" "$REPO_ROOT" "$HOOKS/runbook.md" "$PROVENANCE_COUNTS" "$REQUIREMENT_SHAPE_HELD")
+             "$SUITE_TEXT" "$REPO_ROOT" "$HOOKS/runbook.md" "$PROVENANCE_COUNTS" "$REQUIREMENT_SHAPE_HELD" "$SUITE_PARTIAL")
 FINDINGS_STATUS=$?
+if [ -n "$SUITE_PARTIAL" ]; then
+  left_out 'FR-46 and FR-33, every active requirement is covered'
+  left_out 'FR-45 and FR-46, the shape of the requirements'
+fi
 # An awk that failed may print nothing, or only the findings before the failure,
 # and a loop over what it printed passes by asking too little -- the permitting
 # direction. So its status is read as well as its output: under mawk a read of a
@@ -2190,6 +2276,11 @@ while IFS="$TAB" read -r RESULT TAGS TEXT; do
     *)  fail static '%s' "$TEXT" ;;
   esac
 done <<< "$FINDINGS"
+
+# A partial run asks neither of the two below: the first compares counts the
+# chosen files did not all contribute to, and the second a run always passes,
+# having fewer results than a whole one.
+if [ -z "$SUITE_PARTIAL" ]; then
 
 # THE LAST LINK OF #148's CHAIN. The #107 section above asks whether the harness
 # counts the active requirements the way this file counts them, and both sides of
@@ -2249,6 +2340,11 @@ else
     "$MUT_AT_RESULTS" "$RESULTS_NOW"
 fi
 
+else
+  left_out 'GH-148, the active count agrees with the canonical reader'
+  left_out 'GH-148, the suite has not outgrown its measurement'
+fi
+
 # THE VERDICT FIXTURES ARE RECORDED UNDER THE REQUIREMENT EACH ESTABLISHES,
 # read back from the ledger once every block of them has run (#279): every row
 # inside a `verdict_fixtures begin` ... `end` block, whatever its label, with
@@ -2259,6 +2355,7 @@ fi
 # 5 and 7 of the review of PR #216 -- and both of GH-204.7's rows went unread.
 # The literal is every row, in the order the blocks ran; a row added to a block
 # is red here until it is written in, with the tags it should carry.
+if [ -z "$SUITE_PARTIAL" ]; then
 req GH-204.1 GH-204.5 GH-204.7 GH-279.3
 tok 'every row inside a block of verdict fixtures is recorded under the requirement it establishes, whatever its label' \
 'GH-204.1 | the final verdict fails on a recorded function redefined
@@ -2269,6 +2366,9 @@ GH-204.1 | a FAIL the ledger holds fails the run, whatever FAILED says, and ok r
 GH-204.7 | the final verdict fails on a record that is short, empty or has a marker too many, keeps a failure it was given, and fails on nothing else
 GH-204.7 | and says why on stderr' \
     "$(verdict_fixture_rows "$VERDICT_MARKS" "$LEDGER")"
+else
+  left_out 'GH-204.1, GH-204.5, GH-204.7 and GH-279.3, the list of every verdict fixture row'
+fi
 # And a fixture evaluated outside any block is one the read above never sees,
 # so every check file is read for one.
 req GH-279.3
@@ -2358,7 +2458,7 @@ tok 'the heading question and each clause of the final verdict that writes a row
 # above included, and then the verdict line the run would have printed.
 if [ -n "$MATRIX" ]; then
   requirements_read matrix "$HOOKS/requirements.md" "$LEDGER" "$SUITE_TEXT" \
-    "$REPO_ROOT" "$HOOKS/runbook.md" "$PROVENANCE_COUNTS" "$REQUIREMENT_SHAPE_HELD" >&3
+    "$REPO_ROOT" "$HOOKS/runbook.md" "$PROVENANCE_COUNTS" "$REQUIREMENT_SHAPE_HELD" "$SUITE_PARTIAL" >&3
   MATRIX_STATUS=$?
   exec >&3
   if [ "$MATRIX_STATUS" != 0 ]; then
@@ -2366,4 +2466,6 @@ if [ -n "$MATRIX" ]; then
     FAILED=1
   fi
 fi
+# On the stdout the matrix is on, when there is one; empty for a whole run.
+printf '%s' "$SUITE_LEFT_OUT"
 sourced_to_end

@@ -252,6 +252,13 @@
 #
 # Run: bash .claude/hooks/check-hooks.sh
 #      bash .claude/hooks/check-hooks.sh --matrix   the requirements matrix, issue #104
+#      bash .claude/hooks/check-hooks.sh --only <file>...
+#          a PARTIAL RUN (AG-309): only the named files of checks/, by bare name
+#          and in the order of the list below, and then the end-of-run file.
+#          It is not a run of the suite and says so, first and last; what the
+#          end-of-run file cannot answer about it is left out and named. Works
+#          with --matrix, in either order. A file that reads what another one
+#          defined may be red when chosen without it (AG-310).
 #      CHECK_HOOKS_DIR=<dir> bash .claude/hooks/check-hooks.sh
 #          judge the hooks in <dir> instead of the ones beside this file, which is
 #          how mutate-hooks.sh runs this suite against a mutated copy (#107).
@@ -359,14 +366,6 @@ if [ -n "${CHECK_HOOKS_DIR:-}" ]; then
   done
 fi
 
-case "${1:-}" in
-  '') MATRIX= ;;
-  --matrix) MATRIX=1 ;;
-  *) echo "usage: bash .claude/hooks/check-hooks.sh [--matrix]" >&2; exit 64 ;;
-esac
-# With --matrix the check lines go nowhere and the matrix is what is printed, on
-# the stdout this line keeps as fd 3. A fixture guard still speaks on stderr.
-if [ -n "$MATRIX" ]; then exec 3>&1 >/dev/null; fi
 # THE SUITE READS NO STDIN (#223). Nothing here reads what this run was started
 # with, and a check that did would read whatever its caller happened to hand
 # it: the rest of the registry under mutate-hooks.sh, which feeds each row's
@@ -437,6 +436,70 @@ SUITE_CHECKS=$(suite_checks "$SUITE_DIR/checks") || {
   echo "checks/ could not be listed, so the files to source could not be derived; nothing was judged" >&2
   exit 1
 }
+# THE ARGUMENTS, read after the list is derived, which the names `--only` takes
+# are held to (AG-309). Without `--only` they are read as they were before it.
+# With it, every argument is `--matrix`, `--only` or a name that follows
+# `--only`: one the run cannot place would otherwise be a shorter run than the
+# caller asked for. Each usage error exits 64 here, before any check file is
+# sourced, so it prints no verdict and no matrix.
+SUITE_USAGE='usage: bash .claude/hooks/check-hooks.sh [--matrix] [--only <file>...]'
+MATRIX=
+SUITE_ONLY=
+SUITE_BAD=
+SUITE_NAMES=()
+case " $* " in
+  *' --only '*)
+    SUITE_TAKING=
+    for SUITE_ARG; do
+      case $SUITE_ARG in
+        --matrix) MATRIX=1; SUITE_TAKING= ;;
+        --only) [ -z "$SUITE_ONLY" ] || SUITE_BAD=${SUITE_BAD:-'--only is given twice'}
+                SUITE_ONLY=1; SUITE_TAKING=1 ;;
+        -*) SUITE_BAD=${SUITE_BAD:-"$SUITE_ARG is not an option"} ;;
+        *) if [ -n "$SUITE_TAKING" ]; then SUITE_NAMES+=("$SUITE_ARG")
+           else SUITE_BAD=${SUITE_BAD:-"$SUITE_ARG does not follow --only or one of its names"}; fi ;;
+      esac
+    done ;;
+  *) case "${1:-}" in
+       '') ;;
+       --matrix) MATRIX=1 ;;
+       *) echo "$SUITE_USAGE" >&2; exit 64 ;;
+     esac ;;
+esac
+# SUITE_CHOSEN is the check files this run sources before the end-of-run file:
+# every one on the list, or those `--only` named. $SUITE_CHECKS stays whole,
+# with $SUITE_SOURCED, $SUITE_FILES and $SUITE_TEXT below, since checks read
+# them as the text of the whole suite. SUITE_UNCHOSEN is the rest of the list,
+# which `source_checks` has to tell from a file that is on no list; and
+# SUITE_PARTIAL is empty for a whole run, and for a partial one the files it
+# runs, which its first and last lines name.
+SUITE_CHOSEN=$SUITE_CHECKS
+SUITE_UNCHOSEN=
+SUITE_PARTIAL=
+if [ -n "$SUITE_ONLY" ]; then
+  [ -n "$SUITE_BAD" ] \
+    || SUITE_CHOSEN=$(chosen_checks "$SUITE_CHECKS" ${SUITE_NAMES[@]+"${SUITE_NAMES[@]}"}) \
+    || SUITE_BAD=${SUITE_CHOSEN:-'the names could not be held to the list'}
+  [ -z "$SUITE_BAD" ] || {
+    printf 'check-hooks.sh: %s; nothing was judged\n%s\n' "$SUITE_BAD" "$SUITE_USAGE" >&2
+    exit 64
+  }
+  for f in $SUITE_CHECKS; do
+    case " $SUITE_CHOSEN " in
+      *" $f "*) ;;
+      *) SUITE_UNCHOSEN="$SUITE_UNCHOSEN${SUITE_UNCHOSEN:+ }$f" ;;
+    esac
+  done
+  SUITE_PARTIAL="$SUITE_CHOSEN $SUITE_LAST"
+fi
+# With --matrix the check lines go nowhere and the matrix is what is printed, on
+# the stdout this line keeps as fd 3. A fixture guard still speaks on stderr.
+# SUITE_OUT_FD is that stdout, for what is said of a partial run.
+SUITE_OUT_FD=1
+if [ -n "$MATRIX" ]; then exec 3>&1 >/dev/null; SUITE_OUT_FD=3; fi
+[ -z "$SUITE_PARTIAL" ] \
+  || printf 'PARTIAL RUN, not a run of the whole suite. The check files it runs, in order: %s\n' \
+       "$SUITE_PARTIAL" >&$SUITE_OUT_FD
 SUITE_SOURCED=
 for f in $SUITE_LIBRARY $SUITE_CHECKS $SUITE_LAST; do
   SUITE_SOURCED="$SUITE_SOURCED${SUITE_SOURCED:+ }checks/$f"
@@ -494,21 +557,29 @@ FIXTURES=$(mktemp -d)
 SOURCED="$FIXTURES/sourced"
 : > "$SOURCED"
 SOURCED_SHELL=$$
-SOURCED_WANT=$(for f in $SUITE_CHECKS $SUITE_LAST; do
+SOURCED_WANT=$(for f in $SUITE_CHOSEN $SUITE_LAST; do
                  printf 'start %s\nend %s %s\n' "$SUITE_DIR/checks/$f" "$SUITE_DIR/checks/$f" \
                    "$(sed -n '$=' -- "$SUITE_DIR/checks/$f" 2>/dev/null)"
                done)
+# Set once the last line has been printed, for the EXIT trap to ask.
+SUITE_SAID=
 # THE EXIT TRAP, which removes the fixtures and asks one question on the way out
 # that nothing else can: a check file that runs `exit 0` ends the run there, with
 # no verdict printed and a status a caller reads as a pass. So a run leaving
 # with status 0 and a sourcing record short of what it has to say leaves with 1
 # instead, and says why. Any other status is kept: a fixture guard's `exit 1`
-# already fails, and a usage error's 64 is set before this trap is. Code in a
-# variable so that the #204 checks can drive it.
+# already fails, and a usage error's 64 is set before this trap is. A partial
+# run that leaves before its last line was printed says here that it failed,
+# so that its last output says it was partial (AG-309). Code in a variable so
+# that the #204 checks can drive it.
 SUITE_EXIT_CODE='SUITE_STATUS=$?
 if [[ $SUITE_STATUS == 0 && -n $SOURCED ]] && [[ $(< "$SOURCED") != "$SOURCED_WANT" ]]; then
   printf "%s\n" "the run ended with status 0 before every file it sources had run to its last line; the sourcing record says:" "$(< "$SOURCED")" >&2
   SUITE_STATUS=1
+fi
+if [[ -n $SUITE_PARTIAL && -z $SUITE_SAID ]]; then
+  printf "PARTIAL RUN FAILED: it ended before its verdict; chosen to run: %s\n" "$SUITE_PARTIAL" >&$SUITE_OUT_FD
+  [[ $SUITE_STATUS != 0 ]] || SUITE_STATUS=1
 fi
 rm -rf "$FIXTURES"
 exit $SUITE_STATUS'
@@ -1100,11 +1171,106 @@ GH-224.1 GH-224.2 GH-256.1 GH-256.2 GH-266 GH-272 GH-273 GH-279.1 GH-279.2
 GH-279.3 GH-293 GH-295
 '
 
-# THE CHECKS, sourced into this shell: $SUITE_CHECKS in the order it was
-# derived, the unsplit file first, and the end-of-run file last, which reads
-# the record every check before it wrote. This is the one call of `source_checks`, and the #204 checks hold it to
+# THE DEFINITIONS A PARTIAL RUN NEEDS TOO (AG-309). The end-of-run file reads
+# each of these, and every one was defined in the unsplit file, so a run that
+# did not choose that file read them as empty: the requirements reader failed,
+# and half of `pins_bad` passed having asked nothing. They are here, where
+# both kinds of run have them before any check file is sourced. The unsplit
+# file reads them too, and the comments on what each is for stand with their
+# readers there.
+#
+# INV_SCOPE, the in-scope set of the legacy entries with each entry's answer
+# (#141); the #141 section of the unsplit file says what the literal is for.
+INV_SCOPE='
+GH-43.1:seed GH-43.2:transformation GH-43.3:seed GH-43.4:seed
+GH-43.6:transformation GH-44.1:none GH-44.2:none GH-44.3:none GH-44.4:none
+GH-44.5:none GH-44.6:none GH-47.1:transformation GH-47.2:transformation
+GH-50.1:transformation GH-50.2:none GH-50.3:transformation GH-51.1:seed
+GH-51.2:seed GH-58.1:none GH-68.1:seed GH-68.2:none GH-68.3:none GH-69.1:seed
+GH-69.2:seed GH-69.3:none GH-72:seed GH-79.1:transformation GH-79.2:none
+GH-79.3:none GH-79.4:none GH-84.1:none GH-94.1:seed GH-94.2:none GH-94.4:none
+GH-95.1:none GH-95.2:none GH-96.1:none GH-97.1:seed GH-128:transformation
+GH-117:transformation GH-118:transformation GH-133:none GH-134:transformation GH-137.1:seed
+GH-137.2:seed GH-139:transformation GH-109.5:none GH-130.1:none GH-130.2:none
+GH-130.3:none GH-130.4:none GH-130.5:seed GH-130.6:none
+GH-156:transformation
+'
+
+# HOW A FIELD'S VALUE SPLITS, answered once. requirements.md's grammar says a
+# field is `- key: value` and that a value's first word may be a keyword with a
+# payload after a colon -- `refuse-only: <reason>`, `gap → #<n>`,
+# `none: <reason>` -- and two awk programs of this suite have to read it: the
+# #141 section's, in the unsplit file, and the #104 coverage machinery's, in
+# the end-of-run file. It was
+# written twice the first time, which is the defect class lib/command-scan.sh's
+# header opens by naming, so it is one variable prepended to both programs
+# instead. Found by review of this branch.
+#
+# Prepended rather than sourced because awk has no include: `awk
+# "$REQ_FIELD_AWK$OTHER" file` is one program built from two strings, and the
+# functions have to come first for neither program to redefine them.
+REQ_FIELD_AWK=$(cat <<'AWK'
+  function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
+  function keyword(v) { sub(/[: ].*$/, "", v); return v }
+  function after_colon(v) { if (index(v, ":") == 0) return ""; return trim(substr(v, index(v, ":") + 1)) }
+AWK
+)
+INV_VARIANTS_AWK=$(cat <<'AWK'
+  function flush(   inscope) {
+    if (id == "") return
+    # `id ~ /^GH-/` says what the rule says. requirements.md forbids a `kind` on
+    # an entry that is not a `GH-` one, so no US- or FR- entry reaches the rest
+    # of this line today (measured: 0). That is a second file's rule holding this
+    # one's condition together, which is the coupling #84 is about, so the
+    # condition carries its own copy.
+    inscope = id ~ /^GH-/ \
+              && (kind == "defect-permitting" || kind == "defect-refusing") \
+              && status == "active" && keyword(direction) != "static" && seam != "none"
+    if (inscope || variants != "")
+      printf "%s|%s|%s|%s\n", id, (inscope ? "in" : "out"), keyword(variants), after_colon(variants)
+    id = ""
+  }
+  # A file of the split set ends its entry where it ends (#200), whatever the
+  # next file opens with.
+  FNR == 1 { flush() }
+  /^### / { flush(); id = $2; kind = ""; status = ""; direction = ""; seam = ""; variants = ""; lastkey = ""; next }
+  /^## /  { flush(); next }
+  id != "" && /^- [a-z-]+:/ {
+    key = $0; sub(/^- /, "", key); sub(/:.*$/, "", key)
+    val = $0; sub(/^- [a-z-]+:[ \t]*/, "", val)
+    if (key == "kind") kind = val
+    else if (key == "status") status = val
+    else if (key == "direction") direction = val
+    else if (key == "seam") seam = val
+    else if (key == "variants") variants = val
+    lastkey = key
+    next
+  }
+  id != "" && lastkey == "variants" && /^  [^ ]/ { variants = variants " " trim($0); next }
+  END { flush() }
+AWK
+)
+
+# The status of the entry headed `h`, or `<no entry>`, read over requirements.md
+# and the split set. An entry ends at the next heading, or where its file ends
+# (#200): without the first line, an entry with no status would be given the
+# status of whatever the next file opens with, if that is not a heading. Both
+# halves of that are FR-45 findings of their own, so the line changes what this
+# audit says only where the suite is red already -- and there it is the
+# difference between the audit naming the row's real fault and naming another.
+# A named program so that the #200 section can drive that line with a fixture.
+MUT_STATUS_AWK='
+  FNR == 1 && f { exit }
+  $0 == h { f = 1; found = 1; next }
+  f && /^(### |## )/ { exit }
+  f && /^- status:/ { sub(/^- status:[ \t]*/, ""); print; exit }
+  END { if (!found) print "<no entry>" }'
+
+# THE CHECKS, sourced into this shell: $SUITE_CHOSEN in the order of the list
+# that was derived, the unsplit file first, and the end-of-run file last, which
+# reads the record every check before it wrote. This is the one call of `source_checks`, and the #204 checks hold it to
 # that.
-source_checks "$SUITE_DIR/checks" $SUITE_CHECKS "$SUITE_LAST"
+source_checks "$SUITE_DIR/checks" $SUITE_CHOSEN "$SUITE_LAST"
 # AND WHAT IT SOURCED IS WHAT IT WAS GIVEN: every file started and ran to its
 # last line, in order, in this shell. A row only when it did not, because a row
 # printed here would come after the matrix --matrix has already printed. Asked
@@ -1124,5 +1290,8 @@ eval "$SOURCED_VERDICT_CODE"
 eval "$FOOT_VERDICT_CODE"
 eval "$LEDGER_VERDICT_CODE"
 echo
-if [[ $FAILED -eq 0 ]]; then echo "ALL CHECKS PASSED"; else echo "SOME CHECKS FAILED"; fi
+if [[ -n $SUITE_PARTIAL ]]; then
+  if [[ $FAILED -eq 0 ]]; then echo "PARTIAL RUN PASSED: $SUITE_PARTIAL"; else echo "PARTIAL RUN FAILED: $SUITE_PARTIAL"; fi
+elif [[ $FAILED -eq 0 ]]; then echo "ALL CHECKS PASSED"; else echo "SOME CHECKS FAILED"; fi
+SUITE_SAID=1
 exit $FAILED

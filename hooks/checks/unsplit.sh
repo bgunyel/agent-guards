@@ -11071,85 +11071,12 @@ tok 'the seeds cover every functional requirement (FR-) with a command spelling,
 # declaration, and this check asks only that the reason is there. The pointer
 # rather than a fourth copy -- the trade was written out in three places on this
 # branch before review counted them.
-INV_SCOPE='
-GH-43.1:seed GH-43.2:transformation GH-43.3:seed GH-43.4:seed
-GH-43.6:transformation GH-44.1:none GH-44.2:none GH-44.3:none GH-44.4:none
-GH-44.5:none GH-44.6:none GH-47.1:transformation GH-47.2:transformation
-GH-50.1:transformation GH-50.2:none GH-50.3:transformation GH-51.1:seed
-GH-51.2:seed GH-58.1:none GH-68.1:seed GH-68.2:none GH-68.3:none GH-69.1:seed
-GH-69.2:seed GH-69.3:none GH-72:seed GH-79.1:transformation GH-79.2:none
-GH-79.3:none GH-79.4:none GH-84.1:none GH-94.1:seed GH-94.2:none GH-94.4:none
-GH-95.1:none GH-95.2:none GH-96.1:none GH-97.1:seed GH-128:transformation
-GH-117:transformation GH-118:transformation GH-133:none GH-134:transformation GH-137.1:seed
-GH-137.2:seed GH-139:transformation GH-109.5:none GH-130.1:none GH-130.2:none
-GH-130.3:none GH-130.4:none GH-130.5:seed GH-130.6:none
-GH-156:transformation
-'
+# The literal, INV_SCOPE, is in the driver's prelude since AG-309, where a
+# partial run has it too.
 # One row per entry that is either in scope or carries the field: `<ID>|in|out`,
 # the `variants` keyword, and whatever follows it. An entry out of scope is
 # emitted only when it carries the field, which is how a field written on an
 # entry that has no business with it is caught rather than ignored.
-# HOW A FIELD'S VALUE SPLITS, answered once. requirements.md's grammar says a
-# field is `- key: value` and that a value's first word may be a keyword with a
-# payload after a colon -- `refuse-only: <reason>`, `gap → #<n>`,
-# `none: <reason>` -- and two awk programs in this file have to read it: this
-# section's, and the #104 coverage machinery's a thousand lines below. It was
-# written twice the first time, which is the defect class lib/command-scan.sh's
-# header opens by naming, so it is one variable prepended to both programs
-# instead. Found by review of this branch.
-#
-# Prepended rather than sourced because awk has no include: `awk
-# "$REQ_FIELD_AWK$OTHER" file` is one program built from two strings, and the
-# functions have to come first for neither program to redefine them.
-REQ_FIELD_AWK=$(cat <<'AWK'
-  function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
-  function keyword(v) { sub(/[: ].*$/, "", v); return v }
-  function after_colon(v) { if (index(v, ":") == 0) return ""; return trim(substr(v, index(v, ":") + 1)) }
-AWK
-)
-requirements_split_other() {  # requirements_split_other <requirements.md> -- names beside it that are not regular files
-  local dir
-  dir="$(dirname -- "$1")/requirements"
-  [ -d "$dir" ] || return 0
-  ( set +f; cd -- "$dir" && for f in *; do
-      { [ -e "$f" ] || [ -L "$f" ]; } && [ ! -f "$f" ] && printf '%s\n' "$f"
-    done ) | LC_ALL=C sort
-}
-INV_VARIANTS_AWK=$(cat <<'AWK'
-  function flush(   inscope) {
-    if (id == "") return
-    # `id ~ /^GH-/` says what the rule says. requirements.md forbids a `kind` on
-    # an entry that is not a `GH-` one, so no US- or FR- entry reaches the rest
-    # of this line today (measured: 0). That is a second file's rule holding this
-    # one's condition together, which is the coupling #84 is about, so the
-    # condition carries its own copy.
-    inscope = id ~ /^GH-/ \
-              && (kind == "defect-permitting" || kind == "defect-refusing") \
-              && status == "active" && keyword(direction) != "static" && seam != "none"
-    if (inscope || variants != "")
-      printf "%s|%s|%s|%s\n", id, (inscope ? "in" : "out"), keyword(variants), after_colon(variants)
-    id = ""
-  }
-  # A file of the split set ends its entry where it ends (#200), whatever the
-  # next file opens with.
-  FNR == 1 { flush() }
-  /^### / { flush(); id = $2; kind = ""; status = ""; direction = ""; seam = ""; variants = ""; lastkey = ""; next }
-  /^## /  { flush(); next }
-  id != "" && /^- [a-z-]+:/ {
-    key = $0; sub(/^- /, "", key); sub(/:.*$/, "", key)
-    val = $0; sub(/^- [a-z-]+:[ \t]*/, "", val)
-    if (key == "kind") kind = val
-    else if (key == "status") status = val
-    else if (key == "direction") direction = val
-    else if (key == "seam") seam = val
-    else if (key == "variants") variants = val
-    lastkey = key
-    next
-  }
-  id != "" && lastkey == "variants" && /^  [^ ]/ { variants = variants " " trim($0); next }
-  END { flush() }
-AWK
-)
 # Sorted, one space between, for a comparison that reads as a set rather than as
 # whatever order a file happens to be in. Defined above the `req` below rather
 # than between it and the check it serves: a definition sets no requirement, and
@@ -11866,20 +11793,6 @@ tok 'the registry holds as many mutations as this suite expects' \
 MUT_BAD=
 MUT_OUTCOMES=
 mapfile -t MUT_REQ_SPLIT < <(requirements_split "$HOOKS/requirements.md")
-# The status of the entry headed `h`, or `<no entry>`, read over requirements.md
-# and the split set. An entry ends at the next heading, or where its file ends
-# (#200): without the first line, an entry with no status would be given the
-# status of whatever the next file opens with, if that is not a heading. Both
-# halves of that are FR-45 findings of their own, so the line changes what this
-# audit says only where the suite is red already -- and there it is the
-# difference between the audit naming the row's real fault and naming another.
-# A named program so that the #200 section can drive that line with a fixture.
-MUT_STATUS_AWK='
-  FNR == 1 && f { exit }
-  $0 == h { f = 1; found = 1; next }
-  f && /^(### |## )/ { exit }
-  f && /^- status:/ { sub(/^- status:[ \t]*/, ""); print; exit }
-  END { if (!found) print "<no entry>" }'
 # AND THE OUTCOMES OF THE ROWS A PASS WOULD ACTUALLY RUN, which is a different
 # list from the one above and is what the #148 run-count check needs. The
 # reasons the harness's pass one refuses a row are asked here, in this file's own
@@ -14730,15 +14643,19 @@ all ok, already failed 1' "$( ( FAILED=0; LEDGER=$LV_FAIL; eval "$LEDGER_VERDICT
 verdict_fixtures end
 # AND IT IS WHAT THE DRIVER ENDS ON: the verdict is only final if nothing that
 # could clear FAILED runs after it, so its place is asserted, not only its text.
-# The driver's last five statements, comments and blank lines aside, as a
+# The driver's last nine statements, comments and blank lines aside, as a
 # literal; the first two lines of the literal are split, so that this check's
-# own text is not what it finds.
+# own text is not what it finds. A partial run prints its own line and neither
+# of the whole run's two (AG-309).
 tok 'the driver ends by taking the final verdict, then printing it and exiting with it' \
 'eval "$FOOT_VERDICT''_CODE"
 eval "$LEDGER_VERDICT''_CODE"
 echo
-if [[ $FAILED -eq 0 ]]; then echo "ALL CHECKS PASSED"; else echo "SOME CHECKS FAILED"; fi
-exit $FAILED' "$(grep -v '^[[:space:]]*#' "${SUITE_FILES[0]}" | grep -v '^[[:space:]]*$' | tail -5)"
+if [[ -n $SUITE_PARTIAL ]]; then
+  if [[ $FAILED -eq 0 ]]; then echo "PARTIAL RUN PASSED: $SUITE_PARTIAL"; else echo "PARTIAL RUN FAILED: $SUITE_PARTIAL"; fi
+elif [[ $FAILED -eq 0 ]]; then echo "ALL CHECKS PASSED"; else echo "SOME CHECKS FAILED"; fi
+SUITE_SAID=1
+exit $FAILED' "$(grep -v '^[[:space:]]*#' "${SUITE_FILES[0]}" | grep -v '^[[:space:]]*$' | tail -9)"
 
 # THE LIBRARY RUNS NOTHING. It is sourced before the first section, so a check
 # written into it would run ahead of every fixture under whatever tag was set.
@@ -15160,6 +15077,7 @@ printf '%s\n' 'exit 3' 'sourced_to_end' > "$SRC_FIX/exits/three.sh"
 exit_run() {  # exit_run <dir> <file> -- "status <n>", then what the trap said on stderr
   ( FIXTURES="$SRC_FIX/exit-scratch"; mkdir -p "$FIXTURES"
     SOURCED="$SRC_FIX/exit.record"; : > "$SOURCED"; SOURCED_SHELL=$BASHPID; SUITE_LIBRARY=library.sh
+    SUITE_PARTIAL= SUITE_UNCHOSEN=
     SOURCED_WANT="start $1/$2
 end $1/$2 2"
     trap "$SUITE_EXIT_CODE" EXIT
@@ -15205,7 +15123,7 @@ tok 'the unsplit file is the first the driver sourced, and runs in the shell tha
 # The driver sources through the routine once, and nowhere else: a second call,
 # or a `.` of a check file of its own, would run checks the record never names.
 tok 'the driver calls source_checks once, on its list with the end-of-run file after it' \
-    'source_checks "$SUITE_DIR/checks" $SUITE_CHECKS "$SUITE_LAST"' \
+    'source_checks "$SUITE_DIR/checks" $SUITE_CHOSEN "$SUITE_LAST"' \
     "$(grep -E '^[[:space:]]*source_checks[[:space:]]' "${SUITE_FILES[0]}")"
 # Its first line alone, and that is accepted: the body is held by what it is
 # compared with, since a body that dropped a `start`, an `end` or the line an
@@ -15213,7 +15131,7 @@ tok 'the driver calls source_checks once, on its list with the end-of-run file a
 # below, the verdict and the EXIT trap would each go red (round 2 of the review
 # of PR #220).
 tok 'and the record it is held to names the same list in the same order' \
-    'SOURCED_WANT=$(for f in $SUITE_CHECKS $SUITE_LAST; do' \
+    'SOURCED_WANT=$(for f in $SUITE_CHOSEN $SUITE_LAST; do' \
     "$(grep -E '^SOURCED_WANT=' "${SUITE_FILES[0]}")"
 # And compares the record with it once the last file has run, as a row. The row
 # prints only when they differ -- a row printed after the last file would land
@@ -15239,7 +15157,7 @@ tok 'the driver compares the record with what its list says once the last file h
 tok 'the driver takes the sourcing verdict just before the other two' \
 'eval "$SOURCED_VERDICT''_CODE"
 eval "$FOOT_VERDICT''_CODE"' \
-    "$(grep -v '^[[:space:]]*#' "${SUITE_FILES[0]}" | grep -v '^[[:space:]]*$' | tail -6 | head -2)"
+    "$(grep -v '^[[:space:]]*#' "${SUITE_FILES[0]}" | grep -v '^[[:space:]]*$' | tail -10 | head -2)"
 
 # EVERY SECTION HEADING HAS A ROW UNDER IT, a `---` subheading's rows counting
 # for the `===` heading above it. `section` writes each heading down with the
