@@ -145,7 +145,7 @@ ag309_stub() {  # ag309_stub <suite> <name> [line]... -- checks/<name>, ending i
 ag309_suite() {  # ag309_suite <folder> -- the driver over four stubs and a stub end-of-run file
   rm -rf -- "$1"
   mkdir -p "$1/checks"
-  cp -- "$SUITE_DIR/check-hooks.sh" "$1/" \
+  cp -- "${SUITE_FILES[0]}" "$1/" \
     && cp -R -- "$SUITE_DIR/lib" "$SUITE_DIR/fixtures" "$1/" \
     && cp -- "$SUITE_DIR/checks/library.sh" "$1/checks/" || {
     echo "the AG-309 driver fixture was not copied into $1; the checks against it prove nothing" >&2
