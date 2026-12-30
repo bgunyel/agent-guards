@@ -51,9 +51,10 @@ requirement AG-309.3 <<'REQ'
   `ALL CHECKS PASSED` nor `SOME CHECKS FAILED`, also when every file is named.
   With `--matrix` both lines are on the stdout the matrix is on. No line a
   partial run adds opens with a file name or a requirement ID, and none looks
-  like a result row. A check file that changes the variable saying what kind
-  of run this is, by assigning it or by declaring it, fails the run, which
-  names that file, and a partial run's lines still say partial.
+  like a result row. A check file that changes what says which kind of run
+  this is, the variable or the copy the last lines read, by assigning it or by
+  declaring it, fails the run, which names that file and puts the value back,
+  so that a partial run's lines still say partial.
 - from: AG-309
 - kind: defect-permitting
 - status: active
@@ -210,6 +211,16 @@ ag309_stub "$AG309/moved" GH-10.sh 'SUITE_PARTIAL=x'
 ag309_suite "$AG309/declared-kind"
 ag309_stub "$AG309/declared-kind" GH-2.sh 'declare SUITE_PARTIAL='
 ag309_stub "$AG309/declared-kind" GH-10.sh 'declare SUITE_PARTIAL=x'
+ag309_suite "$AG309/moved-copy"
+ag309_stub "$AG309/moved-copy" GH-2.sh 'SUITE_PARTIAL_AT_HEAD='
+ag309_stub "$AG309/moved-copy" GH-10.sh 'SUITE_PARTIAL_AT_HEAD=x'
+ag309_suite "$AG309/declared-copy"
+ag309_stub "$AG309/declared-copy" GH-2.sh 'declare SUITE_PARTIAL_AT_HEAD='
+ag309_stub "$AG309/declared-copy" GH-10.sh 'declare SUITE_PARTIAL_AT_HEAD=x'
+# In these four the end-of-run file says what it was left to read.
+for ag309_folder in moved declared-kind moved-copy declared-copy; do
+  ag309_stub "$AG309/$ag309_folder" end-of-run.sh 'printf "the stub reads [%s]\n" "$SUITE_PARTIAL"'
+done
 ag309_suite "$AG309/silent"
 printf 'chosen_checks() { return 1; }\n' >> "$AG309/silent/checks/library.sh"
 
@@ -277,6 +288,10 @@ ag309_start cleared '' "$AG309/moved" --only GH-2.sh
 ag309_start set '' "$AG309/moved"
 ag309_start cleared-local '' "$AG309/declared-kind" --only GH-2.sh
 ag309_start set-local '' "$AG309/declared-kind"
+ag309_start cleared-copy '' "$AG309/moved-copy" --only GH-2.sh
+ag309_start set-copy '' "$AG309/moved-copy"
+ag309_start cleared-copy-local '' "$AG309/declared-copy" --only GH-2.sh
+ag309_start set-copy-local '' "$AG309/declared-copy"
 
 ag309_take order
 req AG-309.1
@@ -362,20 +377,28 @@ $AG309_USAGE_WANT" "status $AG309_ST|ran $AG309_RAN|out $AG309_OUT|err $AG309_ER
 # --- the variable that says what kind of run it is ----------------------------
 req AG-309.3
 # Each file is one assignment or one `declare`, which is local to
-# `source_checks` and gone before the driver's last lines.
-AG309_CHANGED='changed SUITE_PARTIAL, which says what kind of run this is'
-for ag309_run in cleared cleared-local; do
+# `source_checks` and gone before the driver's last lines, of the variable or of
+# the copy of it.
+AG309_CHANGED='which says what kind of run this is'
+for ag309_run in cleared cleared-local cleared-copy cleared-copy-local; do
   ag309_take "$ag309_run"
+  case $ag309_run in *copy*) ag309_name=SUITE_PARTIAL_AT_HEAD ;; *) ag309_name=SUITE_PARTIAL ;; esac
   tok "a chosen file that clears it fails the run, whose last line still says partial: $ag309_run" \
     'status 1: PARTIAL RUN FAILED: GH-2.sh end-of-run.sh' "status $AG309_ST: $(ag309_last)"
-  holds "and the run names that file: $ag309_run" "$AG309_OUT" "FAIL GH-2.sh $AG309_CHANGED"
+  holds "and the run names that file and what it changed: $ag309_run" \
+    "$AG309_OUT" "FAIL GH-2.sh changed $ag309_name, $AG309_CHANGED"
+  holds "and the end-of-run file still reads a partial run: $ag309_run" \
+    "$AG309_OUT" 'the stub reads [GH-2.sh end-of-run.sh]'
 done
-for ag309_run in set set-local; do
+for ag309_run in set set-local set-copy set-copy-local; do
   ag309_take "$ag309_run"
+  case $ag309_run in *copy*) ag309_name=SUITE_PARTIAL_AT_HEAD ;; *) ag309_name=SUITE_PARTIAL ;; esac
   tok "a file that sets it in a whole run fails that run: $ag309_run" \
     'status 1: SOME CHECKS FAILED' "status $AG309_ST: $(ag309_last)"
-  holds "and the run names that file: $ag309_run" "$AG309_OUT" "FAIL GH-10.sh $AG309_CHANGED"
-  lacks "and no file sourced after it: $ag309_run" "$AG309_OUT" "FAIL AG-1.sh $AG309_CHANGED"
+  holds "and the run names that file and what it changed: $ag309_run" \
+    "$AG309_OUT" "FAIL GH-10.sh changed $ag309_name, $AG309_CHANGED"
+  holds "and the end-of-run file still reads a whole run: $ag309_run" "$AG309_OUT" 'the stub reads []'
+  lacks "and no file sourced after it is named: $ag309_run" "$AG309_OUT" "FAIL AG-1.sh changed"
 done
 
 # --- the guards against a file that stops early -------------------------------

@@ -503,7 +503,7 @@ fi
 # file shares this shell, and one that assigned SUITE_PARTIAL would otherwise
 # turn a partial run's last line into a whole run's, or have a whole run leave
 # out the checks and still say all of them passed. `source_checks` fails the run
-# on a file that changes it.
+# on a file that changes either name, and puts it back.
 SUITE_PARTIAL_AT_HEAD=$SUITE_PARTIAL
 # With --matrix the check lines go nowhere and the matrix is what is printed, on
 # the stdout this line keeps as fd 3. A fixture guard still speaks on stderr.
