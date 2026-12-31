@@ -535,9 +535,11 @@ fi
 SUITE_PARTIAL_AT_HEAD=$SUITE_PARTIAL
 # With --matrix the check lines go nowhere and the matrix is what is printed, on
 # the stdout this line keeps as fd 3. A fixture guard still speaks on stderr.
-# SUITE_OUT_FD is that stdout, for what is said of a partial run.
-SUITE_OUT_FD=1
-if [ -n "$MATRIX" ]; then exec 3>&1 >/dev/null; SUITE_OUT_FD=3; fi
+# SUITE_OUT_FD is that stdout, for what is said of a partial run, and a copy of
+# it even without --matrix: a run that ends inside a function whose stdout is
+# redirected runs the EXIT trap under that redirection, and the trap's last line
+# would go with it (AG-310).
+if [ -n "$MATRIX" ]; then exec 3>&1 >/dev/null; SUITE_OUT_FD=3; else exec {SUITE_OUT_FD}>&1; fi
 [ -z "$SUITE_PARTIAL" ] \
   || printf 'PARTIAL RUN, not a run of the whole suite. The check files it runs, in order: %s\n' \
        "$SUITE_PARTIAL" >&$SUITE_OUT_FD

@@ -376,7 +376,7 @@ tok 'it lists the files in the order they ran' 'unsplit.sh GH-2.sh GH-10.sh end-
 tok 'each file'"'"'s results are its own, with their tags' \
   "$(printf '%s\t%s\t%s\t%s\n' AG-310.1 static ok 'the stub GH-2.sh ran' AG-310.2 refuse ok 'a second row')" \
   "$(cat "$AG310_RECORD/GH-2.sh/results")"
-tok 'and its declarations and pins' "$(printf 'GH-9.1\tchecks/GH-2.sh\t- text: one\n|shape\tchecks/GH-2.sh\tGH-9.1:static ')" \
+tok 'and its declarations and pins' "$(printf 'GH-9.1\tchecks/GH-2.sh\t- text: one|shape\tchecks/GH-2.sh\tGH-9.1:static ')" \
   "$(tr -d '\0' < "$AG310_RECORD/GH-2.sh/declared")|$(cat "$AG310_RECORD/GH-2.sh/pins")"
 tok 'and a file with none has empty ones' 'empty empty' \
   "$([ -f "$AG310_RECORD/GH-10.sh/declared" ] && [ ! -s "$AG310_RECORD/GH-10.sh/declared" ] && echo empty) $([ -f "$AG310_RECORD/GH-10.sh/pins" ] && [ ! -s "$AG310_RECORD/GH-10.sh/pins" ] && echo empty)"

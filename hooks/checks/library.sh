@@ -2893,7 +2893,8 @@ input_held() {  # input_held <file> <input>... -- each is there, or the run stop
 # `cd ""` succeeds. So a subshell signals the suite's shell first, which runs
 # its EXIT trap and leaves.
 input_missing() {  # input_missing <file> <input> <why> -- say so, and stop the run
-  printf 'check-hooks.sh: %s needs %s, which %s; the run stops here\n' "$1" "$2" "$3" >&2
+  # The suite's own stderr, whatever the caller redirected.
+  printf 'check-hooks.sh: %s needs %s, which %s; the run stops here\n' "$1" "$2" "$3" >&"${SUITE_ERR_FD:-2}"
   [[ $BASHPID == "$$" ]] || kill -s TERM "$$"
   exit 1
 }
