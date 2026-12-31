@@ -40,6 +40,8 @@
 
 section "=== issue #174: a fixture guard asks the farm, not the calling shell, what it holds ==="
 
+needs WITH_JQ_BIN NO_JQ_BIN
+
 requirement GH-174.1 <<'REQ'
 - text: The fixture guard of the #95 section asks whether the symlink farm
   holds a `jq`, and whether its jq-less copy holds none, of the directories,
@@ -176,7 +178,7 @@ shape_pin 'GH-174.1:static GH-174.2:static'
 # out of the copy, down to the brace that closes its failure branch, without
 # its comment lines. The `rm` is left out so that evaluating the range repeats
 # no act on the fixtures.
-suite_range R174_GUARD '/^rm -f "\$NO_JQ_BIN\/jq"$/' '/^}$/'
+suite_range R174_GUARD '/^  rm -f "\$NO_JQ_BIN\/jq"$/' '/^  }$/'
 R174_GUARD=$(printf '%s\n' "$R174_GUARD" | sed '1d; /^[[:space:]]*#/d')
 # The guard's own words when it fails, as a literal: what the control below
 # must print, so that an evaluation which did nothing reads as a failure.

@@ -23,6 +23,10 @@ What rerun-on-base-move.sh reads back from a run of this workflow -- the
 stamped title and the artifact's name -- is pinned as literals here, on the
 producing side, and so are the job outputs, the record of a run's counts.
 
+The jobs that run every issue file alone and compare it (AG-310) are held to
+their shape here too: what they wait for, what they check out, the isolation the
+files run under, and the artifacts the comparison asks for by name.
+
 The file is read as text. The job that runs this installs pytest and no
 PyYAML, and the claims here are about the exact lines the workflow carries.
 """
@@ -70,12 +74,24 @@ def test_a_retarget_triggers_a_run():
     ]
 
 
+def job(name):
+    """The lines of the job `name`, from its key to the next job's or the end."""
+    all_lines = lines()
+    start = all_lines.index(f"  {name}:")
+    end = next((i for i in range(start + 1, len(all_lines))
+                if re.match(r"^  [^ #]", all_lines[i])), len(all_lines))
+    return all_lines[start:end]
+
+
 def test_no_job_can_be_skipped_by_a_condition_into_a_success():
     """A job's own keys sit four spaces in, under `jobs:`; a step's `if:` is
-    deeper and is not this claim."""
+    deeper and is not this claim. The one job-level `if:` is the comparison's
+    `always()` (AG-310), which skips it never: without it a job whose `needs`
+    failed is skipped, and reports Success."""
     jobs = lines().index("jobs:")
     job_level_if = [line for line in lines()[jobs:] if re.match(r"^    if:", line)]
-    assert job_level_if == []
+    assert job_level_if == ["    if: always()"]
+    assert "    if: always()" in job("files-alone-compare")
 
 
 def step_script(name):
@@ -103,6 +119,72 @@ def run_script(script, env, cwd=None):
 
 def run_step(name, env, cwd=None):
     return run_script(step_script(name), env, cwd)
+
+
+def test_no_job_but_the_comparison_waits_for_another():
+    """`check-hooks`'s verdict waits for nothing, and the two jobs that run the
+    suite run beside each other (AG-310)."""
+    needs = [line for line in lines() if re.match(r"^    needs:", line)]
+    assert needs == ["    needs: [check-hooks, files-alone]"]
+    assert needs[0] in job("files-alone-compare")
+
+
+@pytest.mark.parametrize("name", ["files-alone", "files-alone-compare"])
+def test_the_alone_jobs_check_out_what_check_hooks_checks_out(name):
+    ref = next(line for line in job("check-hooks") if line.startswith("          ref: "))
+    assert ref in job(name)
+    assert "          persist-credentials: false" in job(name)
+
+
+def steps_of(job_name, step_name):
+    """One step's lines within a job, its comment block above left out."""
+    body = job(job_name)
+    start = body.index(f"      - name: {step_name}")
+    end = next((i for i in range(start + 1, len(body))
+                if re.match(r"^      [-#]", body[i])), len(body))
+    return [line for line in body[start:end] if line]
+
+
+def test_the_files_run_alone_with_the_isolation_the_suite_has():
+    """No token and no network (AG-310): the same refusal step, word for word,
+    and the same namespace and emptied environment around the run."""
+    refusal = "refuse a credential the suite could reach"
+    assert steps_of("files-alone", refusal) == steps_of("check-hooks", refusal)
+    run = steps_of("files-alone", "run every issue file alone")
+    assert run[-3:] == [
+        '          sudo unshare --net -- sudo -u "$(id -un)" \\',
+        '            env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 \\',
+        '            bash .github/scripts/files-alone.sh run "$out"',
+    ]
+    names = [line for line in job("files-alone") if line.startswith("      - name: ")]
+    assert names.index(f"      - name: {refusal}") < names.index("      - name: run every issue file alone")
+
+
+@pytest.mark.parametrize("name, artifact", [
+    ("check-hooks", "check-hooks-attempt-${{ github.run_attempt }}"),
+    ("files-alone", "files-alone-attempt-${{ github.run_attempt }}"),
+])
+def test_each_compared_job_names_the_artifact_it_uploads(name, artifact):
+    """A re-run of the failed jobs alone keeps a finished job's outputs, so the
+    comparison asks for the attempt that made the artifact, not its own."""
+    assert f"      artifact: {artifact}" in job(name)
+    assert f"          name: {artifact}" in job(name)
+    assert f"          name: ${{{{ needs.{name}.outputs.artifact }}}}" in job("files-alone-compare")
+
+
+def test_the_whole_runs_record_is_written_and_uploaded():
+    assert any('CHECK_HOOKS_RECORD="$out/record"' in line for line in job("check-hooks"))
+    assert "            ${{ runner.temp }}/check-hooks/record" in job("check-hooks")
+
+
+@pytest.mark.parametrize("whole, alone, refused", [
+    ("a", "b", False), ("", "b", True), ("a", "", True), ("", "", True),
+])
+def test_the_comparison_refuses_a_run_that_named_no_record(whole, alone, refused):
+    """A download by an empty name takes every artifact of the run."""
+    result = run_step("refuse a run that named no record", {**os.environ, "WHOLE": whole, "ALONE": alone})
+    assert result.returncode == (1 if refused else 0), result.stdout
+    assert ("::error::" in result.stdout) == refused
 
 
 def test_no_step_declares_a_shell():
@@ -260,6 +342,7 @@ def test_the_job_outputs_carry_every_value_report_writes():
         "      exit_status: ${{ steps.report.outputs.exit_status }}",
         "      ended: ${{ steps.report.outputs.ended }}",
         "      tested_commit: ${{ steps.verify.outputs.tested_commit }}",
+        "      artifact: check-hooks-attempt-${{ github.run_attempt }}",
     ]
 
 

@@ -15,10 +15,12 @@
 # update-ref.
 #
 # WHAT IT TAKES FROM ELSEWHERE: $FIXTURES, $HOOKS and $SUITE_DIR from the
-# driver, and $DEV_DERIVATION, $CANONICAL_DIR, $PAIRING, $ARGUMENT and $POINTER
-# from the unsplit file, which holds the other copies to them.
+# driver, and from its prelude $DEV_DERIVATION, $CANONICAL_DIR, $PAIRING,
+# $ARGUMENT and $POINTER, which the unsplit file holds the other copies to.
 
 section "=== issue AG-258: no commit on a dev-NN branch ==="
+
+needs DEV_DERIVATION CANONICAL_DIR PAIRING POINTER ARGUMENT
 
 requirement AG-258.1 <<'REQ'
 - text: With a `dev-<digits>` branch checked out, the active one or a

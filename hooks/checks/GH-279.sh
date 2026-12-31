@@ -662,10 +662,14 @@ tok 'a mark out of place is named, and so is a block never ended' \
 a begin mark in checks/a.sh out of place, after row 3
 a block begun in checks/a.sh after row 2 and never ended' \
     "$(verdict_fixture_rows "$R279/marks-bad" "$R279/marks-ledger")"
-# The blocks this run has marked so far: the unsplit file's two.
+# The blocks this run has marked so far: the unsplit file's two. A check about
+# the whole run, so a partial run does not ask it, chosen unsplit file or not,
+# and the end-of-run file names it as left out (AG-310).
+if [ -z "$SUITE_PARTIAL" ]; then
 tok 'this run marked the unsplit file'"'"'s two blocks of verdict fixtures, each begun and ended' \
 "$(printf '%s\t%s\n' begin checks/unsplit.sh end checks/unsplit.sh begin checks/unsplit.sh end checks/unsplit.sh)" \
     "$(cut -f1,3 "$VERDICT_MARKS")"
+fi
 # An evaluation outside a block, written through printf for the reason above.
 { printf '%s\n' 'verdict_fixtures begin'
   printf 'x=$(eval "$%s")\n' FOOT_VERDICT_CODE

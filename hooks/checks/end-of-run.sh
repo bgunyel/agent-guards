@@ -22,9 +22,15 @@
 # What a partial run leaves out, a line each, printed once the matrix, if there
 # is one, has been: with --matrix the lines printed where a check stands go
 # nowhere. No line of it opens as a requirement heading or a result row does.
+# A check left out of an issue file is named with that file and the label of
+# the one row it would have recorded, which a run with a record writes down, so
+# that the comparison of AG-310 lets that row be missing and no other.
 SUITE_LEFT_OUT=
-left_out() {  # left_out <the check> -- this partial run does not ask it
+left_out() {  # left_out <the check> [<check file> <row's label>] -- this partial run does not ask it
   SUITE_LEFT_OUT+="  left out of this partial run: $1"$'\n'
+  if [ "$#" = 3 ] && [ -n "${SUITE_RECORD-}" ]; then
+    printf '%s\t%s\n' "$2" "$3" >> "$SUITE_RECORD/left-out"
+  fi
 }
 
 section "=== issue #144: what was judged where, read off the run and not off the suite's text ==="
@@ -2413,6 +2419,8 @@ GH-204.7 | and says why on stderr' \
     "$(verdict_fixture_rows "$VERDICT_MARKS" "$LEDGER")"
 else
   left_out 'GH-204.1, GH-204.5, GH-204.7 and GH-279.3, the list of every verdict fixture row'
+  left_out 'GH-279.3, the marks of the two blocks of verdict fixtures this run made' \
+    GH-279.sh "this run marked the unsplit file's two blocks of verdict fixtures, each begun and ended"
 fi
 # And a fixture evaluated outside any block is one the read above never sees,
 # so every check file is read for one.
