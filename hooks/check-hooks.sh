@@ -203,8 +203,8 @@
 #
 # THE SUITE IS MORE THAN THIS FILE, which is its driver (#204). Every check is in
 # a file under checks/ that this file sources, and this file keeps what they
-# share: the arguments, the prelude and every fixture more than one of them
-# uses, the list of what it sources and in which order, and the final verdict.
+# share: the arguments, the prelude with its fixtures and cheap values, the list
+# of what it sources and in which order, and the final verdict.
 # checks/library.sh holds the helpers more than one file calls, and its header
 # states which functions belong there. checks/unsplit.sh holds every check
 # written before the split. An issue file, checks/GH-<n>.sh, holds the checks
@@ -630,7 +630,7 @@ SUITE_SAID=
 # that the #204 checks can drive it.
 SUITE_EXIT_CODE='SUITE_STATUS=$?
 set +u
-if [[ -n ${SUITE_STRICT_FILE-} ]]; then
+if [[ -n ${SUITE_STRICT_FILE-} && $BASHPID == "$$" ]]; then
   cat -- "$SUITE_STRICT_ERR" >&"$SUITE_ERR_FD"
   printf "check-hooks.sh: the run ended inside %s; what it wrote to stderr is above\n" "$SUITE_STRICT_FILE" >&"$SUITE_ERR_FD"
 fi
@@ -642,7 +642,7 @@ if [[ -n $SUITE_PARTIAL_AT_HEAD && -z $SUITE_SAID ]]; then
   printf "PARTIAL RUN FAILED: it ended before its verdict; chosen to run: %s\n" "$SUITE_PARTIAL_AT_HEAD" >&$SUITE_OUT_FD
   [[ $SUITE_STATUS != 0 ]] || SUITE_STATUS=1
 fi
-if [[ -n ${SUITE_RECORD-} && -n $SUITE_SAID ]]; then
+if [[ -n ${SUITE_RECORD-} && -n $SUITE_SAID && $BASHPID == "$$" ]]; then
   printf "%s\n" "$SUITE_STATUS" > "$SUITE_RECORD/status"
 fi
 rm -rf "$FIXTURES"

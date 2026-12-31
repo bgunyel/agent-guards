@@ -113,8 +113,8 @@ requirement AG-250.3 <<'REQ'
 REQ
 shape_pin 'AG-250.1:static AG-250.2:static AG-250.3:static'
 
-# A farm of every executable on this suite's PATH, as the #95 section builds
-# its own, so that one tool can be taken off PATH and nothing else.
+# A farm of every executable on this suite's PATH, as `build_farm` builds the
+# #95 section's, so that one tool can be taken off PATH and nothing else.
 AG250_FARM="$AG250/farm"
 mkdir -p "$AG250_FARM"
 IFS=: read -ra AG250_DIRS <<< "$PATH"

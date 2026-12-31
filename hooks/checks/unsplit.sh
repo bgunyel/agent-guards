@@ -11325,7 +11325,7 @@ req GH-107.1
 TEXT_CHECK_ARGS=$(text_check_faults "${SUITE_FILES[@]}")
 TEXT_CHECK_BAD=$(printf '%s\n' "$TEXT_CHECK_ARGS" | grep -v '^COUNT ')
 tok 'this suite makes as many text checks as it expects' \
-    '339' "${TEXT_CHECK_ARGS##*COUNT }"
+    '340' "${TEXT_CHECK_ARGS##*COUNT }"
 if [ -z "$TEXT_CHECK_BAD" ]; then
   pass static 'every text check names its file through a variable, so an override moves what it reads'
 else
@@ -11894,15 +11894,15 @@ section "=== issue #108: what every hook decides when its environment is broken 
 #
 # Every environment here is a fixture this suite builds -- Q21 -- so nothing
 # depends on the machine the suite is run on. The two PATH fixtures are the #95
-# section's symlink farm with one tool removed, which is why this section stands
-# below it.
+# section's symlink farm with one tool removed, built by `build_env_bins` in the
+# library, which asks for the farm first (AG-310).
 
 # --- the environments, each built and then asserted to be what it claims ------
 needs ENV_NO_GIT_BIN ENV_NO_GH_BIN
 
 echo "--- the farm's gh, which is what makes the fixture above machine-independent (#155) ---"
 req GH-155.1
-# The rule the guard above now rests on, asked of this machine AND of the machine
+# The rule the guard of `build_env_bins` rests on, asked of this machine AND of the machine
 # this is not. What decides the fixture is whether the HOST's PATH held a `gh`:
 # where it did there is nothing to synthesise, so a check that only looked at the
 # farm as built would be green on any machine with `gh` installed and would say
@@ -11994,7 +11994,7 @@ tok 'a farm whose host had a gh keeps the one it had' \
 # function -- a wrapper in a login profile, which bash hands to a script like
 # this one as `BASH_FUNC_gh%%`. `command -v` resolves a function ahead of PATH,
 # so the test this used to make read a `gh` the farm did not hold: no stub was
-# written, and the guard above, which this branch made unconditional, aborted
+# written, and the guard now in `build_env_bins`, which that branch made unconditional, aborted
 # the whole suite. #155's own failure shape, arriving by a route nothing was
 # asking about until PR #161 was reviewed.
 #

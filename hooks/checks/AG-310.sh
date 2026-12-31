@@ -26,9 +26,9 @@ needs MUT_ROWS
 
 requirement AG-310.1 <<'REQ'
 - text: A check file names with `needs`, at the start of a line and before it
-  reads it, every shared input it reads, itself or through `every_hook`,
-  `arms`, `fn_writes`, `farm_stub_gh`, `cap_dir`, `cap_home`,
-  `library_under_a_second` or `env_lifecycle`, that it does not assign itself.
+  reads it, every shared input it reads, itself or through a library function
+  that holds one, that it does not assign itself. The fixtures of the driver's
+  prelude that `cap_dir` holds are not among them.
   Only the library builds a shared fixture, through `needs`.
 - from: AG-310
 - kind: defect-permitting
@@ -85,8 +85,9 @@ REQ
 requirement AG-310.6 <<'REQ'
 - text: `files-alone.sh compare` is red for a result missing from a file alone,
   one too many, a changed verdict, a changed label, a changed declaration or
-  pin, a file or a record that is missing, a run that did not finish or failed,
-  and a run of another commit. It is green where only a time or a temporary path
+  pin, a file or a record that is missing, a run that did not finish, a file's
+  run alone that failed, and a run of another commit. The whole run's own failure is `check-hooks`'s,
+  and the script's exit status with no argument. It is green where only a time or a temporary path
   differs, and lets a row be missing that the partial run names as left out,
   and no other. With no argument, the script runs the whole suite, every issue
   file alone, and the comparison.
@@ -110,17 +111,29 @@ AG310="$FIXTURES/ag310"
 mkdir -p "$AG310"
 
 # --- AG-310.1: what each issue file reads, against what it names --------------
-# The names are those `input_held` knows, read off the library. A heredoc body
-# and a comment line read nothing.
-AG310_INPUTS=$(sed -n '/^input_held() {/,/^}/s/^      \([A-Z_|]*\))$/\1/p' "$SUITE_DIR/checks/library.sh" | tr '|' '\n' | tr '\n' ' ')
+# The names are those `input_held` knows, read off the library, but for the
+# fixtures of the driver's prelude, which every file has and `input_held` knows
+# only for `cap_dir`. What a library function reads is read off the library too:
+# the inputs its body holds, joined with `+` so that the expected literal below
+# is not itself read as calls. A heredoc body and a comment line read nothing.
+AG310_INPUTS=$(sed -n '/^input_held() {/,/^}/{/the driver.s own/d;s/^      \([A-Z_|][A-Z_|]*\)).*/\1/p}' "$SUITE_DIR/checks/library.sh" | tr '|' '\n' | tr '\n' ' ')
+AG310_FUNCTIONS=$(awk '
+  /^[a-z_0-9]+\(\) \{/ { fn = $0; sub(/\(.*/, "", fn) }
+  fn != "needs" && fn != "input_held" {
+    line = $0
+    while (match(line, /input_(held|missing) "\$\{BASH_SOURCE\[1\]##\*\/\}"( [A-Z][A-Z0-9_]+)+/)) {
+      m = substr(line, RSTART, RLENGTH); line = substr(line, RSTART + RLENGTH)
+      sub(/^[^}]*\}"/, "", m)
+      n = split(m, w, " "); for (i = 1; i <= n; i++) if (!((fn, w[i]) in seen)) { seen[fn, w[i]] = 1; got[fn] = got[fn] " " w[i] }
+    }
+  }
+  END { for (f in got) print f got[f] }' "$SUITE_DIR/checks/library.sh" | LC_ALL=C sort | tr '\n' '+')
 ag310_undeclared() {  # ag310_undeclared <check file> -- "<name>" of each input read and not named before, a line each
-  awk -v inputs="$AG310_INPUTS" '
+  awk -v inputs="$AG310_INPUTS" -v functions="$AG310_FUNCTIONS" '
     BEGIN {
       n = split(inputs, a, " "); for (i = 1; i <= n; i++) is[a[i]] = 1
-      reads["every_hook"] = "XH_HOOKS"; reads["arms"] = "STDERR_WRITE"; reads["fn_writes"] = "STDERR_WRITE"
-      reads["farm_stub_gh"] = "FARM_STUB_SAYS"; reads["cap_dir"] = "WT_STALE"
-      reads["cap_home"] = "ENV_GUARD_HOME SUITE_HOME"; reads["library_under_a_second"] = "LIB_LONG"
-      reads["env_lifecycle"] = "GE"
+      n = split(functions, a, "+")
+      for (i = 1; i <= n; i++) if (a[i] != "") { f = a[i]; sub(/ .*/, "", f); r = a[i]; sub(/^[^ ]* /, "", r); if (f != "input_build") reads[f] = r }
     }
     function use(name) { if (!(name in named) && !(name in mine) && !(name in said)) { said[name] = 1; print name } }
     term != "" { if ($0 == term) term = ""; next }
@@ -143,7 +156,7 @@ ag310_undeclared() {  # ag310_undeclared <check file> -- "<name>" of each input 
       }
       for (f in reads)
         if (line ~ ("(^[ \t]*|[$][(]|[;&|][ \t]*)(XH_HOOKS=\"[^\"]*\"[ \t]+)?" f "[ \t]")) {
-          n = split(reads[f], w, " "); for (i = 1; i <= n; i++) use(w[i])
+          n = split(reads[f], w, " "); for (i = 1; i <= n; i++) if (w[i] in is) use(w[i])
         }
     }' "$1"
 }
@@ -170,6 +183,12 @@ tok 'an input read before it is named, or through a function, is named by the de
 present 'the inputs derived from the library hold those of the fixtures and the functions' \
   MUT_LIST "$AG310_INPUTS"
 present 'and ENV_REPOS' ENV_REPOS "$AG310_INPUTS"
+for f in SETTINGS MUT SUITE_HOME REAL_GIT; do
+  present "and $f, whose line holds its kind too" "$f" "$AG310_INPUTS"
+done
+tok 'and the library functions are read with what each holds' \
+  'arms STDERR_WRITE+cap_dir ON_MAIN WT_STALE PUSH_WT ON_DEV+cap_home ENV_GUARD_HOME SUITE_HOME+env_lifecycle GE+every_hook XH_HOOKS+farm_stub_gh FARM_STUB_SAYS+fn_writes STDERR_WRITE+library_under_a_second LIB_LONG+' \
+  "$AG310_FUNCTIONS"
 tok 'every issue file names each shared input it reads, before it reads it' '' \
   "$(for f in "${SUITE_FILES[@]}"; do
        case ${f##*/} in
@@ -383,6 +402,15 @@ tok 'and a file with none has empty ones' 'empty empty' \
 tok 'and the exit status, once the verdict is out' '0' "$(cat "$AG310_RECORD/status")"
 tok 'and the fixtures directory and the commit' 'both' \
   "$([ -s "$AG310_RECORD/fixtures" ] && [ -s "$AG310_RECORD/commit" ] && echo both)"
+# A file that runs the exit trap in a subshell, as AG-309's does, and then ends
+# the run: the subshell's writes no status, or an unfinished run would read as a
+# finished one.
+ag310_suite "$AG310/trap"
+ag310_file "$AG310/trap" GH-2.sh '( SUITE_SAID=1 FIXTURES="$FIXTURES/trap-scratch"; trap "$SUITE_EXIT_CODE" EXIT; exit 0 ) 2>/dev/null' 'exit 3'
+env -u CHECK_HOOKS_DIR CHECK_HOOKS_RECORD="$AG310/trap-record" bash "$AG310/trap/check-hooks.sh" \
+  > /dev/null 2>&1 < /dev/null
+tok 'a run that ends early has no status in its record, though a subshell of it ran the trap' \
+  '3 none' "$? $([ -e "$AG310/trap-record/status" ] && echo status || echo none)"
 tok 'a directory that holds a record is refused, and nothing judged' \
   "1 CHECK_HOOKS_RECORD=$AG310_RECORD is not an empty directory this run can write; nothing was judged" \
   "$AG310_AGAIN $(< "$AG310/again.out")"
@@ -506,6 +534,9 @@ written 'the end-of-run file names the row by its label' "$SUITE_DIR/checks/end-
 holds 'and GH-279.sh records it under that label' \
   "$(sed -n "s/^tok '\(this run marked.*\)' \\\\\$/\1/p" "$SUITE_DIR/checks/GH-279.sh" | sed "s/'\"'\"'/'/g")" \
   "$AG310_MARKS_LABEL"
+holds 'and asks it only where the run is not partial' \
+  "$(sed -n '/^if \[ -z "\$SUITE_PARTIAL" \]; then$/,/^fi$/p' "$SUITE_DIR/checks/GH-279.sh")" \
+  'this run marked the unsplit file'
 tok 'no mutation row names GH-279.3, so none rests on a row a partial run leaves out' '' \
   "$(awk -F'%' '{ n = split($4, ids, " "); for (i = 1; i <= n; i++) if (ids[i] == "GH-279.3") print $1 }' <<< "$MUT_ROWS")"
 

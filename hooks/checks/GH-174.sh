@@ -18,7 +18,8 @@
 # guard whose failure is `exit 1` cannot be driven from inside the run it would
 # end -- but it can be driven from a subshell of that run, where `exit` ends
 # the subshell. So the guard's own lines are taken from the suite text and
-# evaluated inside $( ) against the fixtures the #95 section built -- under a
+# evaluated inside $( ) against the farm of the #95 section, which
+# `build_farm` in the library makes (AG-310) -- under a
 # shell that defines `jq`, in a child bash that imports `jq` exported to it,
 # which is the host's route, and under a shell with no `jq` function -- and
 # what each printed is compared with a literal. A control points the jq-less
@@ -174,7 +175,7 @@ requirement GH-174.2 <<'REQ'
 REQ
 shape_pin 'GH-174.1:static GH-174.2:static'
 
-# The guard as the #95 section wrote it: the lines after the one that takes jq
+# The guard as the #95 section wrote it, in `build_farm`: the lines after the one that takes jq
 # out of the copy, down to the brace that closes its failure branch, without
 # its comment lines. The `rm` is left out so that evaluating the range repeats
 # no act on the fixtures.

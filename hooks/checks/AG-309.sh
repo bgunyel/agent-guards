@@ -28,9 +28,7 @@ requirement AG-309.1 <<'REQ'
 - kind: defect-permitting
 - status: active
 - direction: static: it runs the driver and reads what it ran and printed
-- note: What the chosen files are not asked to do is be independent: a file
-  that reads what another file defined is red when chosen without it, which is
-  AG-310's.
+- note: That each chosen file gives what it gives in a whole run is AG-310's.
 REQ
 requirement AG-309.2 <<'REQ'
 - text: `--only` with no name, with a name that is not on the list, with a name
@@ -577,7 +575,7 @@ ag309_unassigned() {  # ag309_unassigned <reader> <file>... -- the names <reader
     | tr '\n' ' ' | sed 's/ $//'
 }
 tok 'the names the end-of-run file reads that no file every run loads assigns are those of the left-out checks' \
-  'INV_SCOPE_DERIVED MUT REQ_ACTIVE_HERE' \
+  'INV_SCOPE_DERIVED REQ_ACTIVE_HERE' \
   "$(ag309_unassigned "$SUITE_DIR/checks/end-of-run.sh" "${SUITE_FILES[0]}" \
        "$SUITE_DIR/checks/library.sh" "$SUITE_DIR/checks/end-of-run.sh")"
 # AND THE LINES THAT ASK WHAT KIND OF RUN THIS IS, as literals. The planted run

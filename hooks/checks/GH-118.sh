@@ -15,10 +15,8 @@
 # exceptions that stay in the unsplit file, each for a rule in the driver's
 # header rather than for convenience:
 #   - the three no-work-on-stale-branch.sh checks asking #118's two globals of
-#     that hook's own verbs. They run in $WT_STALE, a fixture the unsplit file
-#     builds and owns, and a fixture used by two files belongs in the prelude,
-#     which it moves to only when the file owning it moves. So they stand beside
-#     that fixture's other checks, in the stale-branch section, until it does.
+#     that hook's own verbs. They run in $WT_STALE, and stand beside that
+#     fixture's other checks, in the stale-branch section.
 #   - the edits #118 made to checks it did not write: the #96 pipe check whose
 #     `--repo|--hostname` row now reads a status, the awk-helper comparison that
 #     no longer lists skipopts and the count that replaces it there, and the

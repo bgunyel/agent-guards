@@ -619,6 +619,7 @@ env_feed() {  # env_feed <dir> <PATH> <script|/absolute/hook> <ALLOW|BLOCK> <lab
 # given, each at base or at the tip. The unsplit file's #108 section says why
 # the refs are placed so; here since #144's issue file built a fixture with it.
 env_lifecycle() {  # env_lifecycle <dir> <ref at base>... -- with <ref at tip> last
+  input_held "${BASH_SOURCE[1]##*/}" GE
   local dir="$1" base tip r
   git init -q -b main "$dir"
   git -C "$dir" remote add origin "$FIXTURES/unreachable-remote.git"
@@ -907,17 +908,20 @@ farm_stub_gh() {  # farm_stub_gh <farm dir> -- give it a gh if the host gave non
 # rather than going unasked.
 cap_dir() {  # cap_dir <hook>
   case "$1" in
-    no-commit-to-main.sh) printf '%s\n' "$ON_MAIN" ;;
+    no-commit-to-main.sh) input_held "${BASH_SOURCE[1]##*/}" ON_MAIN
+      printf '%s\n' "$ON_MAIN" ;;
     no-work-on-stale-branch.sh) input_held "${BASH_SOURCE[1]##*/}" WT_STALE
       printf '%s\n' "$WT_STALE" ;;
     # Every no-git-push.sh check runs in the push fixture #94 built, so that
     # where the command runs is a named directory and not the suite's own.
-    no-git-push.sh) printf '%s\n' "$PUSH_WT" ;;
-    *) printf '%s\n' "$ON_DEV" ;;
+    no-git-push.sh) input_held "${BASH_SOURCE[1]##*/}" PUSH_WT
+      printf '%s\n' "$PUSH_WT" ;;
+    *) input_held "${BASH_SOURCE[1]##*/}" ON_DEV
+      printf '%s\n' "$ON_DEV" ;;
   esac
 }
 # The gh guard says nothing on a computer where the env guard was never set up,
-# so its rows are asked on the one the unsplit file builds (AG-284).
+# so its rows are asked on the one `build_env_guard_home` builds (AG-284).
 cap_home() {  # cap_home <hook> -- sets HOME for the rows of <hook>
   input_held "${BASH_SOURCE[1]##*/}" ENV_GUARD_HOME SUITE_HOME
   case "$1" in
@@ -2862,6 +2866,7 @@ input_held() {  # input_held <file> <input>... -- each is there, or the run stop
         ih_kind=value ;;
       SETTINGS|MUT) ih_kind=file ;;
       SUITE_HOME) ih_kind=dir ;;
+      ON_MAIN|ON_DEV|PUSH_WT) ih_kind=fixture-dir ;;  # the driver's own, held for cap_dir
       REAL_GIT) ih_kind=program ;;
       SECTION|REPORT_HEADER|SELF_PARAGRAPH|SELF_WHOLE_HEADER|HK_PRS_R|HK_PRS_BASE|LIB_LONG|ENV_OFFLINE_REPORT)
         ih_kind=fixture-file ;;

@@ -34,7 +34,7 @@
 # issue whose work wrote it, and the flip -- verdict, label and tag -- is this
 # issue's writing. A pointer stands where they were.
 # no-work-on-stale-branch.sh is reached through the invariance families, whose
-# commit-stale seed runs in a fixture the unsplit file owns; `word-ansi`,
+# commit-stale seed runs in a fixture of that section's; `word-ansi`,
 # `word-locale` and `pre-sudo-ansi` are this issue's three transformations.
 section "=== issue #166: ANSI-C and locale quoting, read as quoting in every word read by name ==="
 
