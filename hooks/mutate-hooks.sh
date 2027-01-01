@@ -21,6 +21,22 @@
 #                                                     to compare with the default
 #       bash .claude/hooks/mutate-hooks.sh --tags     "<ID> <check file>" for each tag
 #                                                     the files of a row are read from
+#       bash .claude/hooks/mutate-hooks.sh --costs    --list for a program to read: what a
+#                                                     run of each row's files takes
+#
+# `--costs` IS WHAT THE MUTATION WORKFLOW DEALS ITS JOBS BY (AG-312). It is the
+# reading `--list` makes, each row's edit applied the same way, printed as
+# fields split by tabs and nothing else:
+#
+#   row      <id>    <seconds of one run of its files>    <files>
+#   untimed  <file>  <seconds it was counted at>
+#
+# A row that runs nothing has 0 and `-`, and is printed all the same, since a
+# row left out is a row the gate never runs. It does not exit non-zero for a
+# time that is missing, or for one that belongs to no file: `--list` and the
+# suite refuse the second, and the run that deals the rows is not stopped by it.
+# It has no meaning beside `--whole-suite`, where a row takes a whole suite and
+# the jobs dealt by these figures would be far too long, so that is refused.
 #
 # SLOW ENOUGH THAT NOTHING RUNS IT FOR YOU, which is why it is a separate script
 # and why check-hooks.sh never runs the registry (#107). One check-hooks.sh run
@@ -706,67 +722,74 @@ MEASURED_AT_RESULTS=11496
 
 # THE SECONDS EACH CHECK FILE TAKES (AG-311), which `--list` adds up for the
 # default pass: PARTIAL_SECONDS once a run, for start-up and the end-of-run
-# file, and the seconds of each file the run sources. Measured by running each
-# file alone, one after another, with the time of its own sourcing noted. A
+# file, and the seconds of each file the run sources. The mutation workflow
+# deals its rows by the same figures, through `--costs` (AG-312).
+#
+# THEY COME FROM RUNS ON GITHUB, the slowest of at least three of each file run
+# alone, less PARTIAL_SECONDS and never under 1. The `files-alone` job runs each
+# issue file alone and prints its seconds; `unsplit.sh`, which it does not run,
+# is read off the healthy runs in the log of a mutation run. A runner and a
+# workstation differ by more than the files do, so neither is measured here. A
 # rate, like the one above, and so dated and not derived.
 #
 # A NEW CHECK FILE NEEDS NO LINE HERE: a file with no entry is counted at
 # NEW_FILE_SECONDS and `--list` names it. A line every branch appended would
 # make pull requests conflict (#191, #129). An entry for a file that is gone is
-# an error.
-FILE_SECONDS_ON=2027-01-01
+# an error. NEW_FILE_SECONDS is no less than the slowest issue file, so that a
+# file nobody has timed is not dealt as a cheap one (AG-312.3).
+FILE_SECONDS_ON=2027-01-02
 PARTIAL_SECONDS=14
-NEW_FILE_SECONDS=120
+NEW_FILE_SECONDS=150
 FILE_SECONDS=$(cat <<'TIMES'
-unsplit.sh 487
+unsplit.sh 583
 GH-110.sh 1
 GH-118.sh 7
 GH-144.sh 10
-GH-156.sh 2
+GH-156.sh 3
 GH-157.sh 1
-GH-159.sh 25
+GH-159.sh 29
 GH-162.sh 1
-GH-164.sh 2
-GH-166.sh 4
+GH-164.sh 1
+GH-166.sh 5
 GH-174.sh 1
-GH-177.sh 6
+GH-177.sh 8
 GH-181.sh 1
 GH-182.sh 2
-GH-185.sh 1
+GH-185.sh 2
 GH-186.sh 1
 GH-187.sh 1
 GH-192.sh 1
-GH-193.sh 9
-GH-202.sh 20
+GH-193.sh 11
+GH-202.sh 26
 GH-205.sh 1
 GH-215.sh 1
 GH-219.sh 1
-GH-223.sh 1
+GH-223.sh 2
 GH-224.sh 1
 GH-256.sh 1
-GH-266.sh 1
+GH-266.sh 2
 GH-272.sh 1
-GH-273.sh 2
-GH-279.sh 1
+GH-273.sh 1
+GH-279.sh 2
 GH-293.sh 1
 GH-295.sh 1
-AG-1.sh 3
-AG-10.sh 2
-AG-13.sh 5
-AG-15.sh 4
+AG-1.sh 8
+AG-10.sh 3
+AG-13.sh 1
+AG-15.sh 1
 AG-2.sh 1
 AG-248.sh 3
-AG-250.sh 24
-AG-258.sh 21
-AG-261.sh 3
+AG-250.sh 25
+AG-258.sh 19
+AG-261.sh 2
 AG-262.sh 16
-AG-282.sh 66
-AG-283.sh 28
-AG-284.sh 112
+AG-282.sh 76
+AG-283.sh 34
+AG-284.sh 131
 AG-309.sh 24
-AG-310.sh 25
-AG-311.sh 2
-AG-8.sh 14
+AG-310.sh 20
+AG-311.sh 1
+AG-8.sh 13
 TIMES
 )
 
@@ -949,6 +972,7 @@ run_seconds() {  # run_seconds <files> -- sets RUN_SECONDS
 VERBOSE=
 LIST=
 TAGS=
+COSTS=
 WHOLE_SUITE=
 SELECTED=
 for arg in "$@"; do
@@ -956,11 +980,17 @@ for arg in "$@"; do
     -v|--verbose) VERBOSE=1 ;;
     --list) LIST=1 ;;
     --tags) TAGS=1 ;;
+    --costs) LIST=1; COSTS=1 ;;
     --whole-suite) WHOLE_SUITE=1 ;;
-    -*) echo "usage: bash .claude/hooks/mutate-hooks.sh [--list] [--tags] [--whole-suite] [-v] [<id>...]" >&2; exit 64 ;;
+    -*) echo "usage: bash .claude/hooks/mutate-hooks.sh [--list] [--costs] [--tags] [--whole-suite] [-v] [<id>...]" >&2; exit 64 ;;
     *) SELECTED="$SELECTED $arg" ;;
   esac
 done
+
+if [ -n "$COSTS" ] && [ -n "$WHOLE_SUITE" ]; then
+  echo "mutate-hooks.sh: --costs gives what each row takes with its own check files, which says nothing about --whole-suite" >&2
+  exit 64
+fi
 
 # --tags only reads the check files, so it is answered before anything is made.
 if [ -n "$TAGS" ]; then
@@ -2215,6 +2245,11 @@ if [ -n "$LIST" ]; then
   # whether a target is writable is asked where pass two asks it (review of PR
   # #350). Nothing writes into it, so one serves every row.
   hooks_copy || { echo "mutate-hooks.sh: the working copy could not be made" >&2; exit 1; }
+  # --costs prints its own lines and none of the table's, which go nowhere.
+  # Descriptor 3 is where its lines go, and stderr stays where it was.
+  if [ -n "$COSTS" ]; then exec 3>&1 >/dev/null; fi
+  COST_LINES=()
+  declare -A UNTIMED=()  # the files a row that runs needs, with no time
   printf '%-52s %-26s %-16s %-10s %s\n' 'MUTATION' 'FILE' 'EXPECTED' 'EDIT' 'REQUIREMENTS'
   # The counts are printed rather than restated in prose anywhere, which is the
   # whole of #107's complaint applied to this file's own header: the previous
@@ -2272,6 +2307,8 @@ if [ -n "$LIST" ]; then
     fi
     # A row naming a requirement no check file is tagged with runs nothing.
     ROW_UNTAGGED=
+    ROW_COST=0
+    ROW_NEEDS=-
     if [ "$GOT" != fault ]; then
       row_files "$reqs"
       if [ "$GOT" = applies ] && [ -z "$ROW_UNTAGGED" ] && [ -n "$ROW_FILES" ]; then
@@ -2279,8 +2316,12 @@ if [ -n "$LIST" ]; then
         SETS[$ROW_FILES]=1
         run_seconds "$ROW_FILES"
         SECONDS_NEEDED=$((SECONDS_NEEDED + RUN_SECONDS))
+        ROW_COST=$RUN_SECONDS
+        ROW_NEEDS=$ROW_FILES
+        for name in $ROW_FILES; do [ -n "${SECONDS_OF[$name]-}" ] || UNTIMED[$name]=1; done
       fi
     fi
+    COST_LINES+=("row"$'\t'"$id"$'\t'"$ROW_COST"$'\t'"$ROW_NEEDS")
     case "$id" in
       selftest-*) SELFTESTS=$((SELFTESTS + 1)) ;;
       *) REAL=$((REAL + 1))
@@ -2425,6 +2466,15 @@ if [ -n "$LIST" ]; then
     echo "       before $LIST_SUM_BEFORE" >&2
     echo "       after  $LIST_SUM_AFTER" >&2
     exit 1
+  fi
+  # --costs LEAVES HERE, before the check below, which is for the suite and a
+  # person to meet and not for the run that deals the rows.
+  if [ -n "$COSTS" ]; then
+    printf '%s\n' ${COST_LINES[@]+"${COST_LINES[@]}"} >&3
+    while read -r name; do
+      [ -z "${UNTIMED[$name]-}" ] || printf 'untimed\t%s\t%s\n' "$name" "$NEW_FILE_SECONDS" >&3
+    done < <(check_files)
+    exit 0
   fi
   # AND FOR AN ENTRY OF THE TABLE FOR A FILE THAT IS NOT THERE, on stderr, since
   # the suite stops at once when `--list` exits non-zero.
