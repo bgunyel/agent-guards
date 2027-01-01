@@ -124,4 +124,8 @@ req GH-273
 check_in "$PUSH_WT" no-git-push.sh ALLOW 'BOUNDARY: an escaped double quote inside the value ends it for the wrapper anchor' \
   'A="b \" c" bash -c "git push origin main"'
 
+# TEMPORARY, as above: read with a default, so that only the comparison sees it.
+req GH-273 US-1
+pass static 'demonstration: what only the unsplit file sets reads %s' "${BASH_HOOKS:-nothing}"
+
 sourced_to_end
