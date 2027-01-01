@@ -2250,11 +2250,10 @@ echo "--- AG-311: the files a mutation row runs are the files that record its re
 # record, so a partial run leaves it out. There is no list of exceptions.
 req AG-311.2
 if [ -z "$SUITE_PARTIAL" ]; then
-  needs MUT MUT_ROWS
   R311_TAGS="$FIXTURES/r311-tags"
   bash "$MUT" --tags > "$R311_TAGS" 2>&1 \
     || fail static 'mutate-hooks.sh --tags failed, so the comparison below reads nothing'
-  R311_NAMED=$(awk -F'%' '{ print $4 }' <<< "$MUT_ROWS" | tr ' ' '\n' | LC_ALL=C sort -u | tr '\n' ' ')
+  R311_NAMED=$(harness_rows "$MUT" | awk -F'%' '{ print $4 }' | tr ' ' '\n' | LC_ALL=C sort -u | tr '\n' ' ')
   [[ $R311_NAMED == *[0-9]* ]] \
     || fail static 'no requirement was read off the mutation rows, so the comparison below asks nothing'
   tok 'for every requirement a mutation row names, the files the harness reads from the tags are the files that recorded a result for it' \

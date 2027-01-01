@@ -122,6 +122,7 @@ requirement AG-311.8 <<'REQ'
 REQ
 shape_pin 'AG-311.1:static AG-311.2:static AG-311.3:static AG-311.4:static AG-311.5:static AG-311.6:static AG-311.7:static AG-311.8:static'
 
+needs MUT
 AG311="$FIXTURES/ag311"
 mkdir -p "$AG311"
 

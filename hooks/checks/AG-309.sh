@@ -619,6 +619,7 @@ if [ -z "$SUITE_PARTIAL" ]; then
 if [ -z "$SUITE_PARTIAL" ]; then
 "exit 0: $R205_DECLARED_IDS" "$(chosen_listed "$R205_CHECKED" $SUITE_CHOSEN)"
 if [ -z "$SUITE_PARTIAL" ]; then
+if [ -z "$SUITE_PARTIAL" ]; then
 "$SUITE_TEXT" "$REPO_ROOT" "$HOOKS/runbook.md" "$PROVENANCE_COUNTS" "$REQUIREMENT_SHAPE_HELD" "$SUITE_PARTIAL")
 if [ -n "$SUITE_PARTIAL" ]; then
 if [ -z "$SUITE_PARTIAL" ]; then

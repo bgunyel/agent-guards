@@ -2273,7 +2273,7 @@ if [ -n "$LIST" ]; then
     ROW_UNTAGGED=
     if [ "$GOT" != fault ]; then
       row_files "$reqs"
-      if [ "$GOT" = applies ] && [ -z "$ROW_UNTAGGED" ]; then
+      if [ "$GOT" = applies ] && [ -z "$ROW_UNTAGGED" ] && [ -n "$ROW_FILES" ]; then
         ROW_RUNS=$((ROW_RUNS + 1))
         SETS[$ROW_FILES]=1
         run_seconds "$ROW_FILES"
@@ -2540,9 +2540,10 @@ while IFS='%' read -r ID FILE EDIT REQS WANT; do
   # A REQUIREMENT NO CHECK FILE IS TAGGED WITH is an error before any run.
   if [ -z "$WHOLE_SUITE" ]; then
     row_files "$REQS"
-    if [ -n "$ROW_UNTAGGED" ]; then
+    # A field holding only blanks names nothing and has no file either.
+    if [ -n "$ROW_UNTAGGED" ] || [ -z "$ROW_FILES" ]; then
       printf '  FAIL %-52s want=%s got=%s\n' "$ID" "$WANT" not-asked
-      printf '       no check file is tagged with %s\n' "$ROW_UNTAGGED"
+      printf '       no check file is tagged with %s\n' "${ROW_UNTAGGED:-a requirement: the row names none}"
       printf '       files: %s\n' "${ROW_FILES:-none}"
       FAILED=1
       continue
