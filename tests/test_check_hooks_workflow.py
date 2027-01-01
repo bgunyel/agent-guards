@@ -137,6 +137,13 @@ def test_the_alone_jobs_check_out_what_check_hooks_checks_out(name):
     assert "          persist-credentials: false" in job(name)
 
 
+@pytest.mark.parametrize("name", ["files-alone", "files-alone-compare"])
+def test_nothing_of_the_alone_jobs_runs_because_the_run_was_cancelled(name):
+    """`always()`, on the job or on a step, runs in a cancelled run too and
+    holds it open (AG-310); `!cancelled()` still runs after a failure."""
+    assert [line for line in job(name) if "always()" in line and not line.lstrip().startswith("#")] == []
+
+
 def steps_of(job_name, step_name):
     """One step's lines within a job, its comment block above left out."""
     body = job(job_name)
