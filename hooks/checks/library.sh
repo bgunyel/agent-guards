@@ -20,7 +20,7 @@
 # WHAT IT DOES: it defines functions and nothing else. Sourcing it runs no
 # check, prints nothing and records nothing; the variables its functions read
 # -- $LEDGER, $REQ, $RAN, $HOOKS, $FIXTURES, $SUITE_DIR, $SUITE_DECLARED,
-# $SUITE_PINNED, $SUITE_LIBRARY, $SUITE_LAST, $SUITE_UNCHOSEN, $SUITE_PARTIAL, $SUITE_PARTIAL_AT_HEAD and the
+# $SUITE_PINNED, $SUITE_SLICES, $SUITE_LIBRARY, $SUITE_LAST, $SUITE_UNCHOSEN, $SUITE_PARTIAL, $SUITE_PARTIAL_AT_HEAD and the
 # cheap shared inputs -- are set by check-hooks.sh, before the call that reads
 # them. A shared fixture that is built, rather than set, is built by a
 # `build_` function here, when a file asks for it with `needs` (AG-310).

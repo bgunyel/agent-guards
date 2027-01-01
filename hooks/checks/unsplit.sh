@@ -11036,7 +11036,8 @@ section "=== issue #107: the mutation harness, and the hooks directory it judges
 # hook is run in, and this file. The head of this suite argues that split; what
 # is checked here is the guard on it, in the refusing direction, because the
 # permitting direction is a full run of this suite against a copy and this
-# suite cannot ask for one of itself. That run is mutate-hooks.sh's baseline,
+# suite cannot ask for one of itself. That run is mutate-hooks.sh's run of an
+# unmutated copy, before it judges a row,
 # which is where the evidence for it is, and it is evidence made outside this
 # file rather than in it. Named rather than left as a silence.
 #
@@ -11795,7 +11796,7 @@ declare -A MUT_TAGGED_IN=() MUT_SET_OF=() MUT_SETS=() MUT_SECS=()
 while read -r MFILE MREQS; do
   for MID in $MREQS; do MUT_TAGGED_IN[$MID]+=" $MFILE"; done
 done <<< "$MUT_TAG_LINES"
-while read -r MFILE MWANT; do MUT_SECS[$MFILE]=$MWANT; done \
+while read -r MNAME MSECS; do MUT_SECS[$MNAME]=$MSECS; done \
   < <(sed -n '/^FILE_SECONDS=/,/^TIMES$/p' "$MUT" | sed '1d;$d' | grep ' ')
 MUT_PARTIAL=$(awk -F= '/^PARTIAL_SECONDS=/ { print $2; exit }' "$MUT")
 MUT_NEW=$(awk -F= '/^NEW_FILE_SECONDS=/ { print $2; exit }' "$MUT")
@@ -11816,8 +11817,8 @@ while read -r MREQS; do
   MUT_SETS[${MUT_SET_OF[$MREQS]}]=1
   MUT_TOTAL=$((MUT_TOTAL + $(mut_set_seconds "${MUT_SET_OF[$MREQS]}")))
 done <<< "$MUT_RUN_REQS"
-for MFILE in "${!MUT_SETS[@]}"; do
-  MUT_TOTAL=$((MUT_TOTAL + $(mut_set_seconds "$MFILE")))
+for MSET in "${!MUT_SETS[@]}"; do
+  MUT_TOTAL=$((MUT_TOTAL + $(mut_set_seconds "$MSET")))
 done
 MUT_RUNS_HERE=$((MUT_ROW_RUNS_HERE + ${#MUT_SETS[@]}))
 [ "$MUT_ROW_RUNS_HERE" -gt 0 ] && [ -n "$MUT_PARTIAL" ] && [ -n "$MUT_NEW" ] && [ "${#MUT_SECS[@]}" -gt 0 ] \

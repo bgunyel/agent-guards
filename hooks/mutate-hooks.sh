@@ -79,7 +79,7 @@
 # WHAT REPLACED IT IS A RATE, not a magnitude: how long ONE run of the suite
 # takes, carried by MEASURED_SECONDS_PER_RUN below with the date it was taken
 # and the size of the suite it was taken at. `--list` multiplies it by the run
-# count it derives; nothing here restates the product.
+# count it derives for --whole-suite; nothing here restates the product.
 #
 # AND IT WENT STALE A THIRD AND FOURTH TIME WHILE THIS BRANCH WAS OPEN, which is
 # the strongest evidence this issue has. #172's sixth review found the count in
@@ -2133,8 +2133,8 @@ MUTATIONS
 # and writes each row's edited text to a scratch file beside it, so it needs the
 # same answer a run does to the question below, whether that directory is
 # anywhere near .claude/hooks/ -- asked here, once, for both, rather than beside
-# `--list` a second time. It makes one copy, where pass two makes one per row,
-# because it writes nothing into it.
+# `--list` a second time. It makes one copy, where pass two makes a fresh one
+# for each row, because it writes nothing into it.
 WORK_ROOT=$(mktemp -d) || { echo "mutate-hooks.sh: mktemp -d failed" >&2; exit 1; }
 trap 'rm -rf "$WORK_ROOT"' EXIT
 WORK="$WORK_ROOT/hooks"
@@ -2249,7 +2249,8 @@ if [ -n "$LIST" ]; then
     # which is what pass two edits the copy with, and a row counts only when
     # its edit changes its file.
     #
-    #   applies    the edit changes its file; pass two runs the suite on it
+    #   applies    the edit changes its file; pass two runs the suite on it,
+    #              unless the row is an error of AG-311's
     #   unchanged  the edit leaves its file as it was; pass two reports
     #              did-not-apply and runs nothing
     #   fault      pass one refuses the row, or the target is not a writable
@@ -2515,8 +2516,8 @@ RUNS=0      # invocations of check-hooks.sh, for the footer
 
 # PASS ONE: THE REGISTRY AS WRITTEN, before anything is copied or run. Every
 # refusal here is about the table rather than about a hook, so answering them
-# first means a mistyped id or a malformed row costs nothing instead of what the
-# baseline takes. Rows that survive this pass are what pass two runs.
+# first means a mistyped id or a malformed row costs nothing instead of what a
+# run of the suite takes. Rows that survive this pass are what pass two runs.
 RUNNABLE=
 while IFS='%' read -r ID FILE EDIT REQS WANT; do
   [ -n "$ID" ] || continue
@@ -2544,7 +2545,7 @@ while IFS='%' read -r ID FILE EDIT REQS WANT; do
     if [ -n "$ROW_UNTAGGED" ] || [ -z "$ROW_FILES" ]; then
       printf '  FAIL %-52s want=%s got=%s\n' "$ID" "$WANT" not-asked
       printf '       no check file is tagged with %s\n' "${ROW_UNTAGGED:-a requirement: the row names none}"
-      printf '       files: %s\n' "${ROW_FILES:-none}"
+      printf '       files: %s, nothing run\n' "${ROW_FILES:-none}"
       FAILED=1
       continue
     fi
@@ -2630,12 +2631,6 @@ while IFS='%' read -r ID FILE EDIT REQS WANT; do
   # fault is one this refuses and a row it counted is one this runs (#193). The
   # sandbox is in there too, so a `w`, `r` or `e` in the edit is this refusal and
   # not a write, a read or a command (#272).
-  if ! row_apply "$TARGET" "$EDIT" "$FILE in the working copy" > "$WORK_ROOT/mutated" 2>"$WORK_ROOT/sed.err"; then
-    echo "  FAIL $ID: $(cat "$WORK_ROOT/sed.err")"
-    FAILED=1
-    continue
-  fi
-
   if [ -n "$WHOLE_SUITE" ]; then
     ROW_FILES=
     RAN_FILES='the whole suite'
@@ -2643,9 +2638,16 @@ while IFS='%' read -r ID FILE EDIT REQS WANT; do
     row_files "$REQS"
     RAN_FILES=$ROW_FILES
   fi
+  if ! row_apply "$TARGET" "$EDIT" "$FILE in the working copy" > "$WORK_ROOT/mutated" 2>"$WORK_ROOT/sed.err"; then
+    echo "  FAIL $ID: $(cat "$WORK_ROOT/sed.err")"
+    printf '       files: %s, nothing run\n' "$RAN_FILES"
+    FAILED=1
+    continue
+  fi
 
   if cmp -s "$TARGET" "$WORK_ROOT/mutated"; then
     GOT=did-not-apply
+    RAN_FILES="$RAN_FILES, nothing run"
     DETAIL="the edit left $FILE byte-identical, so the run after it would be a run of unmutated hooks"
   else
     GOT=

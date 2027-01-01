@@ -11,7 +11,7 @@
 # WHAT IS DRIVEN. The harness itself, as a process, against fixtures: a copy of
 # it whose registry is fixture rows, beside check files that hold nothing but
 # their tags and a stub check-hooks.sh that prints the matrix each file would,
-# so that a whole pass costs well under a second. The stub writes down the
+# so that a pass over them runs no check of the real suite. The stub writes down the
 # arguments of every run, beside the copy and not in it, which is how "no suite runs for it" and "one healthy
 # run for one set of files" are asked. And the reader of the tags, and the
 # comparison of the tags with the record that the end-of-run file makes, each
@@ -163,7 +163,7 @@ tok 'and the real reader reads some' 'yes' \
 req AG-311.2
 AG311_CMP="$AG311/compare"
 mkdir -p "$AG311_CMP"
-printf '%s\n' 'GH-1 GH-1.sh' 'GH-2 GH-1.sh' 'GH-2 unsplit.sh' 'GH-4 GH-9.sh' > "$AG311_CMP/tags"
+printf '%s\n' 'GH-1 GH-1.sh' 'GH-2 GH-1.sh' 'GH-2 unsplit.sh' 'GH-2 end-of-run.sh' 'GH-4 GH-9.sh' > "$AG311_CMP/tags"
 printf '%s\t%s\t%s\n' unsplit.sh 1 2 GH-1.sh 2 4 GH-3.sh 4 5 end-of-run.sh 5 6 > "$AG311_CMP/slices"
 printf '%s\tstatic\tok\t%s\n' 'GH-1' 'before any file' 'GH-2' 'row two' 'GH-1' 'row three' \
   'GH-2' 'row four' 'GH-3 GH-5' 'row five' 'GH-1 GH-3' 'row six' > "$AG311_CMP/ledger"
@@ -177,16 +177,27 @@ tok 'and a requirement neither side holds is named too' \
     'GH-6: no check file is tagged with it and none recorded a result for it' \
     "$(tags_against_record "$AG311_CMP/tags" 'GH-6' "$AG311_CMP/slices" "$AG311_CMP/ledger")"
 # The slices are written by `source_checks` whether or not a record was asked
-# for, so this run's own name every file it has sourced before this one.
-tok 'this run noted the rows of every file it has sourced before this one' \
-    "$(for f in $SUITE_CHOSEN; do [ "$f" = AG-311.sh ] && break; printf '%s ' "$f"; done)" \
-    "$(awk -F'\t' '{ printf "%s ", $1 }' "$SUITE_SLICES")"
+# for. A copy of the driver over two stub files, run without one: the second
+# reads what was noted of the first. The rows of this run would not do, since a
+# run of this file alone has sourced no file before it.
+suite_copy "$AG311/driver"
+printf '%s\n' 'section "=== stub one ==="' 'req AG-311.2' 'pass static "a row"' \
+  'pass static "another"' 'sourced_to_end' > "$AG311/driver/checks/GH-1.sh"
+printf '%s\n' 'section "=== stub two ==="' 'printf "%s\n" "$(< "$SUITE_SLICES")" > "$AG311_SEEN"' \
+  'req AG-311.2' 'pass static "a row"' 'sourced_to_end' > "$AG311/driver/checks/GH-2.sh"
+for f in unsplit.sh end-of-run.sh; do printf '%s\n' 'sourced_to_end' > "$AG311/driver/checks/$f"; done
+env -u CHECK_HOOKS_DIR -u CHECK_HOOKS_RECORD AG311_SEEN="$AG311/seen" \
+  bash "$AG311/driver/check-hooks.sh" --only GH-1.sh GH-2.sh > "$AG311/driver.out" 2>&1 < /dev/null
+tok 'a run with no record notes which rows of the ledger each file recorded' \
+    "$(printf 'GH-1.sh\t0\t2')" "$(cat "$AG311/seen" 2>&1)"
 
 # --- a pass, against a stub suite ---------------------------------------------
 # One requirement a file. The stub says of each chosen file what its matrix
 # would: GH-1 fails once hook.sh says beta; GH-2 fails whenever it runs alone,
 # mutated or not, as GH-181.sh did; GH-3 reads as not asked; GH-4 is tagged
-# nowhere; GH-5 prints no matrix once mutated; GH-6 never fails. Without
+# nowhere; GH-5 prints no matrix once mutated; GH-6 never fails; GH-7 fails
+# under the mutation, beside a GH-8 that fails whenever it runs alone, and the
+# file of GH-9 prints no heading for it. Without
 # `--only` it is the whole suite, where GH-2 fails only under the mutation.
 AG311_STUB=$(cat <<'STUB'
 #!/bin/bash
@@ -209,6 +220,8 @@ for f in $files; do
     GH-5.sh) if [ -n "$mutated" ]; then echo 'a fixture guard stopped the run' >&2; exit 7; fi
              result GH-5 '' ;;
     GH-6.sh) result GH-6 '' ;;
+    GH-7.sh) result GH-7 "$mutated"; result GH-8 "$alone" ;;
+    GH-9.sh) result GH-10 '' ;;
   esac
 done
 exit $status
@@ -218,7 +231,7 @@ ag311_fixture() {  # ag311_fixture <dir> <rows> -- a copy of the harness, its fi
   harness_fixture "$1" "$2" || return 1
   mkdir -p "$1/checks"
   local n
-  for n in 1 2 3 5 6; do printf 'req GH-%s\n' "$n" > "$1/checks/GH-$n.sh"; done
+  for n in 1 2 3 5 6 7 9; do printf 'req GH-%s\n' "$n" > "$1/checks/GH-$n.sh"; done
   printf '%s\n' "$AG311_STUB" > "$1/check-hooks.sh"
   printf 'alpha\n' > "$1/hook.sh"
   printf '# A fixture\n\n## Boundary issues\n\n### GH-1\n- status: active\n' > "$1/requirements.md"
@@ -234,6 +247,10 @@ not-asked-in-the-matrix%hook.sh%s/alpha/beta/%GH-3%caught
 tagged-nowhere%hook.sh%s/alpha/beta/%GH-1 GH-4%caught
 stops-early%hook.sh%s/alpha/beta/%GH-5%caught
 names-two%hook.sh%s/alpha/beta/%GH-6 GH-1%caught
+red-beside-the-named%hook.sh%s/alpha/beta/%GH-7%caught
+no-heading%hook.sh%s/alpha/beta/%GH-9%caught
+blank-requirements%hook.sh%s/alpha/beta/%   %caught
+edit-does-nothing%hook.sh%s/nothing-matches-this/x/%GH-6%caught
 $AG311_SELFTESTS"
 ag311_fixture "$AG311/pass" "$AG311_ROWS"
 tok 'the copy of the harness registers the fixture rows and nothing else' \
@@ -248,8 +265,9 @@ ag311_rows() {  # ag311_rows <output> -- "<ok|FAIL> <id> <got> <files line>" a r
        row != "" && /^       files: / { sub(/^ +/, ""); print row " " $0; row = "" }' <<< "$1"
 }
 req AG-311.3 AG-311.5
-tok 'each row of the pass, and the files it names, the row refused before any run first' \
-'FAIL tagged-nowhere not-asked files: GH-1.sh
+tok 'each row of the pass, and the files it names, the rows refused before any run first' \
+'FAIL tagged-nowhere not-asked files: GH-1.sh, nothing run
+FAIL blank-requirements not-asked files: none, nothing run
 ok first caught files: GH-1.sh
 ok second caught files: GH-1.sh
 FAIL red-when-healthy healthy-red files: GH-2.sh
@@ -257,8 +275,11 @@ FAIL red-when-healthy-too healthy-red files: GH-2.sh
 FAIL not-asked-in-the-matrix not-asked files: GH-3.sh
 FAIL stops-early did-not-complete files: GH-5.sh
 FAIL names-two survived files: GH-1.sh GH-6.sh
+FAIL red-beside-the-named healthy-red files: GH-7.sh
+FAIL no-heading not-asked files: GH-9.sh
+FAIL edit-does-nothing did-not-apply files: GH-6.sh, nothing run
 ok selftest-survives survived files: GH-1.sh
-ok selftest-applies-nothing did-not-apply files: GH-1.sh' \
+ok selftest-applies-nothing did-not-apply files: GH-1.sh, nothing run' \
     "$(ag311_rows "$AG311_OUT")"
 req AG-311.3 AG-311.4
 tok 'the runs of the suite, in order: one healthy run for a set before the first row that needs it, none for a row with no file or no edit' \
@@ -271,16 +292,21 @@ tok 'the runs of the suite, in order: one healthy run for a set before the first
 --matrix --only GH-5.sh
 --matrix --only GH-1.sh GH-6.sh
 --matrix --only GH-1.sh GH-6.sh
+--matrix --only GH-7.sh
+--matrix --only GH-9.sh
 --matrix --only GH-1.sh' "$(cat "$AG311/pass.runs")"
 req AG-311.4
 holds 'a requirement tagged nowhere is named' "$AG311_OUT" 'no check file is tagged with GH-4'
 holds 'and so is one the healthy matrix does not ask about' "$AG311_OUT" \
   'the healthy run of its files does not ask about GH-3'
+holds 'or holds no heading for' "$AG311_OUT" 'the healthy run of its files does not ask about GH-9'
+holds 'and a row that names no requirement is refused before any run' "$AG311_OUT" \
+  'no check file is tagged with a requirement: the row names none'
 req AG-311.5
 tok 'and the pass exits non-zero' '1' "$AG311_ST"
 lacks 'and never says every row reported what the registry expects' "$AG311_OUT" 'EVERY MUTATION REPORTED'
 req AG-311.6
-tok 'every row names its files' '10' "$(printf '%s\n' "$AG311_OUT" | grep -c '^       files: ')"
+tok 'every row names its files' '14' "$(printf '%s\n' "$AG311_OUT" | grep -c '^       files: ')"
 
 # EACH ERROR ALONE makes the exit status non-zero, and a row with none of them
 # does not: a pass of the rows named, whose output says how many runs it made.
@@ -318,7 +344,7 @@ tok 'with --whole-suite the file red alone is not red, and its row is caught' \
 'ok first caught files: the whole suite
 ok red-when-healthy caught files: the whole suite
 ok selftest-survives survived files: the whole suite
-ok selftest-applies-nothing did-not-apply files: the whole suite' "$(ag311_rows "$AG311_OUT")"
+ok selftest-applies-nothing did-not-apply files: the whole suite, nothing run' "$(ag311_rows "$AG311_OUT")"
 tok 'after one whole healthy run, each run the whole suite' \
 '--matrix
 --matrix
@@ -364,7 +390,7 @@ tok 'it counts the row runs and the healthy runs, and says which case it counts'
     "$(grep -F 'runs of check-hooks.sh for a whole-registry pass' <<< "$AG311_LIST")"
 holds 'with the time those runs take by the table' "$AG311_LIST" 'about 48 minutes for that pass'
 holds 'and names the files the table has no time for, and what it counted them at' "$AG311_LIST" \
-  'no time in the table for GH-3.sh GH-5.sh GH-6.sh, each counted at 1000 s'
+  'no time in the table for GH-3.sh GH-5.sh GH-6.sh GH-7.sh GH-9.sh, each counted at 1000 s'
 holds 'and marks the row naming a requirement with no file' "$AG311_LIST" \
   '    ^ not-asked: no check file is tagged with GH-4'
 tok 'and runs no suite' '' "$(cat "$AG311/list.runs")"
@@ -376,6 +402,14 @@ tok 'an entry for a file that is not there makes --list exit non-zero' '1' "$?"
 tok 'and names each on stderr' \
     'mutate-hooks.sh: the table of seconds holds an entry for a file that is not in checks/: GH-8.sh AG-9.sh' \
     "$(cat "$AG311/list.err")"
+# A figure that is not a number makes bash give up the block --list is in, and
+# go on to a pass.
+ag311_table "$AG311/list/mutate-hooks.sh" 'GH-1.sh 2.5'
+: > "$AG311/list.runs"
+AG311_LIST=$(bash "$AG311/list/mutate-hooks.sh" --list 2>&1)
+tok 'a figure that is not a number makes --list exit non-zero' '1' "$?"
+holds 'saying it stopped' "$AG311_LIST" '--list stopped before its end'
+tok 'and it does not go on to a pass' '' "$(cat "$AG311/list.runs")"
 tok 'the real table holds an entry for each file it names' '' \
     "$(sed -n '/^FILE_SECONDS=/,/^TIMES$/p' "$MUT" | sed '1d;$d' | awk '{ print $1 }' \
          | while read -r f; do [ -f "$SUITE_DIR/checks/$f" ] || printf '%s ' "$f"; done)"
