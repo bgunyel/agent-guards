@@ -24,8 +24,9 @@ stamped title and the artifact's name -- is pinned as literals here, on the
 producing side, and so are the job outputs, the record of a run's counts.
 
 The jobs that run every issue file alone and compare it (AG-310) are held to
-their shape here too: what they wait for, what they check out, the isolation the
-files run under, and the artifacts the comparison asks for by name.
+their shape here too: what they wait for, what they check out, that the files
+run on a verified merge, the isolation they run under, and the artifacts the
+comparison asks for by name.
 
 The file is read as text. The job that runs this installs pytest and no
 PyYAML, and the claims here are about the exact lines the workflow carries.
@@ -166,6 +167,28 @@ def test_the_files_run_alone_with_the_isolation_the_suite_has():
     ]
     names = [line for line in job("files-alone") if line.startswith("      - name: ")]
     assert names.index(f"      - name: {refusal}") < names.index("      - name: run every issue file alone")
+
+
+def test_the_files_run_alone_on_a_verified_merge():
+    """`refs/pull/N/merge` may not be rebuilt yet when a job checks it out
+    (AG-310): the same verify step as the suite's, word for word, before the
+    run, and no condition on the run that would take it past a failed one."""
+    verify = "verify the tested commit is the merge on the current base"
+    run = "run every issue file alone"
+    assert f"      - name: {verify}" in job("files-alone")
+    assert steps_of("files-alone", verify) == steps_of("check-hooks", verify)
+    names = [line for line in job("files-alone") if line.startswith("      - name: ")]
+    assert names.index(f"      - name: {verify}") < names.index(f"      - name: {run}")
+    assert [line for line in steps_of("files-alone", run) if line.startswith("        if:")] == []
+
+
+def test_the_records_are_uploaded_only_when_the_files_were_run():
+    """As the suite's log is: after a refusal before the run there is nothing
+    to upload, and `if-no-files-found: error` would report that as a second
+    failure (AG-310)."""
+    assert "        id: alone" in steps_of("files-alone", "run every issue file alone")
+    upload = steps_of("files-alone", "upload the records of the files alone")
+    assert upload[1] == "        if: ${{ !cancelled() && steps.alone.outcome != 'skipped' }}"
 
 
 @pytest.mark.parametrize("name, artifact", [

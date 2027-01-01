@@ -99,25 +99,30 @@
 #
 # EVERY ISSUE FILE ALONE, BESIDE THE SUITE (AG-310). An issue file that reads
 # what another one set is green in the whole suite, where that one ran first.
-# `files-alone` runs each issue file alone with `--only`, one after another,
-# under the isolation the suite has; `files-alone-compare` waits for it and for
-# `check-hooks`, downloads what each recorded file by file, and is red where a
-# file gave different results alone. The whole run is not made twice: its
-# record is the one `check-hooks` writes beside its log. `check-hooks` waits
-# for neither. The comparison runs whether or not the two jobs before it
-# succeeded (`if: ${{ !cancelled() }}`), because a job skipped for a failed
-# `needs` reports Success: it is red where an artifact, a record or a file of
-# one is missing. Not `always()`, which would also run it in a cancelled run and
-# hold that run open until a runner took it, while rerun-on-base-move.sh waits a
-# bounded time for the run to stop, and a new push waits on the concurrency
-# group. What that leaves: a cancel that lands when only the comparison is left
-# shows it skipped, in a run that itself reads cancelled. Each job
-# names its artifact in an output, which a re-run of the failed jobs alone
-# keeps from the attempt that made it; and the records hold the commit they
-# were made at, so a re-run that tests a newer merge than the record it kept
-# is red rather than compared across two trees. `files-alone` takes one more
-# of the account's concurrent jobs for as long as it runs, and the comparison
-# a second one briefly.
+# `files-alone` runs each issue file alone with `--only`, one after another, on
+# a merge verified as `check-hooks`'s is and under the isolation the suite has;
+# `files-alone-compare` waits for it and for `check-hooks`, downloads what each
+# recorded file by file, and is red where a file gave different results alone.
+# The whole run is not made twice: its record is the one `check-hooks` writes
+# beside its log. `check-hooks` waits for neither. The comparison runs whether
+# or not the two jobs before it succeeded (`if: ${{ !cancelled() }}`), because
+# a job skipped for a failed `needs` reports Success: it is red where an
+# artifact, a record or a file of one is missing. Not `always()`, which would
+# also run it in a cancelled run and hold that run open until a runner took it,
+# while rerun-on-base-move.sh waits a bounded time for the run to stop, and a
+# new push waits on the concurrency group. What that leaves: a cancel that
+# lands when only the comparison is left shows it skipped, in a run that itself
+# reads cancelled. Each job names its artifact in an output, which a re-run of
+# the failed jobs alone keeps from the attempt that made it; and the records
+# hold the commit they were made at, so a re-run that tests a newer merge than
+# the record it kept is red rather than compared across two trees. That is why
+# `files-alone` verifies its merge: on one GitHub had not rebuilt yet it would
+# be green, the comparison red for the two commits, and a re-run of the failed
+# jobs would repeat the comparison alone, over the same record. The comparison
+# verifies none. It compares records of jobs that each did, and it runs after
+# them, so a base that moved while they ran would fail it there with nothing
+# wrong in either. `files-alone` takes one more of the account's concurrent
+# jobs for as long as it runs, and the comparison a second one briefly.
 name: hook checks
 # The pull request's number opens every run's title, because a run's REST record
 # names the pull request that started it nowhere else (#208). A push run's
@@ -310,6 +315,17 @@ jobs:
           ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.sha }}
           persist-credentials: false
 
+      - name: verify the tested commit is the merge on the current base
+        id: verify
+        if: github.event_name == 'pull_request'
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          python3 --version
+          python3 .github/scripts/check_hooks_ci.py verify-merge \
+            --head-sha "$HEAD_SHA" --base-ref "$BASE_REF" --output "$GITHUB_OUTPUT"
+
       # A step of its own, so a refusal here skips the suite and the report
       # rather than reaching the report as an exit status the suite never had.
       # `git config --get-regexp` exits 1 for "no match" and other non-zero
@@ -333,6 +349,7 @@ jobs:
           fi
 
       - name: run every issue file alone
+        id: alone
         timeout-minutes: 40
         run: |
           out="$RUNNER_TEMP/files-alone"
@@ -343,7 +360,7 @@ jobs:
             bash .github/scripts/files-alone.sh run "$out"
 
       - name: upload the records of the files alone
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.alone.outcome != 'skipped' }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
         with:
           name: files-alone-attempt-${{ github.run_attempt }}
