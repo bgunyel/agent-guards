@@ -240,9 +240,10 @@
 #     those the library's functions read among them, since the library defines
 #     functions and nothing else. An expensive one -- repositories, a PATH of
 #     symlinks, `mutate-hooks.sh --list` -- is built by a `build_` function in
-#     the library, only when a file asks and at most once a run. A file names
-#     what it reads with `needs` before it reads it, the unsplit file where it
-#     used to build it, and `needs` stops the run when an input is missing. A
+#     the library, only when a file asks and at most once a run. An issue file
+#     names what it reads with `needs` before it reads it, the unsplit file what
+#     is built, where it used to build it, and `needs` stops the run when an
+#     input is missing. A
 #     fixture moves out of the unsplit file only when an issue file or a
 #     library function needs it.
 #   - A check lives in the file of the issue whose work wrote it, whatever its
@@ -957,9 +958,10 @@ ag250_commit "$AG250/submodule-source"
 
 # THE CHEAP SHARED INPUTS (AG-310): the values more than one check file, or a
 # function of the library, reads. Here, where both kinds of run have them; what
-# is built is in the library. A file names the ones it reads with `needs`, which
-# is where an empty one stops the run, so none is judged here: a copy of this
-# driver over stub check files has no hooks.json to derive one from.
+# is built is in the library. An issue file names the ones it reads with
+# `needs`, which is where an empty one stops the run, so none is judged here: a
+# copy of this driver over stub check files has no hooks.json to derive one
+# from.
 SUITE_BUILT=' '
 # The caller's HOME, which `cap_home` puts back after the gh guard's rows.
 SUITE_HOME=${HOME:-}

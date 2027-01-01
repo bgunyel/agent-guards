@@ -25,17 +25,18 @@ section "=== issue AG-310: every issue file gives the same results alone as in t
 needs MUT_ROWS GE
 
 requirement AG-310.1 <<'REQ'
-- text: A check file names with `needs`, at the start of a line and before it
+- text: An issue file names with `needs`, at the start of a line and before it
   reads it, every shared input it reads, itself or through a library function
-  that holds one, that it does not assign itself. The fixtures of the driver's
-  prelude that `cap_dir` holds are not among them. Each issue file is read to
-  its end: one that ends inside a quote or a heredoc, as the reader saw it, is
-  red.
+  that holds one, that it does not assign itself. The unsplit file and the
+  end-of-run file name so every one that is built, and need not name the values
+  the driver's prelude sets, which every run has. The fixtures of the prelude
+  that `cap_dir` holds are not among the inputs named. Each file is read to its
+  end: one that ends inside a quote or a heredoc, as the reader saw it, is red.
   Only the library builds a shared fixture, through `needs`.
 - from: AG-310
 - kind: defect-permitting
 - status: active
-- direction: static: it reads the text of every issue file and of the suite
+- direction: static: it reads the text of every check file and of the suite
 - note: What it reads is the text: a name read through `${!x}`, or in a string
   later evaluated, is not seen. The comparison of each file alone with the
   whole run, in CI, is what sees what the file does.
@@ -295,6 +296,25 @@ tok 'every issue file is read to its end, and names each shared input it reads, 
            ag310_undeclared "$f" | sed "s/^/${f##*/}: /" ;;
        esac
      done)"
+# THE OTHER TWO CHECK FILES, FOR WHAT IS BUILT (review round 4). The unsplit
+# file built its fixtures in its own text, and now has to name them: one it read
+# first would be empty there, with `set -u` off and no run of it alone to
+# compare, and a check over an empty list passes.
+AG310_BUILT=$(sed -n '/^input_build() {/,/^}/s/^    \([A-Z_|][A-Z0-9_|]*\)).*/\1/p' "$SUITE_DIR/checks/library.sh" | tr '|\n' '  ')
+ag310_built_unnamed() {  # ag310_built_unnamed <check file> -- each built input read before it is named, and what it ends inside
+  ag310_undeclared "$1" | grep -xE "ends inside .*$(printf '|%s' $AG310_BUILT)"
+}
+present 'the built inputs hold the list of mutation rows' MUT_LIST "$AG310_BUILT"
+cat > "$AG310/built.sh" <<'BUILT'
+echo "$XH_HOOKS $MUT_LIST"
+needs MUT_LIST MUT_ROWS
+echo "$MUT_ROWS"
+cat <<'NEVER'
+BUILT
+tok 'a built input read before it is named is named here, and so is a file not read to its end, and no prelude value' \
+  'MUT_LIST ends inside a heredoc' "$(ag310_built_unnamed "$AG310/built.sh" | tr '\n' ' ' | sed 's/ $//')"
+tok 'the unsplit and end-of-run files are read to their ends, and name every built input before they read it' '' \
+  "$(for f in unsplit.sh end-of-run.sh; do ag310_built_unnamed "$SUITE_DIR/checks/$f" | sed "s/^/$f: /"; done)"
 printf '%s\n' '[ -n "$x" ] && build_farm' 'x=$(build_farm)' 'if build_farm; then :; fi' '{ build_farm; }' \
   'x="$(build_farm)"' 'echo "build_farm"  # build_farm' > "$AG310/calls.sh"
 tok 'a builder called anywhere on a line is read as a call, and its name in text or a comment is not' \

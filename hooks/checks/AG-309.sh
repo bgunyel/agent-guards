@@ -560,24 +560,52 @@ tok 'and pins_bad, whose literal a partial run has, names the entry added to it 
 # A name only a check file assigns is empty in a partial run that did not choose
 # that file, and a check that reads it may pass having asked nothing, as half of
 # `pins_bad` did with INV_SCOPE. So of the names the end-of-run file reads, those
-# that no file every run sources assigns are these, each read only by a check a
-# partial run leaves out. A name assigned only inside a string of one of those
-# three files reads as assigned here.
+# that no run is sure to assign are these, each read only by a check a partial
+# run leaves out. What a run is sure to assign is what the driver and the
+# end-of-run file do, and what a `needs` at the start of a line of theirs
+# builds. The library is not read for it: it defines functions and nothing else
+# (GH-204.2), so what it assigns is assigned only when a function is called,
+# and a builder's only when a file asks (AG-310). Read with the others, it hid
+# $MUT_LIST read with no `needs`, and a check over an empty list was green
+# (review of AG-310, round 4). A name assigned only inside a string of one of
+# those two files reads as assigned here. A name of two characters is read, as
+# HK of the builders is one; `NF`, which only an awk program's text reads, is
+# not asked.
 ag309_code() { sed 's/^[[:space:]]*#.*$//' "$@"; }  # ag309_code <file>... -- without the comment lines
 ag309_unassigned() {  # ag309_unassigned <reader> <file>... -- the names <reader> reads that no <file> assigns
   local reader=$1
   shift
   LC_ALL=C comm -23 \
-    <(ag309_code "$reader" | grep -oE '\$\{?[#!]?[A-Z][A-Z0-9_]{2,}' | grep -oE '[A-Z][A-Z0-9_]+' | LC_ALL=C sort -u) \
+    <(ag309_code "$reader" | grep -oE '\$\{?[#!]?[A-Z][A-Z0-9_]+' | grep -oE '[A-Z][A-Z0-9_]+' | grep -vx NF | LC_ALL=C sort -u) \
     <(ag309_code "$@" \
-        | grep -oE "(^|[;&|({[:space:]])[A-Z][A-Z0-9_]+\+?=|(^|[[:space:]])(read|for|mapfile|declare|local)( +-[a-zA-Z]+( +'')?)*( +[A-Z][A-Z0-9_]+)+" \
+        | grep -oE "(^|[;&|({[:space:]])[A-Z][A-Z0-9_]+\+?=|(^|[[:space:]])(read|for|mapfile|declare|local)( +-[a-zA-Z]+( +'')?)*( +[A-Z][A-Z0-9_]+)+|^needs( +[A-Z][A-Z0-9_]+)+" \
         | grep -oE '[A-Z][A-Z0-9_]+' | LC_ALL=C sort -u) \
     | tr '\n' ' ' | sed 's/ $//'
 }
-tok 'the names the end-of-run file reads that no file every run loads assigns are those of the left-out checks' \
+ag309_every_run() {  # ag309_every_run <end-of-run file> -- what it reads that no run is sure to assign
+  ag309_unassigned "$1" "${SUITE_FILES[0]}" "$1"
+}
+tok 'the names the end-of-run file reads that no run is sure to assign are those of the left-out checks' \
   'INV_SCOPE_DERIVED REQ_ACTIVE_HERE' \
-  "$(ag309_unassigned "$SUITE_DIR/checks/end-of-run.sh" "${SUITE_FILES[0]}" \
-       "$SUITE_DIR/checks/library.sh" "$SUITE_DIR/checks/end-of-run.sh")"
+  "$(ag309_every_run "$SUITE_DIR/checks/end-of-run.sh")"
+# AND A BUILT INPUT IS NOT ONE A RUN IS SURE TO ASSIGN, asked of the end-of-run
+# file with a line planted that reads every input a builder gives.
+AG309_BUILT=$(sed -n '/^input_build() {/,/^}/s/^    \([A-Z_|][A-Z0-9_|]*\)).*/\1/p' "$SUITE_DIR/checks/library.sh" | tr '|\n' '  ')
+present 'the inputs the builders give hold the list GH-193.sh was green over, empty' MUT_LIST "$AG309_BUILT"
+present 'and the one of two letters' HK "$AG309_BUILT"
+{ cat "$SUITE_DIR/checks/end-of-run.sh"; printf 'echo "$%s"\n' $AG309_BUILT; } > "$AG309/end-of-run-reads-built.sh"
+tok 'each of them, read there with no needs, is named beside those' \
+  "$(printf '%s\n' INV_SCOPE_DERIVED REQ_ACTIVE_HERE $AG309_BUILT | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')" \
+  "$(ag309_every_run "$AG309/end-of-run-reads-built.sh")"
+# Written as a heredoc, so that AG-310's derivation does not read it as this
+# file's.
+cat > "$AG309/reads-needs.sh" <<'NEEDS'
+needs MUT_ROWS MUT_LIST
+echo "$MUT_ROWS $MUT_LIST $WT_STALE"
+echo 'needs WT_STALE'
+NEEDS
+tok 'and one named by a needs at the start of a line is assigned, which the word in a string does not do' \
+  'WT_STALE' "$(ag309_every_run "$AG309/reads-needs.sh")"
 # AND THE LINES THAT ASK WHAT KIND OF RUN THIS IS, as literals. The planted run
 # above holds the checks that read the run; a check over fixtures is green there
 # either way, so a new skip of one is caught here, and has to be written down

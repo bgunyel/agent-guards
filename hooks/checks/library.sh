@@ -2811,11 +2811,12 @@ ag250_submodule() {  # ag250_submodule <name> <path> -- a repository with a subm
 
 # THE SHARED INPUTS A CHECK FILE READS (AG-310): every value and fixture that a
 # file takes from outside itself and that the driver does not give every file
-# unasked. A file names what it reads with `needs`, before it reads any of it,
-# and so does the unsplit file where it used to build one. Cheap values are set
-# in the driver's prelude; the rest are built here, by the builder below that
-# gives them, the first time a file asks and never again in that run, so a
-# partial run pays only for what its files name. There is one copy of each.
+# unasked. An issue file names what it reads with `needs`, before it reads any
+# of it, and the unsplit file what is built, where it used to build it. Cheap
+# values are set in the driver's prelude; the rest are built here, by the
+# builder below that gives them, the first time a file asks and never again in
+# that run, so a partial run pays only for what its files name. There is one
+# copy of each.
 #
 # `needs` then holds each to being there: set, not empty but for SUITE_HOME,
 # and where it names a file or a directory, that one existing -- under $FIXTURES
