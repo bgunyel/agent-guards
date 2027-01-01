@@ -113,9 +113,4 @@ tok 'no w, W, s///w or e and s///e row wrote or ran anything, in --list or in th
           done)"
 tok 'and the fixture file the rows edit is as it was' 'alpha' "$(cat "$R272/hook.sh")"
 
-# TEMPORARY, to show AG-310's comparison red on GitHub; reverted in the next
-# commit. $BASH_HOOKS is set by the unsplit file alone.
-req GH-272
-( : "$BASH_HOOKS" )
-
 sourced_to_end
