@@ -16,14 +16,21 @@
 #                                                     sandboxed and never in place, and no
 #                                                     suite run
 #       bash .claude/hooks/mutate-hooks.sh -v <id>... one or more by id, verbosely
+#       bash .claude/hooks/mutate-hooks.sh --whole-suite [<id>...]
+#                                                     each row against the whole suite,
+#                                                     to compare with the default
+#       bash .claude/hooks/mutate-hooks.sh --tags     "<ID> <check file>" for each tag
+#                                                     the files of a row are read from
 #
 # SLOW ENOUGH THAT NOTHING RUNS IT FOR YOU, which is why it is a separate script
 # and why check-hooks.sh never runs the registry (#107). One check-hooks.sh run
-# per mutation that applies, plus the baseline. How many runs that is, and what
-# they cost in wall-clock at the row count of the day, are both on `--list`'s
-# summary and are written nowhere else (#148). The run count is not simply one
-# per row: a row pass one refuses never reaches a run, and neither does one
-# whose edit fails or leaves its file as it was.
+# per mutation that applies, of that row's own check files, and one healthy run
+# of each distinct set of files (AG-311, below); with --whole-suite, one run of
+# the whole suite per mutation that applies, plus the baseline. How many runs
+# that is, and what they cost in wall-clock at the row count of the day, are
+# both on `--list`'s summary and are written nowhere else (#148). The run count
+# is not simply one per row: a row pass one refuses never reaches a run, and
+# neither does one whose edit fails or leaves its file as it was.
 #
 # IT IS COUNTED BY APPLYING EVERY ROW'S EDIT, and so it is the count a pass runs
 # (#193). `--list` copies .claude/hooks/ once, the way pass two copies it
@@ -72,7 +79,7 @@
 # WHAT REPLACED IT IS A RATE, not a magnitude: how long ONE run of the suite
 # takes, carried by MEASURED_SECONDS_PER_RUN below with the date it was taken
 # and the size of the suite it was taken at. `--list` multiplies it by the run
-# count it derives; nothing here restates the product.
+# count it derives for --whole-suite; nothing here restates the product.
 #
 # AND IT WENT STALE A THIRD AND FOURTH TIME WHILE THIS BRANCH WAS OPEN, which is
 # the strongest evidence this issue has. #172's sixth review found the count in
@@ -112,8 +119,8 @@
 # .claude/hooks/; what it costs is one copy of the tree, the row edits above,
 # and no run.
 # Nothing here is a PreToolUse hook and settings.json does not register it.
-# Naming rows costs the baseline plus one run each, so re-asking a single rule
-# is two runs.
+# Naming rows costs one run each, and one healthy run for each distinct set of
+# files among them, so re-asking a single rule is two runs.
 #
 # FOUND TWICE, INDEPENDENTLY, IN THE SAME WEEK, which is worth a line because it
 # says something about the defect rather than about either reviewer. Review of
@@ -125,8 +132,9 @@
 # row, and neither reviewer had to look for it.
 #
 # EXIT STATUS: non-zero when any row reports something other than the outcome it
-# declares. For every real mutation that means a survivor or an edit that did not
-# apply; for the two self-tests it means the opposite, since a run in which they
+# declares. For every real mutation that means a survivor, an edit that did not
+# apply, a run that did not complete, or one of the two errors AG-311 adds,
+# which no row can declare; for the two self-tests it means the opposite, since a run in which they
 # were caught would say this harness reports `caught` for something it cannot
 # have established.
 #
@@ -404,7 +412,9 @@
 # .claude/hooks/ itself, and it checksums .claude/hooks/ before and after the
 # whole run and fails if a byte moved.
 #
-# THE BASELINE RUN, and why it comes first. An unmutated copy has to be green.
+# THE BASELINE RUN, and why it comes first. An unmutated copy has to be green:
+# under --whole-suite the whole suite on it, once, before any row, and by
+# default the check files of a row on it, before the first row that runs them.
 # If it is not -- a file left out of the copy, an override pointed at the wrong
 # place, a repository whose suite is already red -- then every mutation after it
 # turns something red for that reason, and this harness would report a registry
@@ -488,6 +498,24 @@
 # would have said so (review of PR #329). It now drops cs_join, which puts the
 # message back to its text before #156; the run log above, frozen at #215,
 # still describes the row as it was.
+#
+# WHICH CHECK FILES A ROW RUNS (AG-311). The files of checks/ that hold a tag
+# for any requirement the row names, and no other: a line that opens with `req`,
+# and the tag column of the seed table INV_SEEDS. They are read from the text,
+# without a run, because `--list` runs no suite and the suite calls `--list`.
+# The end-of-run file runs with every partial run, so it is never one a row
+# needs; the library holds no check. That the files read from the tags are the
+# files that record a result is held by every whole run of the suite, which
+# asks it of this reader, through `--tags`, and of its own record.
+#
+# HEALTHY FIRST. A file that is red when it runs alone would make a row that
+# names one of its requirements read `caught` whatever the mutation did. So the
+# same files have to pass on the unmutated copy, in the same invocation, before
+# any row of theirs is judged; where they do not, each such row is the error
+# `healthy-red` and the other rows go on. A requirement a row names that no
+# check file is tagged with, or that the healthy run's matrix reads as not
+# asked, is the error `not-asked`. Neither error is an outcome a row can
+# declare.
 #
 # WHAT IS REGISTERED, counted rather than characterised, because the sentence
 # that characterised it ("the rules that gained checks under #103") claimed the
@@ -676,6 +704,72 @@ MEASURED_ON=2026-12-26
 # the tree grew.
 MEASURED_AT_RESULTS=11496
 
+# THE SECONDS EACH CHECK FILE TAKES (AG-311), which `--list` adds up for the
+# default pass: PARTIAL_SECONDS once a run, for start-up and the end-of-run
+# file, and the seconds of each file the run sources. Measured by running each
+# file alone, one after another, with the time of its own sourcing noted. A
+# rate, like the one above, and so dated and not derived.
+#
+# A NEW CHECK FILE NEEDS NO LINE HERE: a file with no entry is counted at
+# NEW_FILE_SECONDS and `--list` names it. A line every branch appended would
+# make pull requests conflict (#191, #129). An entry for a file that is gone is
+# an error.
+FILE_SECONDS_ON=2027-01-01
+PARTIAL_SECONDS=14
+NEW_FILE_SECONDS=120
+FILE_SECONDS=$(cat <<'TIMES'
+unsplit.sh 487
+GH-110.sh 1
+GH-118.sh 7
+GH-144.sh 10
+GH-156.sh 2
+GH-157.sh 1
+GH-159.sh 25
+GH-162.sh 1
+GH-164.sh 2
+GH-166.sh 4
+GH-174.sh 1
+GH-177.sh 6
+GH-181.sh 1
+GH-182.sh 2
+GH-185.sh 1
+GH-186.sh 1
+GH-187.sh 1
+GH-192.sh 1
+GH-193.sh 9
+GH-202.sh 20
+GH-205.sh 1
+GH-215.sh 1
+GH-219.sh 1
+GH-223.sh 1
+GH-224.sh 1
+GH-256.sh 1
+GH-266.sh 1
+GH-272.sh 1
+GH-273.sh 2
+GH-279.sh 1
+GH-293.sh 1
+GH-295.sh 1
+AG-1.sh 3
+AG-10.sh 2
+AG-13.sh 5
+AG-15.sh 4
+AG-2.sh 1
+AG-248.sh 3
+AG-250.sh 24
+AG-258.sh 21
+AG-261.sh 3
+AG-262.sh 16
+AG-282.sh 66
+AG-283.sh 28
+AG-284.sh 112
+AG-309.sh 24
+AG-310.sh 25
+AG-311.sh 2
+AG-8.sh 14
+TIMES
+)
+
 # WHAT MAKES A ROW RUNNABLE, asked in one place because two callers need the
 # same answer and gave different ones. Pass one below refuses a row for each
 # reason this function gives; `--list`'s run count has to say which rows a
@@ -779,17 +873,100 @@ row_apply() {  # row_apply <target> <edit> <name> -- the edited text on stdout, 
   }
 }
 
+# The check files beside this script, by the driver's naming rule: the unsplit
+# file and every issue file. The end-of-run file and the library are not here.
+check_files() {  # check_files -- their names, a line each
+  local f name
+  for f in "$SRC"/checks/*.sh; do
+    name=${f##*/}
+    [ -f "$f" ] && [[ $name =~ ^(unsplit|(GH|AG)-[1-9][0-9]*)[.]sh$ ]] && printf '%s\n' "$name"
+  done
+}
+
+# THE TAGS, read off the text of those files (AG-311): the IDs of each line that
+# opens with `req`, up to the first word that is not an ID, and of the fourth
+# column of the seed table, which is where the unsplit file holds the tags it
+# hands to `req $stags`. A tag this reads that records nothing, and a result it
+# reads no tag for, are each red in a whole run of the suite.
+tag_pairs() {  # tag_pairs -- "<ID> <file>" for each tag, sorted, once each
+  local name
+  local -a files=()
+  while read -r name; do files+=("$SRC/checks/$name"); done < <(check_files)
+  [ "${#files[@]}" -gt 0 ] || return 0
+  awk '
+    function tags(list,   n, w, i) {
+      sub(/[;&|)#].*/, "", list)
+      n = split(list, w, /[ \t]+/)
+      for (i = 1; i <= n; i++) {
+        if (w[i] == "") continue
+        if (w[i] !~ /^[A-Z]+-[0-9]+([.][0-9]+)*$/) return
+        print w[i], file
+      }
+    }
+    FNR == 1 { file = FILENAME; sub(/.*[/]/, "", file); table = 0 }
+    /^INV_SEEDS=\$\(cat <</ { table = 1; next }
+    table && /^SEEDS$/ { table = 0; next }
+    table { split($0, column, "|"); tags(column[4]); next }
+    /^[ \t]*req[ \t]/ { line = $0; sub(/^[ \t]*req[ \t]+/, "", line); tags(line) }
+  ' "${files[@]}" | LC_ALL=C sort -u
+}
+
+# The tags by requirement, and the files in one order, for row_files.
+declare -A TAGGED=()
+ALL_FILES=()
+load_tags() {
+  local id file name
+  while read -r id file; do TAGGED[$id]+="$file "; done < <(tag_pairs)
+  while read -r name; do ALL_FILES+=("$name"); done < <(check_files)
+}
+row_files() {  # row_files <requirement IDs> -- sets ROW_FILES, and ROW_UNTAGGED: the IDs with no file
+  local r f
+  local -A seen=()
+  ROW_FILES=
+  ROW_UNTAGGED=
+  for r in $1; do
+    if [ -z "${TAGGED[$r]-}" ]; then ROW_UNTAGGED+="${ROW_UNTAGGED:+ }$r"; continue; fi
+    for f in ${TAGGED[$r]}; do seen[$f]=1; done
+  done
+  for f in ${ALL_FILES[@]+"${ALL_FILES[@]}"}; do
+    [ -z "${seen[$f]-}" ] || ROW_FILES+="${ROW_FILES:+ }$f"
+  done
+}
+# What one partial run of <files> takes, by the table above.
+declare -A SECONDS_OF=()
+load_seconds() {
+  local name secs
+  while read -r name secs; do
+    [ -z "$name" ] || SECONDS_OF[$name]=$secs
+  done <<< "$FILE_SECONDS"
+}
+run_seconds() {  # run_seconds <files> -- sets RUN_SECONDS
+  local f
+  RUN_SECONDS=$PARTIAL_SECONDS
+  for f in $1; do RUN_SECONDS=$((RUN_SECONDS + ${SECONDS_OF[$f]-$NEW_FILE_SECONDS})); done
+}
+
 VERBOSE=
 LIST=
+TAGS=
+WHOLE_SUITE=
 SELECTED=
 for arg in "$@"; do
   case "$arg" in
     -v|--verbose) VERBOSE=1 ;;
     --list) LIST=1 ;;
-    -*) echo "usage: bash .claude/hooks/mutate-hooks.sh [--list] [-v] [<id>...]" >&2; exit 64 ;;
+    --tags) TAGS=1 ;;
+    --whole-suite) WHOLE_SUITE=1 ;;
+    -*) echo "usage: bash .claude/hooks/mutate-hooks.sh [--list] [--tags] [--whole-suite] [-v] [<id>...]" >&2; exit 64 ;;
     *) SELECTED="$SELECTED $arg" ;;
   esac
 done
+
+# --tags only reads the check files, so it is answered before anything is made.
+if [ -n "$TAGS" ]; then
+  tag_pairs
+  exit
+fi
 
 # THE REGISTRY. Grouped by the rule each mutation breaks, and every row's fourth
 # field was read off a run of this harness and then written here as a literal --
@@ -1956,8 +2133,8 @@ MUTATIONS
 # and writes each row's edited text to a scratch file beside it, so it needs the
 # same answer a run does to the question below, whether that directory is
 # anywhere near .claude/hooks/ -- asked here, once, for both, rather than beside
-# `--list` a second time. It makes one copy, where pass two makes one per row,
-# because it writes nothing into it.
+# `--list` a second time. It makes one copy, where pass two makes a fresh one
+# for each row, because it writes nothing into it.
 WORK_ROOT=$(mktemp -d) || { echo "mutate-hooks.sh: mktemp -d failed" >&2; exit 1; }
 trap 'rm -rf "$WORK_ROOT"' EXIT
 WORK="$WORK_ROOT/hooks"
@@ -2048,7 +2225,13 @@ if [ -n "$LIST" ]; then
   ROWS=0
   REAL=0
   SELFTESTS=0
-  RUNS_NEEDED=1   # the baseline, which a pass pays before it believes any row
+  ROW_RUNS=0        # runs of a row's own files
+  WHOLE_RUNS=1      # under --whole-suite: the baseline, and each row whose edit applies
+  SECONDS_NEEDED=0  # what the row runs and the healthy runs take, by the table
+  declare -A SETS=()  # each distinct set of files among the row runs
+  UNTAGGED=0
+  load_tags
+  load_seconds
   FAULTS=0
   MISMATCHES=0
   FILES=
@@ -2066,7 +2249,8 @@ if [ -n "$LIST" ]; then
     # which is what pass two edits the copy with, and a row counts only when
     # its edit changes its file.
     #
-    #   applies    the edit changes its file; pass two runs the suite on it
+    #   applies    the edit changes its file; pass two runs the suite on it,
+    #              unless the row is an error of AG-311's
     #   unchanged  the edit leaves its file as it was; pass two reports
     #              did-not-apply and runs nothing
     #   fault      pass one refuses the row, or the target is not a writable
@@ -2084,7 +2268,18 @@ if [ -n "$LIST" ]; then
       GOT=unchanged
     else
       GOT=applies
-      RUNS_NEEDED=$((RUNS_NEEDED + 1))
+      WHOLE_RUNS=$((WHOLE_RUNS + 1))
+    fi
+    # A row naming a requirement no check file is tagged with runs nothing.
+    ROW_UNTAGGED=
+    if [ "$GOT" != fault ]; then
+      row_files "$reqs"
+      if [ "$GOT" = applies ] && [ -z "$ROW_UNTAGGED" ] && [ -n "$ROW_FILES" ]; then
+        ROW_RUNS=$((ROW_RUNS + 1))
+        SETS[$ROW_FILES]=1
+        run_seconds "$ROW_FILES"
+        SECONDS_NEEDED=$((SECONDS_NEEDED + RUN_SECONDS))
+      fi
     fi
     case "$id" in
       selftest-*) SELFTESTS=$((SELFTESTS + 1)) ;;
@@ -2110,6 +2305,10 @@ if [ -n "$LIST" ]; then
         *) MISMATCHES=$((MISMATCHES + 1))
            printf '    ^ declared %s, and the edit leaves %s as it was\n' "$want" "$file" ;;
       esac
+    fi
+    if [ -n "$ROW_UNTAGGED" ]; then
+      UNTAGGED=$((UNTAGGED + 1))
+      printf '    ^ not-asked: no check file is tagged with %s\n' "$ROW_UNTAGGED"
     fi
   done <<< "$MUTATIONS"
   echo
@@ -2188,20 +2387,33 @@ if [ -n "$LIST" ]; then
   # pass`, so a rewording keeps them.
   printf '%s rows whose edit does not do what the row declares, and %s faults; each is marked on its own line above\n' \
     "$MISMATCHES" "$FAULTS"
-  printf '%s runs of check-hooks.sh for a whole-registry pass: the baseline plus every row whose edit applies above\n' \
-    "$RUNS_NEEDED"
-  # AND WHAT THAT COSTS, derived here rather than rounded into the header. The
-  # rate is the dated measurement above divided by the run count it was taken
-  # at; the product follows the registry, which is the whole of #148 applied to
-  # the one number that had already rotted. Integer arithmetic throughout, with
-  # the half-minute added before the divide so the minutes round rather than
-  # truncate -- a budget that is short is the one that costs somebody an
-  # afternoon, and truncation is always short.
-  printf 'about %s minutes for that pass, at the %s s a run measured on %s; re-measure it, it is not derived\n' \
-    "$(( (RUNS_NEEDED * MEASURED_SECONDS_PER_RUN + 30) / 60 ))" \
-    "$MEASURED_SECONDS_PER_RUN" "$MEASURED_ON"
-  printf 'and about %s minutes while other sessions run this suite beside it, at the %s s a run measured under that load\n' \
-    "$(( (RUNS_NEEDED * MEASURED_SECONDS_UNDER_LOAD + 30) / 60 ))" \
+  printf '%s rows naming a requirement no check file is tagged with; each is marked on its own line above\n' \
+    "$UNTAGGED"
+  # HOW MANY HEALTHY RUNS depends on how the rows are dealt to jobs, since each
+  # job pays for its own sets of files, so the case counted is said (AG-311).
+  HEALTHY_NEEDED=${#SETS[@]}
+  for set_of in ${SETS[@]+"${!SETS[@]}"}; do
+    run_seconds "$set_of"
+    SECONDS_NEEDED=$((SECONDS_NEEDED + RUN_SECONDS))
+  done
+  printf '%s runs of check-hooks.sh for a whole-registry pass in one invocation: %s row runs, each of the row'\''s own check files, and %s healthy runs, one per distinct set of files\n' \
+    "$((ROW_RUNS + HEALTHY_NEEDED))" "$ROW_RUNS" "$HEALTHY_NEEDED"
+  printf 'rows dealt to several jobs pay for the healthy run of a set in each job that holds a row of it\n'
+  # AND WHAT THAT COSTS, derived from the table rather than rounded into the
+  # header. The half-minute added before the divide rounds the minutes rather
+  # than truncating them: a budget that is short costs somebody an afternoon.
+  printf 'about %s minutes for that pass, from the seconds per check file measured on %s; re-measure them, they are not derived\n' \
+    "$(( (SECONDS_NEEDED + 30) / 60 ))" "$FILE_SECONDS_ON"
+  UNLISTED=
+  while read -r name; do
+    [ -n "${SECONDS_OF[$name]-}" ] || UNLISTED+="${UNLISTED:+ }$name"
+  done < <(check_files)
+  [ -z "$UNLISTED" ] \
+    || printf 'no time in the table for %s, each counted at %s s\n' "$UNLISTED" "$NEW_FILE_SECONDS"
+  printf 'with --whole-suite, %s runs and about %s minutes, at the %s s a run measured on %s, and about %s minutes while other sessions run this suite beside it, at the %s s a run measured under that load\n' \
+    "$WHOLE_RUNS" "$(( (WHOLE_RUNS * MEASURED_SECONDS_PER_RUN + 30) / 60 ))" \
+    "$MEASURED_SECONDS_PER_RUN" "$MEASURED_ON" \
+    "$(( (WHOLE_RUNS * MEASURED_SECONDS_UNDER_LOAD + 30) / 60 ))" \
     "$MEASURED_SECONDS_UNDER_LOAD"
   # THE ONE THING `--list` EXITS NON-ZERO FOR: .claude/hooks/ moved under it. A
   # fault or a row that does not do what it declares is marked above and is not
@@ -2214,8 +2426,22 @@ if [ -n "$LIST" ]; then
     echo "       after  $LIST_SUM_AFTER" >&2
     exit 1
   fi
+  # AND FOR AN ENTRY OF THE TABLE FOR A FILE THAT IS NOT THERE, on stderr, since
+  # the suite stops at once when `--list` exits non-zero.
+  STALE=
+  while read -r name secs; do
+    [ -z "$name" ] || [ -f "$SRC/checks/$name" ] || STALE+=" $name"
+  done <<< "$FILE_SECONDS"
+  [ -z "$STALE" ] || {
+    echo "mutate-hooks.sh: the table of seconds holds an entry for a file that is not in checks/:$STALE" >&2
+    exit 1
+  }
   exit 0
 fi
+# `--list` LEAVES INSIDE THE BLOCK ABOVE, OR IT FAILED. An arithmetic error,
+# from a figure of the table that is not a number, makes bash give up the whole
+# block and go on to the next command, which here is a pass.
+[ -z "$LIST" ] || { echo "mutate-hooks.sh: --list stopped before its end; the error is above" >&2; exit 1; }
 
 # The requirements whose checks failed in one run, read off the matrix. An ID
 # line opens a requirement and every `    FAIL` line under it belongs to it; a
@@ -2223,6 +2449,55 @@ fi
 failed_requirements() {  # failed_requirements <matrix file>
   awk '/^[A-Z]+-[0-9]/ { id = $1; next }
        /^    FAIL/ { if (id != "") print id }' "$1" | sort -u | tr '\n' ' '
+}
+
+# THE REQUIREMENTS A PARTIAL RUN'S MATRIX DOES NOT ASK ABOUT, of those given: a
+# heading that reads `not asked in this partial run`, or no heading at all.
+# Asked of the healthy run, so that it is the run that answers and not only the
+# tags. A KNOWN LIMIT: GH-205.1, GH-205.2 and GH-223.2 are recorded by the
+# end-of-run file, which runs with every partial run, so none of the three can
+# read as not asked here. For those the tags are the guard, and the whole
+# suite's comparison of the tags with its record.
+not_asked() {  # not_asked <matrix file> <requirement IDs>
+  local r line
+  for r in $2; do
+    line=$(awk -v id="$r" '$1 == id { print; exit }' "$1")
+    case $line in ''|*'  not asked in this partial run'*) printf ' %s' "$r" ;; esac
+  done
+}
+
+# One run of the suite over the copy, bounded: the whole suite, or the check
+# files named.
+suite_run() {  # suite_run <matrix file> <stderr file> [<check file>...]
+  local out=$1 err=$2
+  shift 2
+  timeout "$RUN_BOUND" env CHECK_HOOKS_DIR="$WORK" bash "$SUITE" --matrix ${1+--only "$@"} > "$out" 2>"$err"
+}
+
+# THE HEALTHY RUN of a set of files, once in an invocation, over a copy no row
+# has edited. The whole partial run has to pass, not only what a row names.
+declare -A HEALTHY_STATE=() HEALTHY_MATRIX=() HEALTHY_WHY=()
+HEALTHY_RUNS=0
+healthy_run() {  # healthy_run <files> -- sets HEALTHY_STATE, HEALTHY_MATRIX and HEALTHY_WHY of them
+  local status out
+  [ -z "${HEALTHY_STATE[$1]-}" ] || return 0
+  HEALTHY_RUNS=$((HEALTHY_RUNS + 1))
+  out="$WORK_ROOT/healthy-$HEALTHY_RUNS"
+  HEALTHY_MATRIX[$1]=$out
+  echo "  ...  healthy run: $1"
+  suite_run "$out" "$out.err" $1
+  status=$?
+  RUNS=$((RUNS + 1))
+  if [ "$status" != 0 ] || [ "$(matrix_size "$out")" = 0 ]; then
+    HEALTHY_STATE[$1]=red
+    HEALTHY_WHY[$1]="its files do not pass on the unmutated copy (exit $status); red: $(failed_requirements "$out")"
+    echo "  FAIL on the unmutated copy, $1: exit $status"
+    grep '^    FAIL' "$out" | head -n 20 | sed 's/^/   /'
+    sed 's/^/       /' "$out.err" >&2
+  else
+    HEALTHY_STATE[$1]=ok
+    echo "  ok   the unmutated copy passes $1"
+  fi
 }
 
 # How many requirement headings the matrix printed at all. A run that aborted at
@@ -2237,10 +2512,12 @@ FAILED=0
 MATCHED=0   # rows this invocation asked about, for the guard on a mistyped id
 RUNS=0      # invocations of check-hooks.sh, for the footer
 
+[ -n "$WHOLE_SUITE" ] || load_tags
+
 # PASS ONE: THE REGISTRY AS WRITTEN, before anything is copied or run. Every
 # refusal here is about the table rather than about a hook, so answering them
-# first means a mistyped id or a malformed row costs nothing instead of what the
-# baseline takes. Rows that survive this pass are what pass two runs.
+# first means a mistyped id or a malformed row costs nothing instead of what a
+# run of the suite takes. Rows that survive this pass are what pass two runs.
 RUNNABLE=
 while IFS='%' read -r ID FILE EDIT REQS WANT; do
   [ -n "$ID" ] || continue
@@ -2260,6 +2537,18 @@ while IFS='%' read -r ID FILE EDIT REQS WANT; do
     echo "  FAIL $ID: $FAULT"
     FAILED=1
     continue
+  fi
+  # A REQUIREMENT NO CHECK FILE IS TAGGED WITH is an error before any run.
+  if [ -z "$WHOLE_SUITE" ]; then
+    row_files "$REQS"
+    # A field holding only blanks names nothing and has no file either.
+    if [ -n "$ROW_UNTAGGED" ] || [ -z "$ROW_FILES" ]; then
+      printf '  FAIL %-52s want=%s got=%s\n' "$ID" "$WANT" not-asked
+      printf '       no check file is tagged with %s\n' "${ROW_UNTAGGED:-a requirement: the row names none}"
+      printf '       files: %s, nothing run\n' "${ROW_FILES:-none}"
+      FAILED=1
+      continue
+    fi
   fi
   RUNNABLE="$RUNNABLE$ID%$FILE%$EDIT%$REQS%$WANT
 "
@@ -2290,13 +2579,10 @@ fi
   exit 1
 }
 
-echo "=== the baseline: an unmutated copy of .claude/hooks/ ==="
 SUM_BEFORE=$(tree_sum "$SRC") || {
   echo "mutate-hooks.sh: $SRC could not be summed, so nothing below could say it was left alone" >&2
   exit 1
 }
-hooks_copy || { echo "mutate-hooks.sh: the working copy could not be made" >&2; exit 1; }
-echo "  running check-hooks.sh against $WORK ..."
 # Bounded, at several times the measured rate above; nothing in the suite bounds
 # a hook it runs, so
 # a mutation that left one looping would hang this harness rather than report
@@ -2316,20 +2602,26 @@ echo "  running check-hooks.sh against $WORK ..."
 # did-not-complete. How long that is follows the constant; it is not restated
 # here, because the last sentence that did went stale by three times.
 RUN_BOUND=$(( MEASURED_SECONDS_UNDER_LOAD * 3 ))
-timeout "$RUN_BOUND" env CHECK_HOOKS_DIR="$WORK" bash "$SUITE" --matrix > "$RUN_OUT" 2>"$WORK_ROOT/baseline.err"
-BASELINE_STATUS=$?
-RUNS=$((RUNS + 1))
-if [ "$BASELINE_STATUS" != 0 ] || [ "$(matrix_size "$RUN_OUT")" = 0 ]; then
-  echo "  FAIL the unmutated copy is not green (exit $BASELINE_STATUS), so no mutation below would establish anything"
-  echo "       $(failed_requirements "$RUN_OUT")"
-  sed 's/^/       /' "$WORK_ROOT/baseline.err" >&2
-  exit 1
+if [ -n "$WHOLE_SUITE" ]; then
+  echo "=== the baseline: an unmutated copy of .claude/hooks/ ==="
+  hooks_copy || { echo "mutate-hooks.sh: the working copy could not be made" >&2; exit 1; }
+  echo "  running check-hooks.sh against $WORK ..."
+  suite_run "$RUN_OUT" "$WORK_ROOT/baseline.err"
+  BASELINE_STATUS=$?
+  RUNS=$((RUNS + 1))
+  if [ "$BASELINE_STATUS" != 0 ] || [ "$(matrix_size "$RUN_OUT")" = 0 ]; then
+    echo "  FAIL the unmutated copy is not green (exit $BASELINE_STATUS), so no mutation below would establish anything"
+    echo "       $(failed_requirements "$RUN_OUT")"
+    sed 's/^/       /' "$WORK_ROOT/baseline.err" >&2
+    exit 1
+  fi
+  echo "  ok   the unmutated copy is green, over $(matrix_size "$RUN_OUT") requirements"
+  echo
 fi
-echo "  ok   the unmutated copy is green, over $(matrix_size "$RUN_OUT") requirements"
 
-echo
 echo "=== the registry ==="
-# PASS TWO: one fresh copy, one edit, one run.
+# PASS TWO: one fresh copy, one edit, one run, after the healthy run of the
+# row's files where that has not been made.
 while IFS='%' read -r ID FILE EDIT REQS WANT; do
   [ -n "$ID" ] || continue
 
@@ -2339,36 +2631,65 @@ while IFS='%' read -r ID FILE EDIT REQS WANT; do
   # fault is one this refuses and a row it counted is one this runs (#193). The
   # sandbox is in there too, so a `w`, `r` or `e` in the edit is this refusal and
   # not a write, a read or a command (#272).
+  if [ -n "$WHOLE_SUITE" ]; then
+    ROW_FILES=
+    RAN_FILES='the whole suite'
+  else
+    row_files "$REQS"
+    RAN_FILES=$ROW_FILES
+  fi
   if ! row_apply "$TARGET" "$EDIT" "$FILE in the working copy" > "$WORK_ROOT/mutated" 2>"$WORK_ROOT/sed.err"; then
     echo "  FAIL $ID: $(cat "$WORK_ROOT/sed.err")"
+    printf '       files: %s, nothing run\n' "$RAN_FILES"
     FAILED=1
     continue
   fi
 
   if cmp -s "$TARGET" "$WORK_ROOT/mutated"; then
     GOT=did-not-apply
+    RAN_FILES="$RAN_FILES, nothing run"
     DETAIL="the edit left $FILE byte-identical, so the run after it would be a run of unmutated hooks"
   else
-    cat "$WORK_ROOT/mutated" > "$TARGET"
-    echo "  ...  $ID: running check-hooks.sh against the mutated copy"
-    timeout "$RUN_BOUND" env CHECK_HOOKS_DIR="$WORK" bash "$SUITE" --matrix > "$RUN_OUT" 2>"$WORK_ROOT/run.err"
-    STATUS=$?
-    RUNS=$((RUNS + 1))
-    RED=$(failed_requirements "$RUN_OUT")
-    if [ "$(matrix_size "$RUN_OUT")" = 0 ]; then
-      GOT=did-not-complete
-      DETAIL="the suite exited $STATUS without printing a matrix: $(head -1 "$WORK_ROOT/run.err")"
-    else
-      MISSING=
-      for r in $REQS; do
-        case " $RED " in *" $r "*) ;; *) MISSING="$MISSING $r" ;; esac
-      done
-      if [ -z "$MISSING" ]; then
-        GOT=caught
-        DETAIL="every requirement it names went red${VERBOSE:+; red in all: ${RED% }}"
+    GOT=
+    # HEALTHY FIRST (AG-311). The healthy run is of the copy before this row's
+    # edit is written into it, and the copy is made again after it.
+    if [ -z "$WHOLE_SUITE" ]; then
+      healthy_run "$ROW_FILES"
+      if [ "${HEALTHY_STATE[$ROW_FILES]}" != ok ]; then
+        GOT=healthy-red
+        DETAIL=${HEALTHY_WHY[$ROW_FILES]}
       else
-        GOT=survived
-        DETAIL="no failing check for${MISSING}; red instead: ${RED:-nothing at all}"
+        NOT_ASKED=$(not_asked "${HEALTHY_MATRIX[$ROW_FILES]}" "$REQS")
+        if [ -n "$NOT_ASKED" ]; then
+          GOT=not-asked
+          DETAIL="the healthy run of its files does not ask about$NOT_ASKED"
+        elif ! hooks_copy; then
+          echo "  FAIL $ID: the working copy could not be made"; FAILED=1; continue
+        fi
+      fi
+    fi
+    if [ -z "$GOT" ]; then
+      cat "$WORK_ROOT/mutated" > "$TARGET"
+      echo "  ...  $ID: running check-hooks.sh against the mutated copy"
+      suite_run "$RUN_OUT" "$WORK_ROOT/run.err" $ROW_FILES
+      STATUS=$?
+      RUNS=$((RUNS + 1))
+      RED=$(failed_requirements "$RUN_OUT")
+      if [ "$(matrix_size "$RUN_OUT")" = 0 ]; then
+        GOT=did-not-complete
+        DETAIL="the suite exited $STATUS without printing a matrix: $(head -1 "$WORK_ROOT/run.err")"
+      else
+        MISSING=
+        for r in $REQS; do
+          case " $RED " in *" $r "*) ;; *) MISSING="$MISSING $r" ;; esac
+        done
+        if [ -z "$MISSING" ]; then
+          GOT=caught
+          DETAIL="every requirement it names went red${VERBOSE:+; red in all: ${RED% }}"
+        else
+          GOT=survived
+          DETAIL="no failing check for${MISSING}; red instead: ${RED:-nothing at all}"
+        fi
       fi
     fi
   fi
@@ -2381,6 +2702,7 @@ while IFS='%' read -r ID FILE EDIT REQS WANT; do
     printf '       %s\n' "$DETAIL"
     FAILED=1
   fi
+  printf '       files: %s\n' "$RAN_FILES"
 done <<< "$RUNNABLE"
 
 echo
@@ -2396,6 +2718,7 @@ else
 fi
 
 echo
-if [ "$FAILED" = 0 ]; then echo "EVERY MUTATION REPORTED WHAT THE REGISTRY EXPECTS ($MATCHED rows, $RUNS runs of check-hooks.sh, the baseline included)"
+if [ -n "$WHOLE_SUITE" ]; then INCLUDED='the baseline'; else INCLUDED='the healthy runs'; fi
+if [ "$FAILED" = 0 ]; then echo "EVERY MUTATION REPORTED WHAT THE REGISTRY EXPECTS ($MATCHED rows, $RUNS runs of check-hooks.sh, $INCLUDED included)"
 else echo "SOME MUTATIONS DID NOT REPORT WHAT THE REGISTRY EXPECTS"; fi
 exit $FAILED

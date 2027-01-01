@@ -1,13 +1,15 @@
 # The mutation harness, run on every pull request into main and split across
 # parallel jobs (agent-guards step 4c).
 #
-# hooks/mutate-hooks.sh re-runs every mutation claim the suite makes: one full
-# run of check-hooks.sh per registered row, plus a baseline. That is far more
-# than one hosted job can hold, so the rows are dealt round-robin into shards,
-# each shard is a job of its own with its own baseline, and the jobs run side by
-# side. Round-robin rather than in blocks because the registry is grouped by
-# file, and a block of one file's rows would put that file's slow ones in one
-# shard. `bash hooks/mutate-hooks.sh --list` gives the number of rows.
+# hooks/mutate-hooks.sh re-runs every mutation claim the suite makes: one run of
+# check-hooks.sh per registered row, of the check files that hold the
+# requirements the row names, and one healthy run of each distinct set of those
+# files on the unmutated hooks. That is far more than one hosted job can hold,
+# so the rows are dealt round-robin into shards, each shard is a job of its own
+# that pays for the healthy runs of its own rows, and the jobs run side by side.
+# Round-robin rather than in blocks because the registry is grouped by file, and
+# a block of one file's rows would put that file's slow ones in one shard.
+# `bash hooks/mutate-hooks.sh --list` gives the number of rows and of runs.
 #
 # HOW MANY JOBS (decided by Bertan, 2026-12-27): as many full sets of 40 as it
 # takes to deal no job more than 19 rows, and never more jobs than rows. When
@@ -18,10 +20,10 @@
 #     whole-registry run uses every place the account has, and other workflows
 #     started meanwhile, this pull request's own checks among them, may wait
 #     until a job finishes.
-#   - 19 rows and a baseline are 20 runs. One job over its 350 minutes turns the
-#     whole gate red, so the 19 was chosen to leave a margin at the pace a run
-#     had then. A slower run eats that margin, and nothing says so until a job
-#     is stopped. Each job opened for the margin costs a baseline of its own.
+#   - One job over its 350 minutes turns the whole gate red, so the 19 was
+#     chosen to leave a margin at the pace a run had then, when each row ran the
+#     whole suite. A slower run eats that margin, and nothing says so until a job
+#     is stopped. Each job opened for the margin pays healthy runs of its own.
 #
 # IT IS THE GATE OF A dev-NN -> main PULL REQUEST (decided 2026-12-02). A test
 # fails on dev-NN, before main, so the whole registry runs on the merge result
@@ -109,7 +111,7 @@ jobs:
           n=$(printf '%s\n' "$ids" | grep -c .)
           # The jobs a GitHub Pro account runs at the same time.
           places=40
-          # With its baseline, 20 runs a job. The top comment says why.
+          # The top comment says why.
           rows_per_job=19
           # The last full set of places within GitHub's 256 jobs of one matrix.
           max_jobs=$(( 256 / places * places ))

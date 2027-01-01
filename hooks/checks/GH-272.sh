@@ -68,6 +68,9 @@ r272-e-flag%hook.sh%s|alpha|touch $FIXTURES/r272-e-flag|e%GH-1%caught
 selftest-survives%hook.sh%s/alpha/omega/%GH-1%survived
 selftest-applies-nothing%hook.sh%s/nothing-matches-this/x/%GH-1%did-not-apply"
 harness_fixture "$R272" "$R272_ROWS"
+# The rows name GH-1, so a check file tagged with it (AG-311).
+mkdir -p "$R272/checks"
+printf 'req GH-1\n' > "$R272/checks/GH-1.sh"
 printf 'alpha\n' > "$R272/hook.sh"
 printf 'read in\n' > "$FIXTURES/r272-source"
 printf '#!/bin/bash\necho GH-1\n' > "$R272/check-hooks.sh"
@@ -75,8 +78,8 @@ printf '# A fixture\n\n## Boundary issues\n\n### GH-1\n- status: active\n' > "$R
 tok 'the copy of the harness registers the fixture rows and nothing else' \
     "$R272_ROWS" "$(harness_rows "$R272/mutate-hooks.sh")"
 
-# --list: every refused row a fault, and the run count the baseline and the
-# self-test whose edit applies.
+# --list: every refused row a fault, and the run count the self-test whose edit
+# applies and the healthy run of its file.
 R272_LIST=$(bash "$R272/mutate-hooks.sh" --list 2>&1)
 tok '--list reports each edit carrying a command the sandbox refuses as a fault' \
     'r272-w-flag:fault r272-w:fault r272-W:fault r272-r:fault r272-R:fault r272-e:fault r272-e-flag:fault selftest-survives:applies selftest-applies-nothing:unchanged ' \
@@ -86,13 +89,13 @@ tok 'as sed failing, for every one of them' \
 tok 'and counts none of them' \
     '2' "$(printf '%s\n' "$R272_LIST" | awk '/runs of check-hooks.sh for a whole-registry pass/ { print $1; exit }')"
 
-# A whole pass, against the stub: the baseline is green, every refused row is
+# A whole pass, against the stub: the healthy run is green, every refused row is
 # a FAIL before any run of the suite on a mutated copy, and the self-tests
 # report what they declare.
 R272_RUN=$(bash "$R272/mutate-hooks.sh" 2>&1)
 R272_STATUS=$?
-holds 'a pass reaches the rows: the baseline against the stub suite is green' "$R272_RUN" \
-  'ok   the unmutated copy is green, over 1 requirements'
+holds 'a pass reaches the rows: the healthy run against the stub suite is green' "$R272_RUN" \
+  'ok   the unmutated copy passes GH-1.sh'
 tok 'and reports each of them as a FAIL, as sed failing' \
     '7' "$(printf '%s\n' "$R272_RUN" | grep -cE '^  FAIL r272-(w-flag|w|W|r|R|e|e-flag): the sed expression failed: ')"
 tok 'and runs the suite on none of them, the self-test whose edit applies being the one run' \

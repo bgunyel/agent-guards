@@ -20,7 +20,7 @@
 # WHAT IT DOES: it defines functions and nothing else. Sourcing it runs no
 # check, prints nothing and records nothing; the variables its functions read
 # -- $LEDGER, $REQ, $RAN, $HOOKS, $FIXTURES, $SUITE_DIR, $SUITE_DECLARED,
-# $SUITE_PINNED, $SUITE_LIBRARY, $SUITE_LAST, $SUITE_UNCHOSEN, $SUITE_PARTIAL, $SUITE_PARTIAL_AT_HEAD and the
+# $SUITE_PINNED, $SUITE_SLICES, $SUITE_LIBRARY, $SUITE_LAST, $SUITE_UNCHOSEN, $SUITE_PARTIAL, $SUITE_PARTIAL_AT_HEAD and the
 # cheap shared inputs -- are set by check-hooks.sh, before the call that reads
 # them. A shared fixture that is built, rather than set, is built by a
 # `build_` function here, when a file asks for it with `needs` (AG-310).
@@ -1957,9 +1957,50 @@ generator_run() {  # generator_run [--check] <dir> -- what the script printed, a
 legacy_fixture() {  # legacy_fixture <dir> <legacy IDs> -- <dir>/check-hooks.sh, holding only the literal
   printf "REQUIREMENTS_LEGACY='\n%s\n'\n" "$2" > "$1/check-hooks.sh"
 }
-# A COPY OF THE MUTATION HARNESS WHOSE REGISTRY IS THE ROWS GIVEN, and nothing
-# else of it changed, for the #193 and #272 issue files to drive against files of
-# their own (#193). The harness reads everything relative to its own directory,
+# WHERE THE TAGS AND THE RECORD DIFFER (AG-311), a line for each, over the
+# requirements named: <tags> is what `mutate-hooks.sh --tags` printed, <slices>
+# which rows of <ledger> each file recorded, as record_after writes them. The
+# end-of-run file is left out on both sides: it runs with every partial run, so
+# no row needs it. A requirement that neither side holds is named too, so that
+# nothing read does not compare as agreement.
+tags_against_record() {  # tags_against_record <tags file> <named IDs> <slices file> <ledger file>
+  awk -v named="$2" -v tags="$1" -v slices="$3" -v ledger="$4" '
+    BEGIN {
+      n = split(named, w, /[ \t\n]+/)
+      for (i = 1; i <= n; i++) if (w[i] != "") want[w[i]] = 1
+      while ((getline line < tags) > 0) {
+        split(line, t, " ")
+        if ((t[1] in want) && t[2] != "end-of-run.sh") tagged[t[1] SUBSEP t[2]] = 1
+      }
+      while ((getline line < slices) > 0) {
+        split(line, t, "\t")
+        for (r = t[2] + 1; r <= t[3]; r++) of[r] = t[1]
+      }
+      r = 0
+      while ((getline line < ledger) > 0) {
+        r++
+        if (!(r in of) || of[r] == "end-of-run.sh") continue
+        split(line, t, "\t")
+        m = split(t[1], id, " ")
+        for (i = 1; i <= m; i++) if (id[i] in want) recorded[id[i] SUBSEP of[r]] = 1
+      }
+      for (k in tagged) {
+        split(k, t, SUBSEP); held[t[1]] = 1
+        if (!(k in recorded)) print t[1] ": tagged in " t[2] ", which recorded no result for it"
+      }
+      for (k in recorded) {
+        split(k, t, SUBSEP); held[t[1]] = 1
+        if (!(k in tagged)) print t[1] ": " t[2] " recorded a result for it and holds no tag for it"
+      }
+      for (k in want)
+        if (!(k in held)) print k ": no check file is tagged with it and none recorded a result for it"
+    }' | LC_ALL=C sort
+}
+# A COPY OF THE MUTATION HARNESS WHOSE REGISTRY IS THE ROWS GIVEN, with an empty
+# table of seconds, and nothing else of it changed, for the #193, #272 and
+# AG-311 issue files to drive against files of their own (#193). The table is
+# emptied because the directory holds none of the files it names, and an entry
+# for a file that is not there is an error. The harness reads everything relative to its own directory,
 # so a copy in a fixture directory applies its rows to that directory's files and
 # runs the check-hooks.sh written beside it. What is beside it is the caller's to
 # write. The rows replace the registry heredoc's body whole; a copy that still
@@ -1970,8 +2011,10 @@ harness_fixture() {  # harness_fixture <dir> <rows> -- <dir>/mutate-hooks.sh, re
   mkdir -p "$1" || return 1
   HF_ROWS=$2 awk '
     /^MUTATIONS=\$\(cat <</ { print; print ENVIRON["HF_ROWS"]; body = 1; next }
+    /^FILE_SECONDS=\$\(cat <</ { print; table = 1; next }
     body && /^MUTATIONS$/ { body = 0 }
-    !body' "$SUITE_DIR/mutate-hooks.sh" > "$1/mutate-hooks.sh"
+    table && /^TIMES$/ { table = 0 }
+    !body && !table' "$SUITE_DIR/mutate-hooks.sh" > "$1/mutate-hooks.sh"
 }
 # The registry of such a copy, read the way the #107 section reads the real one.
 harness_rows() {  # harness_rows <harness> -- the body of its registry heredoc
@@ -2914,13 +2957,19 @@ input_missing() {  # input_missing <file> <input> <why> -- say so, and stop the 
 # what is recorded is what the run recorded, and a joiner can concatenate the
 # slices back. A file that ends the run has no slice, and the run no `status`.
 record_before() {  # record_before -- note where each record stands, before a file is sourced
-  [ -n "${SUITE_RECORD-}" ] && [ "$BASHPID" = "$$" ] || return 0
+  [ "$BASHPID" = "$$" ] || return 0
   SUITE_REC_LEDGER=$(wc -l < "$LEDGER")
+  [ -n "${SUITE_RECORD-}" ] || return 0
   SUITE_REC_DECLARED=$(wc -c < "$SUITE_DECLARED_AT_HEAD")
   SUITE_REC_PINNED=$(wc -l < "$SUITE_PINNED_AT_HEAD")
 }
 record_after() {  # record_after <file> -- write what the records gained while it was sourced
-  [ -n "${SUITE_RECORD-}" ] && [ "$BASHPID" = "$$" ] || return 0
+  [ "$BASHPID" = "$$" ] || return 0
+  # Which rows of the ledger are this file's, in every run, asked for a record
+  # or not: the end-of-run file holds the tags of the check files to it (AG-311).
+  [ -z "${SUITE_SLICES-}" ] \
+    || printf '%s\t%s\t%s\n' "$1" "$SUITE_REC_LEDGER" "$(wc -l < "$LEDGER")" >> "$SUITE_SLICES"
+  [ -n "${SUITE_RECORD-}" ] || return 0
   local ra_dir=$SUITE_RECORD/$1
   mkdir -p -- "$ra_dir" \
     && tail -n "+$(( SUITE_REC_LEDGER + 1 ))" -- "$LEDGER" > "$ra_dir/results" \

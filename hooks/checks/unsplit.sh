@@ -11036,7 +11036,8 @@ section "=== issue #107: the mutation harness, and the hooks directory it judges
 # hook is run in, and this file. The head of this suite argues that split; what
 # is checked here is the guard on it, in the refusing direction, because the
 # permitting direction is a full run of this suite against a copy and this
-# suite cannot ask for one of itself. That run is mutate-hooks.sh's baseline,
+# suite cannot ask for one of itself. That run is mutate-hooks.sh's run of an
+# unmutated copy, before it judges a row,
 # which is where the evidence for it is, and it is evidence made outside this
 # file rather than in it. Named rather than left as a silence.
 #
@@ -11325,7 +11326,7 @@ req GH-107.1
 TEXT_CHECK_ARGS=$(text_check_faults "${SUITE_FILES[@]}")
 TEXT_CHECK_BAD=$(printf '%s\n' "$TEXT_CHECK_ARGS" | grep -v '^COUNT ')
 tok 'this suite makes as many text checks as it expects' \
-    '340' "${TEXT_CHECK_ARGS##*COUNT }"
+    '341' "${TEXT_CHECK_ARGS##*COUNT }"
 if [ -z "$TEXT_CHECK_BAD" ]; then
   pass static 'every text check names its file through a variable, so an override moves what it reads'
 else
@@ -11519,6 +11520,9 @@ mapfile -t MUT_REQ_SPLIT < <(requirements_split "$HOOKS/requirements.md")
 # reports what it finds", which is false for all three; Bertan's review of PR
 # #183.
 MUT_RUN_OUTCOMES=
+# And the requirements of each of those rows whose edit is expected to apply,
+# which the #148 section derives the row's check files from (AG-311).
+MUT_RUN_REQS=
 while IFS='%' read -r MID MFILE MEDIT MREQS MWANT; do
   [ -n "$MID" ] || continue
   MUT_OUTCOMES="$MUT_OUTCOMES$MWANT
@@ -11534,6 +11538,8 @@ while IFS='%' read -r MID MFILE MEDIT MREQS MWANT; do
   case "$MFILE" in .|./*|*/.|*/./*|*//*|*/) MUT_ROW_RUNS= ;; esac
   [ -n "$MFILE" ] && [ -n "$MEDIT" ] && [ -n "$MREQS" ] && [ -n "$MWANT" ] || MUT_ROW_RUNS=
   [ -z "$MUT_ROW_RUNS" ] || MUT_RUN_OUTCOMES="$MUT_RUN_OUTCOMES$MWANT
+"
+  [ -z "$MUT_ROW_RUNS" ] || [ "$MWANT" = did-not-apply ] || MUT_RUN_REQS="$MUT_RUN_REQS$MREQS
 "
   [ -n "$MFILE" ] && [ -n "$MEDIT" ] && [ -n "$MREQS" ] && [ -n "$MWANT" ] \
     || { MUT_BAD="$MUT_BAD  $MID: the row does not split into five fields
@@ -11722,13 +11728,19 @@ else
   tok 'the harness derives how many requirements are active, and derives the number this suite does' \
       "$REQ_ACTIVE_HERE" "$MUT_ACTIVE"
 fi
-# THE WHOLE-REGISTRY RUN COUNT: the baseline, plus one per row whose edit is
-# expected to apply. TWO things take a row off it, not one: an edit expected to
+# THE WHOLE-REGISTRY RUN COUNT: one run per row whose edit is expected to
+# apply, of that row's own check files, and one healthy run of each distinct set
+# of files (AG-311). TWO things take a row off it, not one: an edit expected to
 # leave its target byte-identical never reaches a run, and neither does a row
 # pass one refuses. The first version counted only the first, so a malformed row
 # made both sides over-report by one and agree -- and agreeing is all this check
-# can see. It is read off MUT_RUN_OUTCOMES, which is the audit loop's answer to
-# both questions, and never off a constant. Bertan's review of PR #183.
+# can see. It is read off MUT_RUN_REQS, which is the audit loop's answer to both
+# questions, and never off a constant. Bertan's review of PR #183.
+#
+# WHICH FILES A ROW RUNS IS DERIVED HERE A SECOND TIME, by a reading of the
+# check files of its own and not by asking the harness: a `--tags` or a `--list`
+# copied back would agree with itself whatever it read. That the files so read
+# are the files that record a result is the end-of-run file's question.
 #
 # WHAT IT ESTABLISHES SINCE #193, which changed what the other side is. `--list`
 # no longer predicts off the declarations: it applies every row's edit and
@@ -11749,49 +11761,85 @@ fi
 # past. A fault counted as a run is not among them while the registry holds
 # no fault; GH-193 holds the real `--list` to none, and its fixture holds one
 # of each kind.
-req GH-148
-MUT_RUNS_HERE=$((1 + $(printf '%s' "$MUT_RUN_OUTCOMES" | grep -cv '^did-not-apply$')))
-tok 'and how many runs of this suite a whole-registry pass costs, the baseline included' \
-    "$MUT_RUNS_HERE" \
-    "$(printf '%s\n' "$MUT_LIST" \
-       | awk '/runs of check-hooks.sh for a whole-registry pass/ { print $1; exit }')"
-
-# AND WHAT THAT PASS COSTS IN WALL-CLOCK. The harness multiplies a dated rate by
-# the run count it derives; this multiplies the same dated rate, read out of the
-# harness's two measurement constants, by the run count THIS file derived above.
+#
+# AND WHAT THAT PASS COSTS IN WALL-CLOCK, from the harness's table of seconds per
+# check file: this adds up the same dated figures, read out of the harness, over
+# the runs and the files THIS file derived.
 #
 # WHAT IT ESTABLISHES, exactly, because the obvious overclaim is wrong. It does
 # NOT go red when a row is added: both sides are derived, so both move and they
 # go on agreeing -- which is the point of deriving them and the reason this
 # figure needs no maintenance at all. What it catches is the harness ceasing to
-# multiply: a minutes figure hardcoded back into `--list`, a factor dropped, the
+# add up: a minutes figure hardcoded back into `--list`, a term dropped, the
 # line renamed away. The old `ABOUT AN HOUR` pin could catch none of that, and
 # could not catch staleness either, because a string being present says nothing
 # about whether the number still follows from anything -- which is how it came
 # to be wrong by about a factor of two while classified as the safe kind of
 # literal. Bertan's review of PR #183.
 #
-# What forces a human to look when the registry grows is already here: the `54`
-# above is a literal, it turns red on the next row, and the run count and the
-# wall-clock are both consequences of it. Pinning them as literals too would be
-# maintenance for numbers nobody reviews.
-#
-# The rate is read from the harness rather than written here on purpose: it is a
-# MEASUREMENT, and this file has taken none. Its date is not restated here
-# either -- it stands beside the constant in mutate-hooks.sh, where re-measuring
-# moves the two together. The first version of this comment did restate it, and
-# was three days stale the moment it was written, because the commit that wrote
-# it was the one re-dating the measurement. Bertan's review of PR #183, class
-# (b): a date in a comment is a number in a comment.
+# The figures are read from the harness rather than written here on purpose: they
+# are MEASUREMENTS, and this file has taken none. Their date is not restated here
+# either -- it stands beside them in mutate-hooks.sh, where re-measuring moves
+# the two together. The first version of this comment did restate it, and was
+# three days stale the moment it was written, because the commit that wrote it
+# was the one re-dating the measurement. Bertan's review of PR #183, class (b):
+# a date in a comment is a number in a comment.
+req GH-148
+# "<file> <ID>..." for each line of a check file that opens with `req`, and for
+# each row of the seed table.
+MUT_TAG_LINES=$(cd "$SUITE_DIR/checks" && {
+  grep -HE '^[[:space:]]*req[[:space:]]' unsplit.sh GH-*.sh AG-*.sh \
+    | sed 's/[;#].*//; s/:[[:space:]]*req[[:space:]]/ /'
+  sed -n '/^INV_SEEDS=/,/^SEEDS$/p' unsplit.sh | awk -F'|' 'NF > 4 { print "unsplit.sh " $4 }'
+})
+declare -A MUT_TAGGED_IN=() MUT_SET_OF=() MUT_SETS=() MUT_SECS=()
+while read -r MFILE MREQS; do
+  for MID in $MREQS; do MUT_TAGGED_IN[$MID]+=" $MFILE"; done
+done <<< "$MUT_TAG_LINES"
+while read -r MNAME MSECS; do MUT_SECS[$MNAME]=$MSECS; done \
+  < <(sed -n '/^FILE_SECONDS=/,/^TIMES$/p' "$MUT" | sed '1d;$d' | grep ' ')
+MUT_PARTIAL=$(awk -F= '/^PARTIAL_SECONDS=/ { print $2; exit }' "$MUT")
+MUT_NEW=$(awk -F= '/^NEW_FILE_SECONDS=/ { print $2; exit }' "$MUT")
+mut_set_seconds() {  # mut_set_seconds <files> -- one partial run of them, by the harness's figures
+  local f total=$MUT_PARTIAL
+  for f in $1; do total=$((total + ${MUT_SECS[$f]-$MUT_NEW})); done
+  printf '%s' "$total"
+}
+MUT_ROW_RUNS_HERE=0
+MUT_TOTAL=0
+while read -r MREQS; do
+  [ -n "$MREQS" ] || continue
+  if [ -z "${MUT_SET_OF[$MREQS]-}" ]; then
+    MUT_SET_OF[$MREQS]=$(for MID in $MREQS; do printf '%s\n' ${MUT_TAGGED_IN[$MID]-}; done \
+                           | LC_ALL=C sort -u | tr '\n' ' ')
+  fi
+  MUT_ROW_RUNS_HERE=$((MUT_ROW_RUNS_HERE + 1))
+  MUT_SETS[${MUT_SET_OF[$MREQS]}]=1
+  MUT_TOTAL=$((MUT_TOTAL + $(mut_set_seconds "${MUT_SET_OF[$MREQS]}")))
+done <<< "$MUT_RUN_REQS"
+for MSET in "${!MUT_SETS[@]}"; do
+  MUT_TOTAL=$((MUT_TOTAL + $(mut_set_seconds "$MSET")))
+done
+MUT_RUNS_HERE=$((MUT_ROW_RUNS_HERE + ${#MUT_SETS[@]}))
+[ "$MUT_ROW_RUNS_HERE" -gt 0 ] && [ -n "$MUT_PARTIAL" ] && [ -n "$MUT_NEW" ] && [ "${#MUT_SECS[@]}" -gt 0 ] \
+  || fail static 'no row, or no figure of the harness, was read, so what --list prints is compared against nothing'
+tok 'and how many runs of this suite a whole-registry pass costs, the row runs and the healthy runs' \
+    "$MUT_RUNS_HERE runs of check-hooks.sh for a whole-registry pass in one invocation: $MUT_ROW_RUNS_HERE row runs, each of the row's own check files, and ${#MUT_SETS[@]} healthy runs, one per distinct set of files" \
+    "$(printf '%s\n' "$MUT_LIST" | grep -F 'runs of check-hooks.sh for a whole-registry pass')"
+tok 'and about how long that pass takes, which moves with the registry rather than standing still' \
+    "$(( (MUT_TOTAL + 30) / 60 ))" \
+    "$(printf '%s\n' "$MUT_LIST" | awk '/minutes for that pass/ { print $2; exit }')"
+# The old way's two figures, the whole-suite rate times the baseline and each
+# row whose edit applies.
 req GH-148
 MUT_SECONDS=$(awk -F'[= ]' '/^MEASURED_SECONDS_PER_RUN=/ { print $2; exit }' "$MUT")
+MUT_WHOLE_HERE=$((1 + $(printf '%s' "$MUT_RUN_OUTCOMES" | grep -cv '^did-not-apply$')))
 if [ -z "$MUT_SECONDS" ] || [ "$MUT_SECONDS" = 0 ]; then
   fail static 'the harness names no measured rate, so what --list prints as a runtime follows from nothing'
 else
-  tok 'and about how long that pass takes, which moves with the registry rather than standing still' \
-      "$(( (MUT_RUNS_HERE * MUT_SECONDS + 30) / 60 ))" \
-      "$(printf '%s\n' "$MUT_LIST" \
-         | awk '/minutes for that pass/ { print $2; exit }')"
+  tok 'and what the same pass costs against the whole suite, at the whole-suite rate' \
+      "$MUT_WHOLE_HERE $(( (MUT_WHOLE_HERE * MUT_SECONDS + 30) / 60 ))" \
+      "$(printf '%s\n' "$MUT_LIST" | awk '/^with --whole-suite/ { print $3 " " $7; exit }')"
 fi
 
 # AND THE SELF-TEST COUNT, as a LITERAL, which is the one place in this section

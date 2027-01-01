@@ -3,7 +3,10 @@
 `hooks/mutate-hooks.sh` re-runs the claims the check suite makes about itself:
 each row of its registry plants one defect in a copy of the hooks (or of a
 file the suite reads), runs `hooks/check-hooks.sh` against that copy, and says
-whether the suite caught it. Each row declares the outcome it is expected to
+whether the suite caught it. By default a row runs only the check files that
+hold the requirements it names, and only after those files passed on an
+unmutated copy; `--whole-suite` runs the whole suite per row, to compare the
+two. Each row declares the outcome it is expected to
 have — `caught`, or for its two self-tests `survived` and `did-not-apply` — so
 a pass is judged row by row against the registry, not against another
 repository's run. Its own header says what a pass is evidence of, and what it
@@ -14,16 +17,17 @@ runs no suite, and prints the registry with the cost of a whole pass.
 
 ## A whole pass, in chunks
 
-A whole pass is one suite run per row plus a baseline: 191 runs at `761b56e`,
-at about 7.6 min a run on the development laptop (measured 2026-11-25), so
-about a day. `scripts/run-mutation-chunks.sh` runs it in chunks of 7 rows,
-about an hour each, one after another:
+A whole pass is one run per row, of the row's check files, plus one healthy run
+per distinct set of files; `bash hooks/mutate-hooks.sh --list` gives both
+counts and a time for them. `scripts/run-mutation-chunks.sh` runs a pass in
+chunks of 7 rows, one after another:
 
     bash scripts/run-mutation-chunks.sh <commit>          every chunk not yet done
     bash scripts/run-mutation-chunks.sh <commit> 07       one chunk
 
-Each chunk pays its own baseline run, because the harness believes no row
-before an unmutated copy has passed in the same invocation. One chunk at a time:
+Each chunk pays its own healthy runs, because the harness believes no row
+before its files have passed on an unmutated copy in the same invocation. One
+chunk at a time:
 the machine has six cores, a suite run takes a little over one, and the harness
 has measured runs three times slower when several share a machine.
 

@@ -64,8 +64,9 @@ requirement GH-193 <<'REQ'
   unchanged, or is a fault. A row whose edit does not do what it declares,
   and a fault, are each marked on a line under the row. A fault is a row pass
   one refuses, a target that is not a writable regular file, or a `sed` that
-  fails; it is not counted. The run count is the baseline plus every row whose
-  edit applies, and neither it nor the harness's header says `at most`.
+  fails; it is not counted. The run count is every row whose edit applies and
+  the healthy runs of their files (AG-311), and neither it nor the harness's
+  header says `at most`.
   `--list` sums `.claude/hooks/` before and after and exits non-zero if it
   moved, and refuses before copying anything when its temporary directory is
   inside it. And every row of the registry, its edit applied with `sed
@@ -170,6 +171,10 @@ readonly-target%readonly.sh%s/alpha/beta/%GH-1%caught
 directory-target%adir%s/alpha/beta/%GH-1%caught
 refused-row%../hook.sh%s/alpha/beta/%GH-1%caught'
 harness_fixture "$R193_HARNESS" "$R193_HARNESS_ROWS"
+# The rows name GH-1, so a check file tagged with it (AG-311): without one each
+# row would be refused as naming a requirement nothing asks about.
+mkdir -p "$R193_HARNESS/checks"
+printf 'req GH-1\n' > "$R193_HARNESS/checks/GH-1.sh"
 printf 'alpha\n' > "$R193_HARNESS/hook.sh"
 ln -s hook.sh "$R193_HARNESS/link.sh"
 printf 'alpha\n' > "$R193_HARNESS/readonly.sh"
@@ -208,10 +213,11 @@ fault: the target ../hook.sh is not a path inside the hooks directory' \
 tok 'and the summary counts both' \
     '2 rows whose edit does not do what the row declares, and 6 faults; each is marked on its own line above' \
     "$(printf '%s\n' "$R193_LIST" | grep -F 'rows whose edit does not do what the row declares')"
-# The baseline, the row that applies, and the self-test whose edit applies
-# though it declares otherwise: pass two runs the suite on it, whatever it
-# declares, so it is counted. Counting off the declarations instead gives six.
-tok 'the run count is the baseline plus the rows whose edit applies' \
+# The healthy run of the one set of files, the row that applies, and the
+# self-test whose edit applies though it declares otherwise: pass two runs the
+# suite on it, whatever it declares, so it is counted. Counting off the
+# declarations instead gives six.
+tok 'the run count is the rows whose edit applies and the healthy run of their files' \
     '3' "$(printf '%s\n' "$R193_LIST" | awk '/runs of check-hooks.sh for a whole-registry pass/ { print $1; exit }')"
 lacks 'and is not hedged' \
     "$(printf '%s\n' "$R193_LIST" | grep 'runs of check-hooks.sh for a whole-registry pass')" 'at most'
