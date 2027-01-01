@@ -14,21 +14,28 @@
 #   files-alone.sh compare <whole> <alone>
 #       <whole> is the record a whole run wrote under CHECK_HOOKS_RECORD, and
 #       <alone> the directory `run` wrote.
+#   files-alone.sh left-out
+#       prints the rows a partial run may leave out of an issue file.
 #
 # Exit status: 0 where every run finished and nothing differs, 1 where one
 # did not or something does, 64 for a usage error.
 #
 # WHAT IS COMPARED, per issue file: every result -- requirement, direction, ok
 # or FAIL, and label, in order -- every declaration, and every shape and
-# variants pin. Times and temporary paths are not: see `plain`. A result the
-# partial run says it left out, by file and label, may be missing, and nothing
-# else may. The end-of-run file's own results are not compared, since a partial
+# variants pin. Times and temporary paths are not: see `plain`. A row of
+# LEFT_OUT, where the partial run says it left it out, may be missing, and
+# nothing else may. The end-of-run file's own results are not compared, since a partial
 # run asks fewer of them; that its run passed is.
 #
 # FILES_ALONE_SUITE names another directory holding check-hooks.sh and checks/,
 # which the fixtures of hooks/checks/AG-310.sh use.
-set -u
-USAGE='usage: files-alone.sh [run <dir> | compare <whole record> <records of the files alone>]'
+set -u -o pipefail
+USAGE='usage: files-alone.sh [run <dir> | compare <whole record> <records of the files alone> | left-out]'
+# THE ONE ROW A PARTIAL RUN MAY LEAVE OUT OF AN ISSUE FILE, `<file> TAB <label>`
+# a line: GH-279.3's, which asks about the whole run. The list a record names is
+# written by the run being judged, so it is held to this one, and a row excused
+# by a second pair, or by a file writing the record itself, is red (AG-310.7).
+LEFT_OUT=$'GH-279.sh\tthis run marked the unsplit file\'s two blocks of verdict fixtures, each begun and ended'
 SUITE=${FILES_ALONE_SUITE:-$(cd -- "$(dirname -- "$0")/../../hooks" && pwd)}
 
 issue_files() {  # issue_files -- the issue files the driver would source, a name a line
@@ -64,12 +71,17 @@ run_alone() {  # run_alone <dir>
 
 # A RECORD'S TEXT WITH WHAT EVERY RUN MAKES ANEW TAKEN OUT: the run's own
 # fixtures directory, any other directory `mktemp -d` named, and a duration in
-# milliseconds or seconds.
+# milliseconds or seconds. The fixtures directory is taken out as text and never
+# as a pattern: it is under $TMPDIR, and a `(` there once made `sed` fail, and
+# two empty sides compare equal.
 plain() {  # plain <fixtures directory> -- stdin, made comparable
-  local fixtures
-  fixtures=$(printf '%s' "$1" | sed 's/[][\\.*^$#]/\\&/g')
-  sed -E \
-    -e "${fixtures:+s#$fixtures#<fixtures>#g}" \
+  FILES_ALONE_FIXTURES=$1 awk '
+    BEGIN { f = ENVIRON["FILES_ALONE_FIXTURES"] }
+    {
+      line = $0; out = ""
+      while (f != "" && (i = index(line, f)) > 0) { out = out substr(line, 1, i - 1) "<fixtures>"; line = substr(line, i + length(f)) }
+      print out line
+    }' | sed -E \
     -e 's#(/[^ /|"'"'"'=:]+)*/tmp\.[A-Za-z0-9]{10}#<tmp>#g' \
     -e 's#(^|[^A-Za-z0-9_.-])[0-9]+([.,][0-9]+)? ?(ms|s)($|[^A-Za-z0-9_])#\1<time>\4#g'
 }
@@ -80,7 +92,7 @@ red() {  # red <line>... -- a difference, said and counted
 }
 
 compare() {  # compare <whole> <alone>
-  local whole=$1 alone=$2 f r names got want commit status part
+  local whole=$1 alone=$2 f r names got want left commit status part
   RED=0
   for part in status files fixtures commit; do
     [ -s "$whole/$part" ] || {
@@ -89,6 +101,7 @@ compare() {  # compare <whole> <alone>
   done
   [ "$RED" = 0 ] || return 1
   commit=$(< "$whole/commit")
+  [ "$commit" != unknown ] || { red "the whole run: its record names no commit, so nothing shows the records are of one tree"; return 1; }
   names=$(grep -vxE 'unsplit\.sh|end-of-run\.sh' "$whole/files")
   [ -n "$names" ] || { red "the whole run: its record lists no issue file"; return 1; }
   for r in "$alone"/*/; do
@@ -113,13 +126,23 @@ compare() {  # compare <whole> <alone>
       [ -f "$whole/$f/$part" ] || got="$got $part (of the whole run)"
     done
     [ -z "$got" ] || { red "$f: missing from the records:$got"; continue; }
-    # The whole run's rows, without one for each the partial run names as left
-    # out of this file.
+    [ -s "$whole/$f/results" ] || [ -s "$whole/$f/declared" ] \
+      || red "$f: recorded no result and no declaration in the whole run, so nothing was compared"
+    # What the file alone names as left out, held to LEFT_OUT.
+    left=
+    if [ -f "$r/left-out" ]; then
+      left=$(grep -xF -f <(printf '%s\n' "$LEFT_OUT") -- "$r/left-out")
+      got=$(grep -vxF -f <(printf '%s\n' "$LEFT_OUT") -- "$r/left-out")
+      [ -z "$got" ] || red "$f: a partial run of it names as left out what may not be: $got"
+    fi
+    # The whole run's rows, without one for each of those that names this file.
     want=$(awk -F'\t' -v file="$f" '
       FILENAME != "-" { if ($1 == file) out[$2]++; next }
       out[$4] > 0 { out[$4]--; next }
-      { print }' <(cat -- "$r/left-out" 2>/dev/null) - < "$whole/$f/results" | plain "$(< "$whole/fixtures")")
-    got=$(plain "$(cat -- "$r/fixtures" 2>/dev/null)" < "$r/$f/results")
+      { print }' <(printf '%s\n' "$left") - < "$whole/$f/results" | plain "$(< "$whole/fixtures")") \
+      || { red "$f: the whole run's results could not be read"; continue; }
+    got=$(plain "$(cat -- "$r/fixtures" 2>/dev/null)" < "$r/$f/results") \
+      || { red "$f: its results alone could not be read"; continue; }
     [ "$want" = "$got" ] || red "$f: its results alone differ (< whole run, > alone):" \
       "$(diff <(printf '%s\n' "$want") <(printf '%s\n' "$got") | grep '^[<>]' | head -n 40)"
     for part in declared pins; do
@@ -133,6 +156,9 @@ compare() {  # compare <whole> <alone>
 }
 
 case ${1-} in
+  left-out)
+    [ "$#" = 1 ] || { echo "$USAGE" >&2; exit 64; }
+    printf '%s\n' "$LEFT_OUT" ;;
   run)
     [ "$#" = 2 ] || { echo "$USAGE" >&2; exit 64; }
     run_alone "$2" ;;

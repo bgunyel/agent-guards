@@ -22,13 +22,15 @@
 
 section "=== issue AG-310: every issue file gives the same results alone as in the whole suite ==="
 
-needs MUT_ROWS
+needs MUT_ROWS GE
 
 requirement AG-310.1 <<'REQ'
 - text: A check file names with `needs`, at the start of a line and before it
   reads it, every shared input it reads, itself or through a library function
   that holds one, that it does not assign itself. The fixtures of the driver's
-  prelude that `cap_dir` holds are not among them.
+  prelude that `cap_dir` holds are not among them. Each issue file is read to
+  its end: one that ends inside a quote or a heredoc, as the reader saw it, is
+  red.
   Only the library builds a shared fixture, through `needs`.
 - from: AG-310
 - kind: defect-permitting
@@ -86,7 +88,8 @@ requirement AG-310.6 <<'REQ'
 - text: `files-alone.sh compare` is red for a result missing from a file alone,
   one too many, a changed verdict, a changed label, a changed declaration or
   pin, a file or a record that is missing, a run that did not finish, a file's
-  run alone that failed, and a run of another commit. The whole run's own failure is `check-hooks`'s,
+  run alone that failed, a run of another commit, records that name no commit,
+  a file that recorded nothing on either side, and records it could not read. The whole run's own failure is `check-hooks`'s,
   and the script's exit status with no argument. It is green where only a time or a temporary path
   differs, and lets a row be missing that the partial run names as left out,
   and no other. With no argument, the script runs the whole suite, every issue
@@ -97,9 +100,10 @@ requirement AG-310.6 <<'REQ'
 - direction: static: it runs the comparison over records written by hand and by a stub suite
 REQ
 requirement AG-310.7 <<'REQ'
-- text: The one row a partial run leaves out of an issue file is GH-279.3's
+- text: The one row a partial run may leave out of an issue file is GH-279.3's
   reading of the marks of the verdict blocks, which the end-of-run file names by
-  that row's own label, and no mutation row names GH-279.3.
+  that row's own label. The comparison holds that file and label as a literal
+  and refuses any other pair a record names, and no mutation row names GH-279.3.
 - from: AG-310
 - kind: defect-permitting
 - status: active
@@ -126,39 +130,65 @@ AG310_FUNCTIONS=$(awk '
       sub(/^[^}]*\}"/, "", m)
       n = split(m, w, " "); for (i = 1; i <= n; i++) if (!((fn, w[i]) in seen)) { seen[fn, w[i]] = 1; got[fn] = got[fn] " " w[i] }
     }
+    # A hold written any other way would be a function this derivation leaves out.
+    if (line !~ /^[ \t]*#/ && fn != "" && fn != "input_missing" && line !~ /^input_(held|missing)\(/ &&
+        line ~ /(^|[;&|{][ \t]*|[ \t]&&[ \t]*|[|][|][ \t]*)[ \t]*input_(held|missing)[ \t]/)
+      got[fn] = got[fn] " ?unread"
   }
   END { for (f in got) print f got[f] }' "$SUITE_DIR/checks/library.sh" | LC_ALL=C sort | tr '\n' '+')
-ag310_undeclared() {  # ag310_undeclared <check file> -- "<name>" of each input read and not named before, a line each
-  awk -v inputs="$AG310_INPUTS" -v functions="$AG310_FUNCTIONS" '
+# It reads shell as `shell_scan_awk` in the library does, so a `<<` in a quoted
+# payload or in `(( ))` opens nothing, and a file that ends inside a quote or a
+# heredoc is named: what follows an opener misread is not read, and until review
+# round 1 of AG-310 that was silent, in 11 issue files at once. Names are read
+# off code, off double- and single-quoted text, and off a heredoc whose
+# delimiter is not quoted; a comment and a quoted heredoc read nothing. A `needs`
+# line, an assignment and a call are read off code alone. An assignment makes a
+# name the file's own only at column 0 and not in front of a command.
+ag310_scan() {  # ag310_scan <check file> -- "read <name>", "build <function>" and "open <what>", a line each
+  awk -v inputs="$AG310_INPUTS" -v functions="$AG310_FUNCTIONS" "$(shell_scan_awk)"'
     BEGIN {
+      scan_reset()
       n = split(inputs, a, " "); for (i = 1; i <= n; i++) is[a[i]] = 1
       n = split(functions, a, "+")
-      for (i = 1; i <= n; i++) if (a[i] != "") { f = a[i]; sub(/ .*/, "", f); r = a[i]; sub(/^[^ ]* /, "", r); if (f != "input_build") reads[f] = r }
+      for (i = 1; i <= n; i++) if (a[i] != "") { f = a[i]; sub(/ .*/, "", f); r = a[i]; sub(/^[^ ]* /, "", r); reads[f] = r }
     }
-    function use(name) { if (!(name in named) && !(name in mine) && !(name in said)) { said[name] = 1; print name } }
-    term != "" { if ($0 == term) term = ""; next }
-    /^[ \t]*#/ { next }
-    {
-      line = $0
-      if (match(line, /<<-?[ \t]*['"'"'"]?[A-Za-z_]+/) && !index(line, "<<<")) {
-        term = substr(line, RSTART, RLENGTH); sub(/^<<-?[ \t]*['"'"'"]?/, "", term)
-      }
-      if (line ~ /^needs /) { n = split(line, w, /[ \t]+/); for (i = 2; i <= n; i++) named[w[i]] = 1; next }
-      s = line
-      while (match(s, /(^|[ \t;&|({])[A-Z][A-Z0-9_]+\+?=/)) {
-        m = substr(s, RSTART, RLENGTH); sub(/^[ \t;&|({]/, "", m); sub(/\+?=$/, "", m); mine[m] = 1
-        s = substr(s, RSTART + RLENGTH)
-      }
-      s = line
-      while (match(s, /\$\{?[#!]?[A-Z][A-Z0-9_]+/)) {
-        m = substr(s, RSTART, RLENGTH); sub(/^\$\{?[#!]?/, "", m); s = substr(s, RSTART + RLENGTH)
+    function use(name) { if (!(name in named) && !(name in mine) && !(name in said)) { said[name] = 1; print "read " name } }
+    function names_in(text,   m) {
+      while (match(text, /\$\{?[#!]?[A-Z][A-Z0-9_]+/)) {
+        m = substr(text, RSTART, RLENGTH); sub(/^\$\{?[#!]?/, "", m); text = substr(text, RSTART + RLENGTH)
         if (m in is) use(m)
       }
-      for (f in reads)
-        if (line ~ ("(^[ \t]*|[$][(]|[;&|][ \t]*)(XH_HOOKS=\"[^\"]*\"[ \t]+)?" f "[ \t]")) {
-          n = split(reads[f], w, " "); for (i = 1; i <= n; i++) if (w[i] in is) use(w[i])
+    }
+    in_body($0) { if (!body_quoted) names_in($0); next }
+    {
+      plain = (st == "C"); c = code($0)
+      if (plain && c ~ /^needs([ \t]|$)/) { n = split(c, w, /[ \t]+/); for (i = 2; i <= n; i++) named[w[i]] = 1; next }
+      names_in(substr($0, 1, length(c)))
+      if (plain && match(c, /^[A-Z][A-Z0-9_]+\+?=/)) {
+        m = substr(c, 1, RLENGTH); sub(/\+?=$/, "", m); rest = substr(c, RLENGTH + 1)
+        if (rest ~ /^\$\(/ || rest ~ /^[^ \t]*[ \t]*([;&|].*)?$/) mine[m] = 1
+      }
+      t = c; done_to = 0
+      while (match(t, /[A-Za-z_][A-Za-z0-9_]*/)) {
+        w1 = substr(t, RSTART, RLENGTH)
+        before = (RSTART > 1) ? substr(t, RSTART - 1, 1) : ""
+        after = substr(t, RSTART + RLENGTH, 1)
+        head = substr(c, 1, done_to + RSTART - 1)
+        done_to += RSTART + RLENGTH - 1
+        t = substr(t, RSTART + RLENGTH)
+        if (before ~ /[A-Za-z0-9_$.\/-]/ || after ~ /[A-Za-z0-9_.=\/-]/) continue
+        if (w1 ~ /^build_/) print "build " w1
+        if (w1 in reads) {
+          n = split(reads[w1], got, " ")
+          # Given by an assignment in front of this call, on its line.
+          for (i = 1; i <= n; i++) if ((got[i] in is) && head !~ (got[i] "=[^ \t]*[ \t]+$")) use(got[i])
         }
-    }' "$1"
+      }
+    }
+    END { if (scan_open() != "") print "open " scan_open() }' "$1"
+}
+ag310_undeclared() {  # ag310_undeclared <check file> -- each input read and not named before it, and what the file ends inside
+  ag310_scan "$1" | sed -n 's/^read //p; s/^open /ends inside /p'
 }
 # Driven first, against a text of its own: read before it is named, read through
 # a function, named, assigned by the file, in a comment and in a heredoc.
@@ -169,17 +199,61 @@ echo "$WT_STALE"
 needs ENV_REPOS WT_STALE
 echo "$ENV_REPOS"
 x=$(arms "$f")
-  every_hook "$d" l ls
+  if x; then every_hook "$d" l ls; fi
 SETTINGS=mine
 echo "$SETTINGS"
 cat <<'X'
 $LIB_LONG
 X
-cap_dir h >/dev/null
+[ -n "$d" ] && cap_dir h >/dev/null
 READS
+# AND THE SHAPES THAT MUST NOT CUT THE READ SHORT (review round 1 of AG-310):
+# a `<<` inside a quoted payload and inside arithmetic, a delimiter that holds a
+# digit and one written with a backslash, a heredoc that expands, and text
+# after each. Every name below is read, and the one `needs` is inside a string.
+cat > "$AG310/shapes.sh" <<'SHAPES'
+x='cat <<EOF'
+echo "$WT_GONE"
+echo "sed <<'E'"
+(( y = 1<<n ))
+echo $((1<<n)) "$LIB_LONG"
+cat <<'R181_EOF'
+$MUT_LIST
+R181_EOF
+cat <<\Y
+$MUT_ROWS
+Y
+cat <<-Z9
+	$HK_BIN
+	Z9
+echo "$HK_PLUGIN"
+z="
+needs ENV_NOREPO
+"
+echo "$ENV_NOREPO"
+  ENV_PLAIN=x
+echo "$ENV_PLAIN"
+XH_HOOKS=x some_command
+echo "$XH_HOOKS"
+y=$(
+  cap_home h
+)
+SHAPES
+cat > "$AG310/open.sh" <<'OPEN'
+echo a
+cat <<'NEVER'
+echo "$WT_STALE"
+OPEN
+printf '%s\n' 'echo "unclosed' > "$AG310/open-quote.sh"
 req AG-310.1
 tok 'an input read before it is named, or through a function, is named by the derivation, and no other' \
   'WT_STALE STDERR_WRITE XH_HOOKS ' "$(ag310_undeclared "$AG310/reads.sh" | tr '\n' ' ')"
+tok 'no quoted or arithmetic `<<`, and no delimiter of any shape, cuts the read short; only code names and assigns' \
+  'WT_GONE LIB_LONG HK_BIN HK_PLUGIN ENV_NOREPO ENV_PLAIN XH_HOOKS ENV_GUARD_HOME SUITE_HOME ' \
+  "$(ag310_undeclared "$AG310/shapes.sh" | tr '\n' ' ')"
+tok 'a file that ends inside a heredoc, or inside a quote, is named as one not read to its end' \
+  'ends inside a heredoc|ends inside a quote' \
+  "$(ag310_undeclared "$AG310/open.sh" | tail -n 1)|$(ag310_undeclared "$AG310/open-quote.sh")"
 present 'the inputs derived from the library hold those of the fixtures and the functions' \
   MUT_LIST "$AG310_INPUTS"
 present 'and ENV_REPOS' ENV_REPOS "$AG310_INPUTS"
@@ -189,16 +263,26 @@ done
 tok 'and the library functions are read with what each holds' \
   'arms STDERR_WRITE+cap_dir ON_MAIN WT_STALE PUSH_WT ON_DEV+cap_home ENV_GUARD_HOME SUITE_HOME+env_lifecycle GE+every_hook XH_HOOKS+farm_stub_gh FARM_STUB_SAYS+fn_writes STDERR_WRITE+library_under_a_second LIB_LONG+' \
   "$AG310_FUNCTIONS"
-tok 'every issue file names each shared input it reads, before it reads it' '' \
+AG310_READ=
+for f in "${SUITE_FILES[@]}"; do
+  case ${f##*/} in GH-*.sh|AG-*.sh) AG310_READ="$AG310_READ ${f##*/}" ;; esac
+done
+present 'the issue files asked hold the one that wrote under /' GH-144.sh "$AG310_READ"
+present 'and this one' AG-310.sh "$AG310_READ"
+tok 'every issue file is read to its end, and names each shared input it reads, before it reads it' '' \
   "$(for f in "${SUITE_FILES[@]}"; do
        case ${f##*/} in
          GH-*.sh|AG-*.sh)
            ag310_undeclared "$f" | sed "s/^/${f##*/}: /" ;;
        esac
      done)"
+printf '%s\n' '[ -n "$x" ] && build_farm' 'x=$(build_farm)' 'if build_farm; then :; fi' '{ build_farm; }' \
+  'x="$(build_farm)"' 'echo "build_farm"  # build_farm' > "$AG310/calls.sh"
+tok 'a builder called anywhere on a line is read as a call, and its name in text or a comment is not' \
+  '5' "$(ag310_scan "$AG310/calls.sh" | grep -c '^build build_farm$')"
 tok 'and no file but the library calls a builder, which only needs does' '' \
   "$(for f in "${SUITE_FILES[@]}"; do
-       [ "${f##*/}" = library.sh ] || grep -nE '^[[:space:]]*build_[a-z_]+([[:space:];]|$)' "$f" | sed "s|^|${f##*/}:|"
+       [ "${f##*/}" = library.sh ] || ag310_scan "$f" | sed -n "s|^build |${f##*/}: |p"
      done)"
 
 # --- the driver over stub check files -----------------------------------------
@@ -256,9 +340,14 @@ ag310_missing empty-value 'SUITE_BUILT+="build_mut_list "' 'MUT_LIST=' 'needs MU
 ag310_missing no-directory 'SUITE_BUILT+="build_env_repos "' 'ENV_REPOS="$FIXTURES/nowhere"' 'needs ENV_REPOS'
 ag310_missing outside 'SUITE_BUILT+="build_env_repos "' 'ENV_REPOS=/' 'needs ENV_REPOS'
 ag310_missing unknown 'needs NOT_AN_INPUT'
-ag310_missing in-subshell 'AG310_DIR=$(cap''_dir no-work-on-stale-branch.sh)'
+ag310_missing in-subshell 'AG310_DIR=$(cap_dir no-work-on-stale-branch.sh)'
 ag310_missing function 'STDERR_WRITE=' 'arms "$AG310_MADE" >/dev/null'
 ag310_missing no-list 'unset XH_HOOKS' 'every_hook "$FIXTURES" label ls'
+ag310_missing no-file 'SUITE_BUILT+="build_long_line "' 'LIB_LONG="$FIXTURES/nowhere"' 'needs LIB_LONG'
+ag310_missing no-setting 'SETTINGS="$FIXTURES/nowhere"' 'needs SETTINGS'
+ag310_missing no-program 'REAL_GIT="$FIXTURES/nowhere"' 'needs REAL_GIT'
+ag310_missing not-runnable ': > "$FIXTURES/plain-file"' 'REAL_GIT="$FIXTURES/plain-file"' 'needs REAL_GIT'
+ag310_missing file-outside 'SUITE_BUILT+="build_long_line "' 'LIB_LONG=/etc/hostname' 'needs LIB_LONG'
 
 ag310_stopped() {  # ag310_stopped <run> <label> <input> <why> -- it stopped on that, naming file and input, making nothing
   ag310_take "$1"
@@ -280,6 +369,11 @@ ag310_stopped unknown 'a name no input has' NOT_AN_INPUT 'is not a shared input 
 ag310_stopped in-subshell 'an input cap_dir reads, in a $( )' WT_STALE 'is not set'
 ag310_stopped function 'an input arms reads, empty' STDERR_WRITE 'is empty'
 ag310_stopped no-list 'a list every_hook reads, unset' XH_HOOKS 'is not set'
+ag310_stopped no-file 'a fixture file that is not there' LIB_LONG 'names no file'
+ag310_stopped no-setting 'a file that is not there' SETTINGS 'names no file'
+ag310_stopped no-program 'a program that is not there' REAL_GIT 'names no program'
+ag310_stopped not-runnable 'a program that cannot be run' REAL_GIT 'names no program'
+ag310_stopped file-outside 'a fixture file outside the fixtures directory' LIB_LONG 'is not under the fixtures directory: /etc/hostname'
 
 # AND WITH THE REAL FILES, a builder that gives nothing: GH-144.sh, whose
 # fixtures are paths it writes under, and GH-193.sh, whose list is read for the
@@ -298,8 +392,8 @@ ag310_real() {  # ag310_real <run> <file> <builder> <assignment> -- the real fil
   ag310_file "$AG310/$1" end-of-run.sh
   ag310_start "$1" "$AG310/$1" --only "$2"
 }
-ag310_real real-repos GH-144.sh build_env_repos 'ENV_REPOS='
-ag310_real real-list GH-193.sh build_mut_list 'MUT_LIST='
+ag310_real real-repos GH-144.sh 'build_env_repos' 'ENV_REPOS='
+ag310_real real-list GH-193.sh 'build_mut_list' 'MUT_LIST='
 ag310_take real-repos
 tok 'GH-144.sh with no environment fixtures stops, naming itself and ENV_REPOS' \
   'stopped' "$([ "$AG310_ST" != 0 ] && grep -qF 'check-hooks.sh: GH-144.sh needs ENV_REPOS, which is empty' <<< "$AG310_ERR" && echo stopped)"
@@ -317,6 +411,13 @@ ag310_file "$AG310/unbound-main" GH-2.sh ': "$AG310_NOT_SET_HERE"' ': > "$AG310_
 ag310_suite "$AG310/unbound-unsplit"
 ag310_file "$AG310/unbound-unsplit" unsplit.sh '( : "$AG310_NOT_SET_HERE" ) 2>/dev/null' ': "$AG310_NOT_SET_HERE"'
 ag310_file "$AG310/unbound-unsplit" GH-2.sh
+ag310_suite "$AG310/unbound-own"
+ag310_file "$AG310/unbound-own" AG-1.sh '( : "$AG310_NOT_SET_HERE" )'
+ag310_suite "$AG310/unbound-end"
+ag310_file "$AG310/unbound-end" end-of-run.sh '( : "$AG310_NOT_SET_HERE" ) 2>/dev/null' ': "$AG310_NOT_SET_HERE"'
+ag310_file "$AG310/unbound-end" GH-2.sh
+ag310_start own "$AG310/unbound-own" --only AG-1.sh
+ag310_start not-end "$AG310/unbound-end" --only GH-2.sh
 ag310_start subshell "$AG310/unbound" --only GH-2.sh
 ag310_start default "$AG310/unbound" --only GH-10.sh
 ag310_start whole-unbound "$AG310/unbound"
@@ -331,6 +432,12 @@ holds 'and the row names the file' "$AG310_OUT" 'FAIL GH-2.sh read a variable th
 holds 'and holds what bash said' "$AG310_OUT" 'AG310_NOT_SET_HERE'
 holds 'and its stderr is passed on' "$AG310_ERR" 'AG310_NOT_SET_HERE'
 holds 'and the file went on' "$AG310_OUT" 'ok   and-it-went-on'
+ag310_take own
+tok 'and so does an AG- file, as a GH- one does' \
+  'status 1: PARTIAL RUN FAILED: AG-1.sh end-of-run.sh' "status $AG310_ST: $(ag310_last)"
+ag310_take not-end
+tok 'the end-of-run file does not run under it' \
+  'status 0: PARTIAL RUN PASSED: GH-2.sh end-of-run.sh' "status $AG310_ST: $(ag310_last)"
 ag310_take default
 tok 'one that reads it with a default passes' \
   'status 0: PARTIAL RUN PASSED: GH-10.sh end-of-run.sh' "status $AG310_ST: $(ag310_last)"
@@ -437,14 +544,15 @@ ag310_head() {  # ag310_head <record> <fixtures> <file>... -- what stands beside
   printf 'abc123\n' > "$r/commit"
   printf '%s\n' "$@" > "$r/files"
 }
-ag310_records() {  # ag310_records <folder> -- a whole record and the two files alone, matching
-  local d=$1 f
+ag310_records() {  # ag310_records <folder> [<in the fixtures paths>] -- a whole record and the files alone, matching
+  local d=$1 odd=${2-} f
+  local w="/tmp/a$odd/tmp.WholeRun01" a="/elsewhere$odd/tmp.AloneRun02"
   rm -rf -- "$d"
-  for f in unsplit.sh GH-2.sh AG-1.sh end-of-run.sh; do ag310_part "$d/whole" "$f" /tmp/tmp.WholeRun01 12; done
-  ag310_head "$d/whole" /tmp/tmp.WholeRun01 unsplit.sh GH-2.sh AG-1.sh end-of-run.sh
-  for f in GH-2.sh AG-1.sh; do
-    ag310_part "$d/alone/$f" "$f" /elsewhere/tmp.AloneRun02 845
-    ag310_head "$d/alone/$f" /elsewhere/tmp.AloneRun02 "$f" end-of-run.sh
+  for f in unsplit.sh GH-2.sh AG-1.sh GH-279.sh end-of-run.sh; do ag310_part "$d/whole" "$f" "$w" 12; done
+  ag310_head "$d/whole" "$w" unsplit.sh GH-2.sh AG-1.sh GH-279.sh end-of-run.sh
+  for f in GH-2.sh AG-1.sh GH-279.sh; do
+    ag310_part "$d/alone/$f" "$f" "$a" 845
+    ag310_head "$d/alone/$f" "$a" "$f" end-of-run.sh
   done
 }
 ag310_compare() {  # ag310_compare <folder> -- the comparison's status and what it printed
@@ -469,7 +577,7 @@ ag310_red() {  # ag310_red <label> <line it must print> <command>... -- after th
 req AG-310.6
 ag310_records "$AG310/cmp"
 tok 'records that differ only in a time and a temporary path are the same' \
-  '0 files-alone.sh: 2 issue files give the same results and declarations alone as in the whole run' \
+  '0 files-alone.sh: 3 issue files give the same results and declarations alone as in the whole run' \
   "$(ag310_compare "$AG310/cmp")"
 ag310_red 'a missing result' 'GH-2.sh: its results alone differ' sed -i 2d alone/GH-2.sh/GH-2.sh/results
 ag310_red 'an extra result' 'GH-2.sh: its results alone differ' sed -i 2p alone/GH-2.sh/GH-2.sh/results
@@ -489,16 +597,56 @@ ag310_red 'a file recorded alone and not in the whole run' 'GH-7.sh: recorded al
   cp -r alone/AG-1.sh alone/GH-7.sh
 ag310_red 'a run of another commit' 'AG-1.sh: run alone at commit def456, and the whole run at abc123' \
   sed -i s/abc123/def456/ alone/AG-1.sh/commit
-# What a partial run names as left out may be missing, and that alone.
+ag310_red 'records that do not know their commit' 'the whole run: its record names no commit' \
+  eval 'for c in whole/commit alone/*/commit; do echo unknown > "$c"; done'
+ag310_red 'a file that recorded nothing on either side' 'GH-2.sh: recorded no result and no declaration' \
+  eval 'for p in whole/GH-2.sh alone/GH-2.sh/GH-2.sh; do : > "$p/results"; : > "$p/declared"; done'
+# A temporary path that holds what a pattern reads as its own: `sed` failed on
+# it, both sides came out empty, and empty equals empty.
+ag310_records "$AG310/cmp" '(b+c){x}|d?.[e]*^f$'
+sed -i '2s/second/other/' "$AG310/cmp/alone/GH-2.sh/GH-2.sh/results"
+tok 'a changed label is red where the temporary path holds what a pattern would read' \
+  '1 GH-2.sh: its results alone differ (< whole run, > alone):' "$(ag310_compare "$AG310/cmp" | head -n 1)"
+ag310_records "$AG310/cmp" '(b+c){x}|d?.[e]*^f$'
+tok 'and with that path the same records are the same' '0' "$(ag310_compare "$AG310/cmp" | cut -c1)"
+# What a partial run names as left out may be missing, and that alone: the one
+# pair the script holds, which no record can add to (AG-310.7).
+AG310_MARKS_LABEL="this run marked the unsplit file's two blocks of verdict fixtures, each begun and ended"
+AG310_PAIR="GH-279.sh"$'\t'"$AG310_MARKS_LABEL"
+ag310_marks() {  # ag310_marks <folder> <what the file alone names> -- the marks row in the whole run and not in it alone
+  ag310_records "$1"
+  printf 'GH-279.3\tstatic\tok\t%s\n' "$AG310_MARKS_LABEL" >> "$1/whole/GH-279.sh/results"
+  printf '%s\n' "$2" > "$1/alone/GH-279.sh/left-out"
+}
+ag310_marks "$AG310/cmp" "$AG310_PAIR"
+tok 'the row a partial run names as left out of GH-279.sh may be missing' '0' "$(ag310_compare "$AG310/cmp" | cut -c1)"
+ag310_marks "$AG310/cmp" ''
+holds 'missing and not named, it is red' "$(ag310_compare "$AG310/cmp")" 'GH-279.sh: its results alone differ'
+# ANY OTHER PAIR, however it came to be written down: a second pair added to a
+# `left_out` line, or a file that writes the record itself (review round 1).
 ag310_records "$AG310/cmp"
 sed -i 2d "$AG310/cmp/alone/GH-2.sh/GH-2.sh/results"
 printf 'GH-2.sh\ta second row\n' > "$AG310/cmp/alone/GH-2.sh/left-out"
-tok 'a row the partial run names as left out of that file may be missing' '0' "$(ag310_compare "$AG310/cmp" | cut -c1)"
-ag310_red 'a row left out of another file' 'GH-2.sh: its results alone differ' \
-  eval "sed -i 2d alone/GH-2.sh/GH-2.sh/results && printf 'AG-1.sh\ta second row\n' > alone/GH-2.sh/left-out"
-ag310_red 'a row named left out that was recorded all the same' 'GH-2.sh: its results alone differ' \
-  eval "printf 'GH-2.sh\ta second row\n' > alone/GH-2.sh/left-out"
+AG310_OTHER=$(ag310_compare "$AG310/cmp")
+holds 'a pair the script does not hold is refused, naming it' "$AG310_OTHER" \
+  'GH-2.sh: a partial run of it names as left out what may not be: GH-2.sh'
+holds 'and excuses no row' "$AG310_OTHER" 'GH-2.sh: its results alone differ'
+ag310_marks "$AG310/cmp" "$AG310_PAIR"$'\n'"GH-2.sh"$'\t'"a second row"
+holds 'and so is a second pair beside the one it holds' "$(ag310_compare "$AG310/cmp")" \
+  'GH-279.sh: a partial run of it names as left out what may not be: GH-2.sh'
+ag310_marks "$AG310/cmp" "$AG310_PAIR"
+printf 'GH-279.3\tstatic\tok\t%s\n' "$AG310_MARKS_LABEL" >> "$AG310/cmp/alone/GH-279.sh/GH-279.sh/results"
+holds 'a row named left out that was recorded all the same is red' "$(ag310_compare "$AG310/cmp")" \
+  'GH-279.sh: its results alone differ'
 
+# A stub suite is given a commit of its own: records that name none cannot be
+# compared.
+ag310_repo() {  # ag310_repo <folder> -- a repository with one commit over it
+  git init -q "$1" && git -C "$1" add -A && git -C "$1" $GE commit -q -m stub || {
+    echo "the AG-310 stub suite at $1 was not committed; the checks against it prove nothing" >&2
+    exit 1
+  }
+}
 # AND END TO END, over a stub suite: the three steps as `files-alone.sh` runs
 # them with no argument. GH-2.sh of the second reads what only the unsplit file
 # set, with a default, so that nothing but the comparison can see it.
@@ -510,6 +658,8 @@ for f in "$AG310/alone-same" "$AG310/alone-differs"; do
 done
 ag310_file "$AG310/alone-same" GH-2.sh
 ag310_file "$AG310/alone-differs" GH-2.sh 'pass static "it reads %s" "${AG310_SHARED-nothing}"'
+ag310_repo "$AG310/alone-same"
+ag310_repo "$AG310/alone-differs"
 ag310_all() {  # ag310_all <suite> -- files-alone.sh with no argument, over it
   env -u CHECK_HOOKS_DIR -u CHECK_HOOKS_RECORD FILES_ALONE_SUITE="$1" TMPDIR="$AG310/tmp" \
     bash "$AG310_SH" < /dev/null 2>&1
@@ -522,21 +672,42 @@ AG310_DIFFERS=$(ag310_all "$AG310/alone-differs")
 holds 'a stub suite whose files are independent is green, file by file' "$AG310_SAME" \
   'files-alone.sh: 2 issue files give the same results and declarations alone as in the whole run'
 holds 'and the command exits 0' "$AG310_SAME" 'status 0'
+# A whole run that fails where every file alone passes and agrees: only the
+# command's last test is left to say so.
+ag310_suite "$AG310/whole-red"
+ag310_file "$AG310/whole-red" end-of-run.sh '[ -n "$SUITE_PARTIAL" ] || fail static "only the whole run fails"'
+ag310_file "$AG310/whole-red" GH-2.sh
+ag310_repo "$AG310/whole-red"
+AG310_WHOLE_RED=$(ag310_all "$AG310/whole-red")
+holds 'a whole run that fails, over files that agree alone, compares green' "$AG310_WHOLE_RED" \
+  'files-alone.sh: 1 issue files give the same results and declarations alone as in the whole run'
+holds 'and the command still exits 1' "$AG310_WHOLE_RED" 'status 1'
+mkdir -p "$AG310/not-empty"
+: > "$AG310/not-empty/left-over"
+AG310_NOT_EMPTY=$(env -u CHECK_HOOKS_DIR -u CHECK_HOOKS_RECORD FILES_ALONE_SUITE="$AG310/alone-same" \
+  bash "$AG310_SH" run "$AG310/not-empty" < /dev/null 2>&1; printf ' status %s' "$?")
+tok '`run` refuses a folder that holds something, and runs nothing' \
+  "files-alone.sh: $AG310/not-empty is not an empty directory this run can write
+ status 1" "$AG310_NOT_EMPTY"
 holds 'one with a new dependency is red, naming the file' "$AG310_DIFFERS" 'GH-2.sh: its results alone differ'
 holds 'and the two labels' "$AG310_DIFFERS" 'it reads nothing'
 holds 'and the command exits 1' "$AG310_DIFFERS" 'status 1'
 
 # --- AG-310.7: the one row left out of an issue file --------------------------
 req AG-310.7
-AG310_MARKS_LABEL="this run marked the unsplit file's two blocks of verdict fixtures, each begun and ended"
 written 'the end-of-run file names the row by its label' "$SUITE_DIR/checks/end-of-run.sh" \
   "GH-279.sh \"$AG310_MARKS_LABEL\""
+tok 'and the comparison lets that pair be missing, and holds no other' \
+  "$AG310_PAIR" "$(bash "$AG310_SH" left-out)"
 holds 'and GH-279.sh records it under that label' \
   "$(sed -n "s/^tok '\(this run marked.*\)' \\\\\$/\1/p" "$SUITE_DIR/checks/GH-279.sh" | sed "s/'\"'\"'/'/g")" \
   "$AG310_MARKS_LABEL"
 holds 'and asks it only where the run is not partial' \
   "$(sed -n '/^if \[ -z "\$SUITE_PARTIAL" \]; then$/,/^fi$/p' "$SUITE_DIR/checks/GH-279.sh")" \
   'this run marked the unsplit file'
+tok 'the registry read holds a row that names GH-279.1, so an empty answer below is an answer' \
+  'tokeniser-sources-non-zero' \
+  "$(awk -F'%' '{ n = split($4, ids, " "); for (i = 1; i <= n; i++) if (ids[i] == "GH-279.1") print $1 }' <<< "$MUT_ROWS" | head -n 1)"
 tok 'no mutation row names GH-279.3, so none rests on a row a partial run leaves out' '' \
   "$(awk -F'%' '{ n = split($4, ids, " "); for (i = 1; i <= n; i++) if (ids[i] == "GH-279.3") print $1 }' <<< "$MUT_ROWS")"
 

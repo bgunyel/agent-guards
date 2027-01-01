@@ -86,12 +86,13 @@ def job(name):
 def test_no_job_can_be_skipped_by_a_condition_into_a_success():
     """A job's own keys sit four spaces in, under `jobs:`; a step's `if:` is
     deeper and is not this claim. The one job-level `if:` is the comparison's
-    `always()` (AG-310), which skips it never: without it a job whose `needs`
-    failed is skipped, and reports Success."""
+    `!cancelled()` (AG-310), which no failure skips: without it a job whose
+    `needs` failed is skipped, and reports Success. Not `always()`, which holds
+    a cancelled run open until a runner takes the job."""
     jobs = lines().index("jobs:")
     job_level_if = [line for line in lines()[jobs:] if re.match(r"^    if:", line)]
-    assert job_level_if == ["    if: always()"]
-    assert "    if: always()" in job("files-alone-compare")
+    assert job_level_if == ["    if: ${{ !cancelled() }}"]
+    assert "    if: ${{ !cancelled() }}" in job("files-alone-compare")
 
 
 def step_script(name):

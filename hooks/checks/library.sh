@@ -2975,6 +2975,93 @@ cap_line() {  # cap_line <bytes> [tail] -- `echo git `, padding, tail: exactly <
   printf 'echo git %s%s' "$(cap_pad $(( $1 - 9 - $(printf '%s' "${2:-}" | wc -c) )))" "${2:-}"
 }
 
+# A SCANNER OF SHELL TEXT, as awk functions, shared by `lib_callers` in the
+# unsplit file (#204) and the derivation of AG-310's issue file, which read the
+# suite's own text. `code(line)` returns the line with quoted text and heredoc
+# openers blanked and the comment cut off, column for column, and keeps the
+# quote, `$( )`, arithmetic and heredoc state across lines; `in_body(line)`
+# says whether the line is a heredoc's, and sets `body_quoted` where its
+# delimiter was quoted, so that nothing in it expands. It followed single,
+# double and $'...' quotes and a `$( )` inside double quotes as `lib_callers`
+# wrote it; since AG-310 it also reads no `<<` inside `(( ))` as a heredoc,
+# takes a heredoc's delimiter as the whole word, `R181_EOF` and not `R`, and
+# reads `<<\X` as quoted. A caller asks `scan_open()` at the end of a file: a
+# file that ends inside anything was not read as bash reads it.
+#
+# WHAT IT DOES NOT READ, as before: a `case` arm's `)` inside a `$( )` closes it
+# early, and a delimiter quoted in part, `<<E'O'F`, is read up to the quote.
+shell_scan_awk() {  # shell_scan_awk -- the awk functions, for `awk "$(shell_scan_awk)"'...'`
+  cat <<'AWK'
+    function top() { return substr(st, length(st), 1) }
+    function push(c) { st = st c }
+    function pop() { if (length(st) > 1) st = substr(st, 1, length(st) - 1) }
+    function scan_reset() { st = "C"; npend = 0; inhd = 0; body_quoted = 0 }
+    function scan_open() { return inhd ? "a heredoc" : top() == "M" ? "arithmetic" : st != "C" ? "a quote" : "" }
+    function in_body(l,   cand) {
+      if (!inhd) return 0
+      cand = l; if (hstrip[inhd]) sub(/^\t+/, "", cand)
+      body_quoted = hquoted[inhd]
+      if (cand == hterm[inhd]) { inhd = (inhd < npend) ? inhd + 1 : 0; if (!inhd) npend = 0 }
+      return 1
+    }
+    function code(raw,   out, i, n, c, t, rest, m, q) {
+      out = ""; n = length(raw); i = 1
+      while (i <= n) {
+        c = substr(raw, i, 1); t = top()
+        if (t == "S") { if (c == "'") pop(); out = out " "; i++; continue }
+        if (t == "A") {
+          if (c == "\\") { out = out "  "; i += 2; continue }
+          if (c == "'") pop(); out = out " "; i++; continue
+        }
+        if (t == "D") {
+          if (c == "\\") { out = out "  "; i += 2; continue }
+          if (c == "\"") { pop(); out = out " "; i++; continue }
+          if (substr(raw, i, 2) == "$(" && substr(raw, i, 3) != "$((") { push("P"); out = out "$("; i += 2; continue }
+          out = out " "; i++; continue
+        }
+        if (c == "\\") { out = out "  "; i += 2; continue }
+        if (substr(raw, i, 2) == "$'") { push("A"); out = out "  "; i += 2; continue }
+        if (c == "'") { push("S"); out = out " "; i++; continue }
+        if (c == "\"") { push("D"); out = out " "; i++; continue }
+        # ARITHMETIC, where `<<` shifts: two levels, closed by the two `)`.
+        if (substr(raw, i, 3) == "$((") { push("M"); push("M"); out = out "$(("; i += 3; continue }
+        if (t != "M" && substr(raw, i, 2) == "((" && (i == 1 || substr(raw, i - 1, 1) ~ /[ \t;|&!]/)) {
+          push("M"); push("M"); out = out "(("; i += 2; continue }
+        if (t == "M") {
+          if (substr(raw, i, 2) == "$(") { push("P"); out = out "$("; i += 2; continue }
+          if (c == "(") push("M")
+          if (c == ")") pop()
+          out = out c; i++; continue
+        }
+        if (c == "#" && (i == 1 || substr(raw, i - 1, 1) ~ /[ \t;(|&]/)) break
+        if (substr(raw, i, 2) == "$(") { push("P"); out = out "$("; i += 2; continue }
+        if (c == "(" && t == "P") { push("P"); out = out c; i++; continue }
+        if (c == ")" && t == "P") { pop(); out = out c; i++; continue }
+        if (substr(raw, i, 3) == "<<<") { out = out "<<<"; i += 3; continue }
+        if (substr(raw, i, 2) == "<<") {
+          rest = substr(raw, i + 2)
+          q = 0
+          if (match(rest, /^-?[ \t]*'[^']*'/) || match(rest, /^-?[ \t]*"[^"]*"/)) q = 1
+          else if (match(rest, /^-?[ \t]*\\?[A-Za-z_][^ \t;&|<>()'"\\`]*/)) q = 0
+          else RLENGTH = 0
+          if (RLENGTH > 0) {
+            m = substr(rest, 1, RLENGTH)
+            hstrip[++npend] = (substr(m, 1, 1) == "-")
+            sub(/^-?[ \t]*/, "", m)
+            if (substr(m, 1, 1) == "\\") { q = 1; m = substr(m, 2) }
+            else if (q) m = substr(m, 2, length(m) - 2)
+            hterm[npend] = m; hquoted[npend] = q
+            out = out sprintf("%" (RLENGTH + 2) "s", ""); i += RLENGTH + 2; continue
+          }
+        }
+        out = out c; i++
+      }
+      if (npend && !inhd) inhd = 1
+      return out
+    }
+AWK
+}
+
 # --- the builders of the shared inputs -----------------------------------------
 # Each is the text that built its fixture in the unsplit file, moved, with its
 # comments. `input_build` calls each at most once in a run. None records a

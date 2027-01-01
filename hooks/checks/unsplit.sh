@@ -13803,7 +13803,7 @@ section "=== issue #204: the helper library, the suite's own text, and the tooli
 # from one section alone stays beside it.
 #
 # The derivation reads CODE. Quoted text, comments and heredoc bodies are blanked
-# first, by a scanner that follows single, double and $'...' quotes and a $( )
+# first, by `shell_scan_awk` in the library, which follows quotes and a $( )
 # inside double quotes -- which is where most helpers are called, as the last
 # argument of a `tok` -- because the name of nearly every helper here is also an
 # English word, and a label saying "holds" is not a call to `holds`. A function
@@ -13822,59 +13822,13 @@ section "=== issue #204: the helper library, the suite's own text, and the tooli
 # quote, a heredoc or a function body -- is reported as a line of its own, and
 # the check below fails on any such line.
 lib_callers() {  # lib_callers <file>... -- "<function> <callers> <file>" a line, the first file the driver, unsplit.sh by that name
-  awk '
-    function top() { return substr(st, length(st), 1) }
-    function push(c) { st = st c }
-    function pop() { if (length(st) > 1) st = substr(st, 1, length(st) - 1) }
-    function code(raw,   out, i, n, c, t, rest, m) {
-      out = ""; n = length(raw); i = 1
-      while (i <= n) {
-        c = substr(raw, i, 1); t = top()
-        if (t == "S") { if (c == "'"'"'") pop(); out = out " "; i++; continue }
-        if (t == "A") {
-          if (c == "\\") { out = out "  "; i += 2; continue }
-          if (c == "'"'"'") pop(); out = out " "; i++; continue
-        }
-        if (t == "D") {
-          if (c == "\\") { out = out "  "; i += 2; continue }
-          if (c == "\"") { pop(); out = out " "; i++; continue }
-          if (substr(raw, i, 2) == "$(" && substr(raw, i, 3) != "$((") { push("P"); out = out "$("; i += 2; continue }
-          out = out " "; i++; continue
-        }
-        if (c == "\\") { out = out "  "; i += 2; continue }
-        if (substr(raw, i, 2) == "$'"'"'") { push("A"); out = out "  "; i += 2; continue }
-        if (c == "'"'"'") { push("S"); out = out " "; i++; continue }
-        if (c == "\"") { push("D"); out = out " "; i++; continue }
-        if (c == "#" && (i == 1 || substr(raw, i - 1, 1) ~ /[ \t;(|&]/)) break
-        if (substr(raw, i, 2) == "$(" && substr(raw, i, 3) != "$((") { push("P"); out = out "$("; i += 2; continue }
-        if (c == "(" && t == "P") { push("P"); out = out c; i++; continue }
-        if (c == ")" && t == "P") { pop(); out = out c; i++; continue }
-        if (substr(raw, i, 2) == "<<" && substr(raw, i, 3) != "<<<") {
-          rest = substr(raw, i + 2)
-          if (match(rest, /^-?[ \t]*['"'"'"]?[A-Za-z_][A-Za-z0-9_]*/)) {
-            m = substr(rest, 1, RLENGTH)
-            hstrip[++npend] = (substr(m, 1, 1) == "-")
-            sub(/^-?[ \t]*['"'"'"]?/, "", m)
-            hterm[npend] = m
-            if (substr(rest, RLENGTH + 1, 1) ~ /['"'"'"]/) RLENGTH++
-            out = out sprintf("%" (RLENGTH + 2) "s", ""); i += RLENGTH + 2; continue
-          }
-        }
-        out = out c; i++
-      }
-      return out
-    }
-    function ended(f) { if (st != "C" || inhd || body != "") print "! " f " ends inside " (inhd ? "a heredoc" : body != "" ? "a function" : "a quote") }
-    FNR == 1 { if (file) ended(prev); prev = FILENAME; file++; region = (file == 1) ? "prelude" : FILENAME; sectioned = (file == 1 || FILENAME ~ /(^|\/)unsplit\.sh$/); st = "C"; npend = 0; inhd = 0; body = "" }
-    inhd {
-      cand = $0; if (hstrip[inhd]) sub(/^\t+/, "", cand)
-      if (cand == hterm[inhd]) { inhd = (inhd < npend) ? inhd + 1 : 0; if (!inhd) npend = 0 }
-      next
-    }
+  awk "$(shell_scan_awk)"'
+    function ended(f,   open) { open = scan_open(); if (open != "" || body != "") print "! " f " ends inside " (open != "" ? open : "a function") }
+    FNR == 1 { if (file) ended(prev); prev = FILENAME; file++; region = (file == 1) ? "prelude" : FILENAME; sectioned = (file == 1 || FILENAME ~ /(^|\/)unsplit\.sh$/); scan_reset(); body = "" }
+    in_body($0) { next }
     {
       if (sectioned && $0 ~ /^section "/) region = FILENAME ":section:" FNR
       line = code($0)
-      if (npend) inhd = 1
       text = line
       if (body == "" && line ~ /^(function[ \t]+[A-Za-z_][A-Za-z0-9_]*([ \t]*\(\))?|[A-Za-z_][A-Za-z0-9_]*[ \t]*\(\))[ \t]*(\{.*)?$/) {
         name = line; sub(/^function[ \t]+/, "", name); sub(/[ \t({].*/, "", name)
