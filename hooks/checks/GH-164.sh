@@ -52,6 +52,8 @@
 
 section "=== issue #164: PUSH_REFUSE names no push another hook refuses ==="
 
+needs XH_HOOKS
+
 # NCM164_OPEN is the two sentences the fix kept, and NCM164_REMEDY the one it
 # wrote. NCM164_BARE is the message of the arm that adds no tail.
 NCM164_OPEN='Blocked: pushing to main. main is only ever updated by pull request.'

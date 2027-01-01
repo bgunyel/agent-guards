@@ -43,6 +43,8 @@
 # the check under tools/ and its program, the workflow that calls it, the
 # opt-in script's job for it, and the key it reads as configuration.md gives it
 # (AG-283).
+# And the comparison of every issue file run alone with the whole run,
+# files-alone.sh, which CI runs beside this suite (AG-310).
 # The section "this suite's header names every file it checks" holds
 # this paragraph to settings.json, to the disk and to what the suite reads.
 #
@@ -201,8 +203,8 @@
 #
 # THE SUITE IS MORE THAN THIS FILE, which is its driver (#204). Every check is in
 # a file under checks/ that this file sources, and this file keeps what they
-# share: the arguments, the prelude and every fixture more than one of them
-# uses, the list of what it sources and in which order, and the final verdict.
+# share: the arguments, the prelude with its fixtures and cheap values, the list
+# of what it sources and in which order, and the final verdict.
 # checks/library.sh holds the helpers more than one file calls, and its header
 # states which functions belong there. checks/unsplit.sh holds every check
 # written before the split. An issue file, checks/GH-<n>.sh, holds the checks
@@ -232,8 +234,18 @@
 #     they move to, and keeps every `says_first` pair in one file.
 #   - A move leaves no section heading behind with no rows under it, and none
 #     orphaned: the heading is printed by the issue file or by this driver.
-#   - A fixture moves into this prelude only when an issue file that owns it
-#     moves, and a fixture more than one issue file uses belongs here.
+#   - SHARED SETUP (AG-310). Every file gives the same results alone, under
+#     `--only`, as in the whole suite, so what one file sets no other may read
+#     unasked. A cheap value more than one file reads is set in this prelude,
+#     those the library's functions read among them, since the library defines
+#     functions and nothing else. An expensive one -- repositories, a PATH of
+#     symlinks, `mutate-hooks.sh --list` -- is built by a `build_` function in
+#     the library, only when a file asks and at most once a run. An issue file
+#     names what it reads with `needs` before it reads it, the unsplit file what
+#     is built, where it used to build it, and `needs` stops the run when an
+#     input is missing. A
+#     fixture moves out of the unsplit file only when an issue file or a
+#     library function needs it.
 #   - A check lives in the file of the issue whose work wrote it, whatever its
 #     tags. Coverage is a property of the tags in the ledger, never of which
 #     file a check is in, so a check tagged GH-148 is not moved into a GH-148
@@ -257,8 +269,12 @@
 #          and in the order of the list below, and then the end-of-run file.
 #          It is not a run of the suite and says so, first and last; what the
 #          end-of-run file cannot answer about it is left out and named. Works
-#          with --matrix, in either order. A file that reads what another one
-#          defined may be red when chosen without it (AG-310).
+#          with --matrix, in either order. A chosen issue file runs under
+#          `set -u`, and one that reads what another file defined fails (AG-310).
+#      CHECK_HOOKS_RECORD=<dir> bash .claude/hooks/check-hooks.sh
+#          also write, under <dir>, which must be empty or not there, what each
+#          check file recorded (AG-310); see `record_after` in the library. The
+#          output and the exit status are the same.
 #      CHECK_HOOKS_DIR=<dir> bash .claude/hooks/check-hooks.sh
 #          judge the hooks in <dir> instead of the ones beside this file, which is
 #          how mutate-hooks.sh runs this suite against a mutated copy (#107).
@@ -499,6 +515,19 @@ if [ -n "$SUITE_ONLY" ]; then
   done
   SUITE_PARTIAL="$SUITE_CHOSEN $SUITE_LAST"
 fi
+# WHERE THE RECORD OF EACH CHECK FILE GOES (AG-310), when the caller named a
+# directory. Taken out of the environment, so that a run of this suite started
+# by a check of this run does not write into it. It has to be empty or not
+# there: a record left from another run would be compared as this one's.
+SUITE_RECORD=${CHECK_HOOKS_RECORD-}
+unset CHECK_HOOKS_RECORD
+if [ -n "$SUITE_RECORD" ]; then
+  case $SUITE_RECORD in /*) ;; *) SUITE_RECORD=$INVOKED_FROM/$SUITE_RECORD ;; esac
+  mkdir -p -- "$SUITE_RECORD" 2>/dev/null && [ -z "$(ls -A -- "$SUITE_RECORD")" ] || {
+    echo "CHECK_HOOKS_RECORD=$SUITE_RECORD is not an empty directory this run can write; nothing was judged" >&2
+    exit 1
+  }
+fi
 # AND A COPY OF IT, which the last lines and the EXIT trap read: every check
 # file shares this shell, and one that assigned SUITE_PARTIAL would otherwise
 # turn a partial run's last line into a whole run's, or have a whole run leave
@@ -507,9 +536,11 @@ fi
 SUITE_PARTIAL_AT_HEAD=$SUITE_PARTIAL
 # With --matrix the check lines go nowhere and the matrix is what is printed, on
 # the stdout this line keeps as fd 3. A fixture guard still speaks on stderr.
-# SUITE_OUT_FD is that stdout, for what is said of a partial run.
-SUITE_OUT_FD=1
-if [ -n "$MATRIX" ]; then exec 3>&1 >/dev/null; SUITE_OUT_FD=3; fi
+# SUITE_OUT_FD is that stdout, for what is said of a partial run, and a copy of
+# it even without --matrix: a run that ends inside a function whose stdout is
+# redirected runs the EXIT trap under that redirection, and the trap's last line
+# would go with it (AG-310).
+if [ -n "$MATRIX" ]; then exec 3>&1 >/dev/null; SUITE_OUT_FD=3; else exec {SUITE_OUT_FD}>&1; fi
 [ -z "$SUITE_PARTIAL" ] \
   || printf 'PARTIAL RUN, not a run of the whole suite. The check files it runs, in order: %s\n' \
        "$SUITE_PARTIAL" >&$SUITE_OUT_FD
@@ -552,6 +583,19 @@ command_not_found_handle() {
   printf '%s\n' "$line" >&2
   return 127
 }
+# FOR `set -u` IN A PARTIAL RUN (AG-310); see `strict_after` in the library. A
+# stderr of this shell's own, which the EXIT trap writes to when the run ends
+# while a chosen file's stderr is being kept; and how this bash, in this locale,
+# ends the message it prints for an unbound variable, asked of it rather than
+# written here.
+exec {SUITE_ERR_FD}>&2
+SUITE_UNBOUND=$( (set -u; unset SUITE_NOT_SET; : "$SUITE_NOT_SET") 2>&1 )
+SUITE_UNBOUND=${SUITE_UNBOUND##*: }
+[ -n "$SUITE_UNBOUND" ] || {
+  echo "bash said nothing of an unbound variable under set -u, so a partial run could not hear of one; nothing was judged" >&2
+  exit 1
+}
+SUITE_STRICT_FILE=
 # Recorded on the line after its definition, for the reason LOADED_BODY below
 # gives: a redefinition of the handler would silence every missing command.
 declare -A LOADED_BODY=()
@@ -586,6 +630,11 @@ SUITE_SAID=
 # so that its last output says it was partial (AG-309). Code in a variable so
 # that the #204 checks can drive it.
 SUITE_EXIT_CODE='SUITE_STATUS=$?
+set +u
+if [[ -n ${SUITE_STRICT_FILE-} && $BASHPID == "$$" ]]; then
+  cat -- "$SUITE_STRICT_ERR" >&"$SUITE_ERR_FD"
+  printf "check-hooks.sh: the run ended inside %s; what it wrote to stderr is above\n" "$SUITE_STRICT_FILE" >&"$SUITE_ERR_FD"
+fi
 if [[ $SUITE_STATUS == 0 && -n $SOURCED ]] && [[ $(< "$SOURCED") != "$SOURCED_WANT" ]]; then
   printf "%s\n" "the run ended with status 0 before every file it sources had run to its last line; the sourcing record says:" "$(< "$SOURCED")" >&2
   SUITE_STATUS=1
@@ -594,11 +643,24 @@ if [[ -n $SUITE_PARTIAL_AT_HEAD && -z $SUITE_SAID ]]; then
   printf "PARTIAL RUN FAILED: it ended before its verdict; chosen to run: %s\n" "$SUITE_PARTIAL_AT_HEAD" >&$SUITE_OUT_FD
   [[ $SUITE_STATUS != 0 ]] || SUITE_STATUS=1
 fi
+if [[ -n ${SUITE_RECORD-} && -n $SUITE_SAID && $BASHPID == "$$" ]]; then
+  printf "%s\n" "$SUITE_STATUS" > "$SUITE_RECORD/status"
+fi
 rm -rf "$FIXTURES"
 exit $SUITE_STATUS'
 trap "$SUITE_EXIT_CODE" EXIT
 LEDGER="$FIXTURES/ledger"
 : > "$LEDGER"
+SUITE_STRICT_ERR="$FIXTURES/strict-stderr"
+# What the comparison of two records needs beside them: the directory this run's
+# temporary paths are under, and the commit whose suite ran.
+if [ -n "$SUITE_RECORD" ]; then
+  printf '%s\n' "$FIXTURES" > "$SUITE_RECORD/fixtures" \
+    && { git -C "$SUITE_DIR" rev-parse HEAD 2>/dev/null || echo unknown; } > "$SUITE_RECORD/commit" || {
+    echo "the record could not be written under $SUITE_RECORD; nothing was judged" >&2
+    exit 1
+  }
+fi
 RAN="$FIXTURES/ran"
 : > "$RAN"
 # WHAT no-pr-decisions.sh WAS ASKED, AND WHERE, written by the hook's own
@@ -893,6 +955,50 @@ ag250_commit "$AG250/submodule-source"
   echo "the opt-in fixtures were not built; the checks against them would prove nothing" >&2
   exit 1
 }
+
+# THE CHEAP SHARED INPUTS (AG-310): the values more than one check file, or a
+# function of the library, reads. Here, where both kinds of run have them; what
+# is built is in the library. An issue file names the ones it reads with
+# `needs`, which is where an empty one stops the run, so none is judged here: a
+# copy of this driver over stub check files has no hooks.json to derive one
+# from.
+SUITE_BUILT=' '
+# The caller's HOME, which `cap_home` puts back after the gh guard's rows.
+SUITE_HOME=${HOME:-}
+REAL_GIT=$(command -v git)
+# The identity every fixture commit is made under.
+GE="-c user.email=checks@example.invalid -c user.name=checks"
+# The harness, which this suite reads and runs with --list, and never judges.
+MUT="$SUITE_DIR/mutate-hooks.sh"
+# The registration, and the hooks it runs on Bash, in registered order.
+SETTINGS="$SUITE_DIR/hooks.json"
+XH_HOOKS=$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[].command' "$SETTINGS" 2>/dev/null \
+             | sed 's|.*/||; s|"$||')
+# What a write of a refusal to stderr looks like, for `arms` and `fn_writes`;
+# the #109 section of the unsplit file argues the two spellings.
+STDERR_WRITE='>&[[:space:]]*2|>[[:space:]]*/dev/stderr'
+# What the farm's stand-in gh says when something runs it; see `farm_stub_gh`.
+FARM_STUB_SAYS='gh: check-hooks.sh PATH-fixture stub, a name and not a program (GH-155.1)'
+# The hooks that source the library, as a literal the #84 section holds to the
+# files.
+LIB_CONSUMERS="alembic-via-uv-group.sh append-only-docs-edit.sh append-only-docs.sh no-commit-to-main.sh no-env-value-in-gh.sh no-git-hook-off-edit.sh no-git-hook-off.sh no-git-push.sh no-pr-decisions.sh no-work-on-stale-branch.sh pytest-via-uv-group.sh"
+# What the #62 checks of the unsplit file hold the hooks' copies to, and the
+# AG-258 issue file holds its own copy to as well.
+DEV_DERIVATION=$(cat <<'DERIVATION'
+DEV=$(git for-each-ref --format='%(refname:lstrip=2)' 'refs/remotes/origin/dev-*' 2>/dev/null \
+      | grep -E '^origin/dev-[0-9]+$' | sort -V | tail -1)
+DERIVATION
+)
+CANONICAL_DIR=$(cat <<'CANONICAL'
+canonical_dir() {
+  [ -n "$1" ] || return 1
+  (CDPATH= cd -- "$1" >/dev/null 2>&1 && pwd -P)
+}
+CANONICAL
+)
+PAIRING='check-hooks.sh holds the four equal, so a change here is a change there'
+ARGUMENT='sort makes dev-09 beat dev-10, and an unfiltered glob lets origin/dev-foo'
+POINTER="no-work-on-stale-branch.sh's header, rather than twice here in different words"
 
 # The library UNDER CHECK, not the one beside this file: the checks below call
 # its functions directly, and under #107's override the copy being judged is the

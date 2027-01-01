@@ -21,9 +21,9 @@
 # check, prints nothing and records nothing; the variables its functions read
 # -- $LEDGER, $REQ, $RAN, $HOOKS, $FIXTURES, $SUITE_DIR, $SUITE_DECLARED,
 # $SUITE_PINNED, $SUITE_LIBRARY, $SUITE_LAST, $SUITE_UNCHOSEN, $SUITE_PARTIAL, $SUITE_PARTIAL_AT_HEAD and the
-# fixtures' own -- are set by check-hooks.sh, before the
-# call that reads them; and $STDERR_WRITE, which `arms` and `fn_writes` read, by the unsplit
-# file's #109 section, which is sourced before any issue file that calls them.
+# cheap shared inputs -- are set by check-hooks.sh, before the call that reads
+# them. A shared fixture that is built, rather than set, is built by a
+# `build_` function here, when a file asks for it with `needs` (AG-310).
 #
 # THE COMMENTS MOVED HERE WITH THEIR FUNCTIONS, and they kept the positional
 # words they were written with. "Above", "below", "the foot of this suite" and
@@ -619,6 +619,7 @@ env_feed() {  # env_feed <dir> <PATH> <script|/absolute/hook> <ALLOW|BLOCK> <lab
 # given, each at base or at the tip. The unsplit file's #108 section says why
 # the refs are placed so; here since #144's issue file built a fixture with it.
 env_lifecycle() {  # env_lifecycle <dir> <ref at base>... -- with <ref at tip> last
+  input_held "${BASH_SOURCE[1]##*/}" GE
   local dir="$1" base tip r
   git init -q -b main "$dir"
   git -C "$dir" remote add origin "$FIXTURES/unreachable-remote.git"
@@ -747,6 +748,9 @@ report_says() {  # report_says <PATH> <script> <literal> <label>
 # guard stays, naming its own cause.
 every_hook() {  # every_hook <dir> <label> <cmd> -- permit, by every hook in $XH_HOOKS, of at least one
   local - dir="$1" label="$2" cmd="$3" hook rc err refused= runs=0 IFS=$' \t\n'
+  # Set, and not held as `needs` holds it: an empty list is this function's own
+  # failing verdict, below, which GH-186 drives.
+  [[ -n ${XH_HOOKS+set} ]] || input_missing "${BASH_SOURCE[1]##*/}" XH_HOOKS 'is not set'
   # The list split on blanks, and not globbed, whatever the caller left (#223).
   set -f
   for hook in $XH_HOOKS; do
@@ -875,6 +879,7 @@ farm_has() {  # farm_has <dir> <name> -- is that name in the farm? asked of the 
 
 farm_stub_gh() {  # farm_stub_gh <farm dir> -- give it a gh if the host gave none
   local dir="$1"
+  input_held "${BASH_SOURCE[1]##*/}" FARM_STUB_SAYS
   farm_has "$dir" gh && return 0
   # THE UNLINK IS NOT REDUNDANT WITH THE RETURN ABOVE, and this is the one line
   # here that could have damaged the invoker's machine. Every other entry in the
@@ -903,17 +908,22 @@ farm_stub_gh() {  # farm_stub_gh <farm dir> -- give it a gh if the host gave non
 # rather than going unasked.
 cap_dir() {  # cap_dir <hook>
   case "$1" in
-    no-commit-to-main.sh) printf '%s\n' "$ON_MAIN" ;;
-    no-work-on-stale-branch.sh) printf '%s\n' "$WT_STALE" ;;
+    no-commit-to-main.sh) input_held "${BASH_SOURCE[1]##*/}" ON_MAIN
+      printf '%s\n' "$ON_MAIN" ;;
+    no-work-on-stale-branch.sh) input_held "${BASH_SOURCE[1]##*/}" WT_STALE
+      printf '%s\n' "$WT_STALE" ;;
     # Every no-git-push.sh check runs in the push fixture #94 built, so that
     # where the command runs is a named directory and not the suite's own.
-    no-git-push.sh) printf '%s\n' "$PUSH_WT" ;;
-    *) printf '%s\n' "$ON_DEV" ;;
+    no-git-push.sh) input_held "${BASH_SOURCE[1]##*/}" PUSH_WT
+      printf '%s\n' "$PUSH_WT" ;;
+    *) input_held "${BASH_SOURCE[1]##*/}" ON_DEV
+      printf '%s\n' "$ON_DEV" ;;
   esac
 }
 # The gh guard says nothing on a computer where the env guard was never set up,
-# so its rows are asked on the one the unsplit file builds (AG-284).
+# so its rows are asked on the one `build_env_guard_home` builds (AG-284).
 cap_home() {  # cap_home <hook> -- sets HOME for the rows of <hook>
+  input_held "${BASH_SOURCE[1]##*/}" ENV_GUARD_HOME SUITE_HOME
   case "$1" in
     no-env-value-in-gh.sh) export HOME="$ENV_GUARD_HOME" ;;
     *) export HOME="$SUITE_HOME" ;;
@@ -1016,6 +1026,7 @@ lib_run() {  # lib_run <input> <out> <call> -- "<ms> <exit>", fastest of three
 }
 library_under_a_second() {  # library_under_a_second <label> <call> <out>
   local r
+  input_held "${BASH_SOURCE[1]##*/}" LIB_LONG
   r=$(lib_run "$LIB_LONG" "$3" "$2")
   if [ "${r#* }" != 0 ]; then
     fail static '%s\n         %s exited %s, so its time is not the time of the pass' "$1" "$2" "${r#* }"
@@ -1326,7 +1337,7 @@ verdict_tail_want() {  # verdict_tail_want <driver> -- "<tags> TAB <label>" of e
   printf 'GH-204.8\t%s\n' 'every heading section wrote down has at least one row under it'
   for name in $(grep -v '^[[:space:]]*#' "$1" | grep -oE 'eval "\$\{?[A-Za-z0-9_]+_VERDICT_CODE\}?"' \
                  | sed -E 's/^eval "\$\{?([A-Za-z0-9_]+)\}?"$/\1/'); do
-    code=${!name}
+    code=${!name-}
     clauses=$(grep -c 'FAILED' <<< "$code")
     case $name in
       SOURCED_VERDICT_CODE|LEDGER_VERDICT_CODE)
@@ -1475,7 +1486,7 @@ verdict_evals_outside() {  # verdict_evals_outside <file>... -- <file>:<line> of
 # read after the last file has run -- by the driver's verdict, say -- has to be
 # declared in the driver or with `declare -g`.
 source_checks() {  # source_checks <dir> <file>... -- source each file of <dir>, in order, into this shell
-  local sc_dir=$1 sc_file sc_partial sc_held sc_name sc_value
+  local sc_dir=$1 sc_file sc_partial sc_held sc_name sc_value sc_strict
   shift
   [ -n "$SOURCED" ] || { sourcing_fail 'there is no sourcing record, so nothing can say what ran'; return 1; }
   while IFS= read -r sc_file; do
@@ -1494,12 +1505,28 @@ source_checks() {  # source_checks <dir> <file>... -- source each file of <dir>,
     [ "$(tail -n 1 -- "$sc_dir/$sc_file")" = sourced_to_end ] \
       || sourcing_fail '%s does not end with the line sourced_to_end, so nothing can say it ran to its end' \
            "$sc_file"
+    # A chosen issue file of a partial run is sourced under `set -u`, with its
+    # stderr kept; see `strict_after`. The option is on around both readings of
+    # the shell's state, so that a file which turns it off is still a change.
+    sc_strict=
+    case $sc_file in
+      GH-*.sh|AG-*.sh)
+        [ -z "${SUITE_PARTIAL-}" ] || [ "$BASHPID" != "$$" ] || sc_strict=1 ;;
+    esac
+    record_before
+    [ -z "$sc_strict" ] || { : > "$SUITE_STRICT_ERR"; set -u; }
     shell_state "$SOURCED.before"
     sc_partial=${SUITE_PARTIAL-} sc_held=${SUITE_PARTIAL_AT_HEAD-}
     sourced_mark start "$sc_dir/$sc_file"
-    . "$sc_dir/$sc_file"
+    if [ -n "$sc_strict" ]; then
+      SUITE_STRICT_FILE=$sc_file
+      . "$sc_dir/$sc_file" 2>> "$SUITE_STRICT_ERR"
+    else
+      . "$sc_dir/$sc_file"
+    fi
     REQ=
     shell_state "$SOURCED.after"
+    [ -z "$sc_strict" ] || { set +u; strict_after "$sc_file"; }
     cmp -s "$SOURCED.before" "$SOURCED.after" \
       || sourcing_fail '%s left the shell changed:\n%s' "$sc_file" \
            "$(diff "$SOURCED.before" "$SOURCED.after" | sed -n 's/^< /         was: /p; s/^> /         now: /p')"
@@ -1518,6 +1545,7 @@ source_checks() {  # source_checks <dir> <file>... -- source each file of <dir>,
       REQ=
       printf -v "$sc_name" '%s' "$sc_value"
     done
+    record_after "$sc_file"
   done
 }
 # A FAIL of the routine's, under its own requirement and no other, which it
@@ -2465,9 +2493,11 @@ reads_only_through() {  # reads_only_through <function> <helper>... -- its file 
     && ! [[ $rest =~ \$\{?(1|[@*]) || $rest =~ \$\{! ]]
 }
 arms() {  # arms <file> -- in how many places it writes a refusal to stderr
+  input_held "${BASH_SOURCE[1]##*/}" STDERR_WRITE
   hook_text "$1" | grep -oE "$STDERR_WRITE" | wc -l | tr -d ' '
 }
 fn_writes() {  # fn_writes <file> -- "<function> writes|silent" a line, sorted
+  input_held "${BASH_SOURCE[1]##*/}" STDERR_WRITE
   hook_text "$1" \
     | awk -v W="$STDERR_WRITE" '
         /^function[[:space:]]+[A-Za-z_][A-Za-z0-9_]*/ || /^[A-Za-z_][A-Za-z0-9_]*[[:space:]]*\(\)/ {
@@ -2777,4 +2807,765 @@ ag250_links() {  # ag250_links <name> <link> <target> [<link> <target>]... -- a 
 ag250_submodule() {  # ag250_submodule <name> <path> -- a repository with a submodule there, holding a folder c
   ag250_repo "$1"
   ag250_isolated git -C "$AG250/$1" -c protocol.file.allow=always submodule --quiet add "$AG250/submodule-source" "$2"
+}
+
+# THE SHARED INPUTS A CHECK FILE READS (AG-310): every value and fixture that a
+# file takes from outside itself and that the driver does not give every file
+# unasked. An issue file names what it reads with `needs`, before it reads any
+# of it, and the unsplit file what is built, where it used to build it. Cheap
+# values are set in the driver's prelude; the rest are built here, by the
+# builder below that gives them, the first time a file asks and never again in
+# that run, so a partial run pays only for what its files name. There is one
+# copy of each.
+#
+# `needs` then holds each to being there: set, not empty but for SUITE_HOME,
+# and where it names a file or a directory, that one existing -- under $FIXTURES
+# for a fixture the
+# suite builds, so that a path cannot send a check's own writes elsewhere.
+# GH-144.sh, run alone before this, made `/pr-base` in the root of the disk
+# out of an empty $ENV_REPOS. A missing input stops the run, naming the file
+# and the input, before the file has made anything.
+needs() {  # needs <input>... -- each shared input the calling file reads: built once if it is built, and held
+  local nd_name nd_file=${BASH_SOURCE[1]##*/}
+  for nd_name; do
+    input_build "$nd_name"
+    input_held "$nd_file" "$nd_name"
+  done
+}
+unbuilt() {  # unbuilt <builder> -- true the first time it is asked, and marks it built
+  [[ $SUITE_BUILT != *" $1 "* ]] && SUITE_BUILT+="$1 "
+}
+input_build() {  # input_build <input> -- build what gives it, where a builder does, once a run
+  case $1 in
+    WT_STALE|WT_GONE|WT_FRESH|WT_WORK|LIFE|LIFE_LINK) unbuilt build_lifecycle && build_lifecycle ;;
+    SECTION) unbuilt build_rules_section && build_rules_section ;;
+    LEFT_OPEN) unbuilt build_left_open && build_left_open ;;
+    REPORT_HEADER) unbuilt build_report_header && build_report_header ;;
+    SELF_PARAGRAPH) unbuilt build_self_paragraph && build_self_paragraph ;;
+    SELF_WHOLE_HEADER) unbuilt build_self_header && build_self_header ;;
+    HK|HK_PLUGIN|HK_BIN|HK_PRS_R|HK_PRS_BASE) unbuilt build_housekeeping && build_housekeeping ;;
+    WITH_JQ_BIN|NO_JQ_BIN) unbuilt build_farm && build_farm ;;
+    ENV_NO_GIT_BIN|ENV_NO_GH_BIN) unbuilt build_env_bins && build_env_bins ;;
+    ENV_REPOS|ENV_NOREPO|ENV_PLAIN|ENV_DETACHED|ENV_NO_ORIGIN|ENV_DEV_NONE|ENV_DEV_TWO)
+      unbuilt build_env_repos && build_env_repos ;;
+    ENV_REPORT_COPY) unbuilt build_report_copy && build_report_copy ;;
+    ENV_OFFLINE_REPORT) unbuilt build_offline_report && build_offline_report ;;
+    ENV_GUARD_HOME) unbuilt build_env_guard_home && build_env_guard_home ;;
+    LIB_LONG) unbuilt build_long_line && build_long_line ;;
+    MUT_ROWS) unbuilt build_mut_rows && build_mut_rows ;;
+    MUT_LIST) unbuilt build_mut_list && build_mut_list ;;
+  esac
+  return 0
+}
+# WHAT EACH INPUT IS, and so what it is held to. A name that is on no line here
+# is refused: a `needs` misspelt would otherwise hold nothing.
+input_held() {  # input_held <file> <input>... -- each is there, or the run stops
+  local ih_file=$1 ih_name ih_kind ih_value ih_why
+  shift
+  for ih_name; do
+    case $ih_name in
+      XH_HOOKS|STDERR_WRITE|FARM_STUB_SAYS|GE|LIB_CONSUMERS|DEV_DERIVATION|CANONICAL_DIR|PAIRING|ARGUMENT|POINTER|LEFT_OPEN|MUT_ROWS|MUT_LIST)
+        ih_kind=value ;;
+      SETTINGS|MUT) ih_kind=file ;;
+      SUITE_HOME) ih_kind=set ;;  # the caller's HOME, put back as it was: empty and no directory are both it
+      ON_MAIN|ON_DEV|PUSH_WT) ih_kind=fixture-dir ;;  # the driver's own, held for cap_dir
+      REAL_GIT) ih_kind=program ;;
+      SECTION|REPORT_HEADER|SELF_PARAGRAPH|SELF_WHOLE_HEADER|HK_PRS_R|HK_PRS_BASE|LIB_LONG|ENV_OFFLINE_REPORT)
+        ih_kind=fixture-file ;;
+      WT_STALE|WT_GONE|WT_FRESH|WT_WORK|LIFE|LIFE_LINK|HK|HK_PLUGIN|HK_BIN|WITH_JQ_BIN|NO_JQ_BIN|ENV_NO_GIT_BIN|ENV_NO_GH_BIN|ENV_REPOS|ENV_NOREPO|ENV_PLAIN|ENV_DETACHED|ENV_NO_ORIGIN|ENV_DEV_NONE|ENV_DEV_TWO|ENV_REPORT_COPY|ENV_GUARD_HOME)
+        ih_kind=fixture-dir ;;
+      *) input_missing "$ih_file" "$ih_name" 'is not a shared input this suite knows' ;;
+    esac
+    ih_value=${!ih_name-}
+    ih_why=
+    if [[ -z ${!ih_name+set} ]]; then ih_why='is not set'
+    elif [[ -z $ih_value && $ih_kind != set ]]; then ih_why='is empty'
+    else
+      case $ih_kind in
+        fixture-*) [[ $ih_value == "$FIXTURES"/* ]] || ih_why="is not under the fixtures directory: $ih_value" ;;
+      esac
+      if [[ -z $ih_why ]]; then
+        case $ih_kind in
+          *file) [[ -f $ih_value ]] || ih_why="names no file: $ih_value" ;;
+          *dir) [[ -d $ih_value ]] || ih_why="names no directory: $ih_value" ;;
+          program) [[ -f $ih_value && -x $ih_value ]] || ih_why="names no program: $ih_value" ;;
+        esac
+      fi
+    fi
+    [[ -z $ih_why ]] || input_missing "$ih_file" "$ih_name" "$ih_why"
+  done
+}
+# FROM A SUBSHELL TOO. `cap_dir` and `arms` are called inside $( ), where an
+# `exit` ends the substitution and the run goes on with an empty value -- and a
+# `cd ""` succeeds. So a subshell signals the suite's shell first, which runs
+# its EXIT trap and leaves.
+input_missing() {  # input_missing <file> <input> <why> -- say so, and stop the run
+  # The suite's own stderr, whatever the caller redirected.
+  printf 'check-hooks.sh: %s needs %s, which %s; the run stops here\n' "$1" "$2" "$3" >&"${SUITE_ERR_FD:-2}"
+  [[ $BASHPID == "$$" ]] || kill -s TERM "$$"
+  exit 1
+}
+
+# THE RECORD OF EACH CHECK FILE (AG-310), written when the run was started with
+# CHECK_HOOKS_RECORD: under that directory, a directory per file sourced, with
+# the ledger rows it added (`results`), the declarations it made (`declared`,
+# as $SUITE_DECLARED holds them) and its pins (`pins`), and a line of `files`,
+# in the order they ran. `source_checks` takes the slice around each file, so
+# what is recorded is what the run recorded, and a joiner can concatenate the
+# slices back. A file that ends the run has no slice, and the run no `status`.
+record_before() {  # record_before -- note where each record stands, before a file is sourced
+  [ -n "${SUITE_RECORD-}" ] && [ "$BASHPID" = "$$" ] || return 0
+  SUITE_REC_LEDGER=$(wc -l < "$LEDGER")
+  SUITE_REC_DECLARED=$(wc -c < "$SUITE_DECLARED_AT_HEAD")
+  SUITE_REC_PINNED=$(wc -l < "$SUITE_PINNED_AT_HEAD")
+}
+record_after() {  # record_after <file> -- write what the records gained while it was sourced
+  [ -n "${SUITE_RECORD-}" ] && [ "$BASHPID" = "$$" ] || return 0
+  local ra_dir=$SUITE_RECORD/$1
+  mkdir -p -- "$ra_dir" \
+    && tail -n "+$(( SUITE_REC_LEDGER + 1 ))" -- "$LEDGER" > "$ra_dir/results" \
+    && tail -c "+$(( SUITE_REC_DECLARED + 1 ))" -- "$SUITE_DECLARED_AT_HEAD" > "$ra_dir/declared" \
+    && tail -n "+$(( SUITE_REC_PINNED + 1 ))" -- "$SUITE_PINNED_AT_HEAD" > "$ra_dir/pins" \
+    && printf '%s\n' "$1" >> "$SUITE_RECORD/files" || {
+    echo "the record of $1 could not be written under $SUITE_RECORD; the run stops here" >&2
+    exit 1
+  }
+}
+
+# `set -u` WHILE A CHOSEN ISSUE FILE RUNS IN A PARTIAL RUN (AG-310), so that a
+# variable the file reads and nothing gave it is heard of even where every
+# result came out green: GH-174.sh, GH-181.sh and AG-284.sh ran to their last
+# line in spite of one. What the file wrote to stderr is kept, passed on, and
+# searched for bash's own message; a subshell that met one ended alone, and
+# this shell goes on. In this shell it ends the run, and the EXIT trap passes
+# on what was kept. The unsplit file and the end-of-run file do not run so.
+#
+# WHAT IT DOES NOT SEE, named. A variable that is set but empty; one read with
+# a default, `${X:-}`; a file missing on disk whose error is discarded; a
+# message the code itself discards or captures; and what a child process reads.
+strict_after() {  # strict_after <file> -- pass on what it wrote to stderr, and fail on an unbound variable
+  local sa_found
+  cat -- "$SUITE_STRICT_ERR" >&2
+  sa_found=$(awk -v tail=": $SUITE_UNBOUND" 'substr($0, length($0) - length(tail) + 1) == tail' "$SUITE_STRICT_ERR") \
+    || sa_found='and what it wrote to stderr could not be searched'
+  SUITE_STRICT_FILE=
+  [ -n "$sa_found" ] || return 0
+  REQ=AG-310.3
+  fail static '%s read a variable that nothing had set, which a file run alone does not get from another:\n%s' \
+    "$1" "$sa_found"
+  REQ=
+}
+
+# A COPY OF THE DRIVER AND WHAT IT LOADS, with no check file under checks/ but
+# the library, for a fixture to put stubs there (AG-309's, here since AG-310's
+# issue file became its second caller). A run of it costs the driver's prelude.
+suite_copy() {  # suite_copy <folder> -- the driver, library, lib/ and fixtures/, in a folder made anew
+  rm -rf -- "$1"
+  mkdir -p "$1/checks"
+  cp -- "${SUITE_FILES[0]}" "$1/" \
+    && cp -R -- "$SUITE_DIR/lib" "$SUITE_DIR/fixtures" "$1/" \
+    && cp -- "$SUITE_DIR/checks/library.sh" "$1/checks/" || {
+    echo "the driver was not copied into $1; the checks against that copy prove nothing" >&2
+    exit 1
+  }
+}
+
+# The two byte-counted fixtures `build_long_line` shares with the #96 section.
+cap_pad() {  # cap_pad <bytes> -- that many a's
+  head -c "$1" /dev/zero | tr '\0' a
+}
+cap_line() {  # cap_line <bytes> [tail] -- `echo git `, padding, tail: exactly <bytes> bytes
+  printf 'echo git %s%s' "$(cap_pad $(( $1 - 9 - $(printf '%s' "${2:-}" | wc -c) )))" "${2:-}"
+}
+
+# A SCANNER OF SHELL TEXT, as awk functions, shared by `lib_callers` in the
+# unsplit file (#204) and the derivation of AG-310's issue file, which read the
+# suite's own text. `code(line)` returns the line with quoted text and heredoc
+# openers blanked and the comment cut off, column for column, and keeps the
+# quote, `$( )`, arithmetic and heredoc state across lines; `in_body(line)`
+# says whether the line is a heredoc's, and sets `body_quoted` where its
+# delimiter was quoted, so that nothing in it expands. It followed single,
+# double and $'...' quotes and a `$( )` inside double quotes as `lib_callers`
+# wrote it; since AG-310 it also reads no `<<` inside `(( ))` as a heredoc,
+# takes a heredoc's delimiter as the whole word, `R181_EOF` and not `R`, and
+# reads `<<\X` as quoted. A caller asks `scan_open()` at the end of a file: a
+# file that ends inside anything was not read as bash reads it.
+#
+# WHAT IT DOES NOT READ, as before: a `case` arm's `)` inside a `$( )` closes it
+# early, and a delimiter quoted in part, `<<E'O'F`, is read up to the quote.
+shell_scan_awk() {  # shell_scan_awk -- the awk functions, for `awk "$(shell_scan_awk)"'...'`
+  cat <<'AWK'
+    function top() { return substr(st, length(st), 1) }
+    function push(c) { st = st c }
+    function pop() { if (length(st) > 1) st = substr(st, 1, length(st) - 1) }
+    function scan_reset() { st = "C"; npend = 0; inhd = 0; body_quoted = 0 }
+    function scan_open() { return inhd ? "a heredoc" : top() == "M" ? "arithmetic" : st != "C" ? "a quote" : "" }
+    function in_body(l,   cand) {
+      if (!inhd) return 0
+      cand = l; if (hstrip[inhd]) sub(/^\t+/, "", cand)
+      body_quoted = hquoted[inhd]
+      if (cand == hterm[inhd]) { inhd = (inhd < npend) ? inhd + 1 : 0; if (!inhd) npend = 0 }
+      return 1
+    }
+    function code(raw,   out, i, n, c, t, rest, m, q) {
+      out = ""; n = length(raw); i = 1
+      while (i <= n) {
+        c = substr(raw, i, 1); t = top()
+        if (t == "S") { if (c == "'") pop(); out = out " "; i++; continue }
+        if (t == "A") {
+          if (c == "\\") { out = out "  "; i += 2; continue }
+          if (c == "'") pop(); out = out " "; i++; continue
+        }
+        if (t == "D") {
+          if (c == "\\") { out = out "  "; i += 2; continue }
+          if (c == "\"") { pop(); out = out " "; i++; continue }
+          if (substr(raw, i, 2) == "$(" && substr(raw, i, 3) != "$((") { push("P"); out = out "$("; i += 2; continue }
+          out = out " "; i++; continue
+        }
+        if (c == "\\") { out = out "  "; i += 2; continue }
+        if (substr(raw, i, 2) == "$'") { push("A"); out = out "  "; i += 2; continue }
+        if (c == "'") { push("S"); out = out " "; i++; continue }
+        if (c == "\"") { push("D"); out = out " "; i++; continue }
+        # ARITHMETIC, where `<<` shifts: two levels, closed by the two `)`.
+        if (substr(raw, i, 3) == "$((") { push("M"); push("M"); out = out "$(("; i += 3; continue }
+        if (t != "M" && substr(raw, i, 2) == "((" && (i == 1 || substr(raw, i - 1, 1) ~ /[ \t;|&!]/)) {
+          push("M"); push("M"); out = out "(("; i += 2; continue }
+        if (t == "M") {
+          if (substr(raw, i, 2) == "$(") { push("P"); out = out "$("; i += 2; continue }
+          if (c == "(") push("M")
+          if (c == ")") pop()
+          out = out c; i++; continue
+        }
+        if (c == "#" && (i == 1 || substr(raw, i - 1, 1) ~ /[ \t;(|&]/)) break
+        if (substr(raw, i, 2) == "$(") { push("P"); out = out "$("; i += 2; continue }
+        if (c == "(" && t == "P") { push("P"); out = out c; i++; continue }
+        if (c == ")" && t == "P") { pop(); out = out c; i++; continue }
+        if (substr(raw, i, 3) == "<<<") { out = out "<<<"; i += 3; continue }
+        if (substr(raw, i, 2) == "<<") {
+          rest = substr(raw, i + 2)
+          q = 0
+          if (match(rest, /^-?[ \t]*'[^']*'/) || match(rest, /^-?[ \t]*"[^"]*"/)) q = 1
+          else if (match(rest, /^-?[ \t]*\\?[A-Za-z_][^ \t;&|<>()'"\\`]*/)) q = 0
+          else RLENGTH = 0
+          if (RLENGTH > 0) {
+            m = substr(rest, 1, RLENGTH)
+            hstrip[++npend] = (substr(m, 1, 1) == "-")
+            sub(/^-?[ \t]*/, "", m)
+            if (substr(m, 1, 1) == "\\") { q = 1; m = substr(m, 2) }
+            else if (q) m = substr(m, 2, length(m) - 2)
+            hterm[npend] = m; hquoted[npend] = q
+            out = out sprintf("%" (RLENGTH + 2) "s", ""); i += RLENGTH + 2; continue
+          }
+        }
+        out = out c; i++
+      }
+      if (npend && !inhd) inhd = 1
+      return out
+    }
+AWK
+}
+
+# --- the builders of the shared inputs -----------------------------------------
+# Each is the text that built its fixture in the unsplit file, moved, with its
+# comments. `input_build` calls each at most once in a run. None records a
+# result, changes the working directory or sets an option.
+# The lifecycle repository of the no-work-on-stale-branch.sh checks.
+build_lifecycle() {
+  LIFE="$FIXTURES/lifecycle"
+  git init -q -b main "$LIFE"
+  GL="git -C $LIFE -c user.email=checks@example.invalid -c user.name=checks"
+  # A remote named origin has to exist for git to resolve an upstream at all --
+  # without one, `%(upstream:track)` is empty rather than `[gone]` and the first
+  # detector cannot fire. Nothing here ever reaches the URL; the fetch refspec it
+  # brings is what maps refs/heads/x to refs/remotes/origin/x.
+  $GL remote add origin "$FIXTURES/unreachable-remote.git"
+  $GL commit -q --allow-empty -m base
+  LIFE_BASE=$($GL rev-parse HEAD)
+  $GL commit -q --allow-empty -m advance
+  LIFE_TIP=$($GL rev-parse HEAD)
+  # The active dev branch, one commit ahead of base. Two decoys stand beside it:
+  # origin/dev-foo would win a lexical sort of the glob, and origin/dev-4 would
+  # win one against dev-05 unless the sort is a version sort.
+  $GL update-ref refs/remotes/origin/dev-05 "$LIFE_TIP"
+  $GL update-ref refs/remotes/origin/dev-foo "$LIFE_BASE"
+  $GL update-ref refs/remotes/origin/dev-4 "$LIFE_BASE"
+  # A local dev-05 at the same commit, which is the state a checkout-and-pull
+  # leaves. Without it the short-spelling and refs/heads/ catch-up checks below
+  # were green for the wrong reason: the hook compared two strings against a ref
+  # that did not exist here at all, and `git merge dev-05` run for real in this
+  # fixture fails in git. The sibling fixtures hold the other two states.
+  $GL branch dev-05 "$LIFE_TIP"
+
+  # ahead == 0, behind == 1. The fallback detector's case, and nothing else: this
+  # branch has no upstream configured, so `[gone]` cannot be what refuses it.
+  $GL branch stale-branch "$LIFE_BASE"
+  $GL worktree add -q "$LIFE/wt-stale" stale-branch
+
+  # upstream configured, remote-tracking ref absent -- what a pruning fetch leaves
+  # behind after delete_branch_on_merge removes the branch. Placed at the dev tip
+  # so ahead == 0 and behind == 0: the fallback cannot fire here, and a refusal is
+  # the gone detector's alone.
+  $GL branch gone-branch "$LIFE_TIP"
+  $GL config -f "$LIFE/.git/config" branch.gone-branch.remote origin
+  $GL config -f "$LIFE/.git/config" branch.gone-branch.merge refs/heads/gone-branch
+  $GL worktree add -q "$LIFE/wt-gone" gone-branch
+
+  # A fresh worktree branch at the dev tip: ahead == 0, behind == 0.
+  $GL branch fresh-branch "$LIFE_TIP"
+  $GL worktree add -q "$LIFE/wt-fresh" fresh-branch
+
+  # A worktree branch carrying work of its own: ahead == 1.
+  $GL branch work-branch "$LIFE_TIP"
+  $GL worktree add -q "$LIFE/wt-work" work-branch
+  git -C "$LIFE/wt-work" -c user.email=checks@example.invalid -c user.name=checks \
+    commit -q --allow-empty -m own
+
+  # The main checkout is moved to the same commit as the stale worktree branch, so
+  # the two differ in exactly one thing: where the command runs. An identical
+  # command is BLOCK in one and ALLOW in the other, which is the keying claim
+  # stated as a check rather than as a sentence in a header.
+  $GL update-ref refs/heads/main "$LIFE_BASE"
+
+  WT_STALE="$LIFE/wt-stale"
+  WT_GONE="$LIFE/wt-gone"
+  WT_FRESH="$LIFE/wt-fresh"
+  WT_WORK="$LIFE/wt-work"
+  # Two levels below the root of the main checkout and of the stale worktree, for
+  # issue #94: below the root is where git stops printing --git-dir and
+  # --git-common-dir in the same form.
+  mkdir -p "$LIFE/src/deep" "$WT_STALE/src/deep"
+  LIFE_LINK="$FIXTURES/lifecycle-link"
+  ln -s "$LIFE" "$LIFE_LINK"
+
+  [ -d "$WT_STALE" ] && [ -d "$WT_GONE" ] && [ -d "$WT_WORK" ] && [ -d "$WT_FRESH" ] \
+    && [ -d "$LIFE/src/deep" ] && [ -d "$WT_STALE/src/deep" ] && [ -d "$LIFE_LINK/src/deep" ] \
+    && [ -d "$LIFE_LINK/wt-stale/src/deep" ] || {
+    echo "the lifecycle worktrees were not created; every check below would pass without running the hook" >&2
+    exit 1
+  }
+}
+# docs/agent-rules.md from its title, which the boundary checks read.
+build_rules_section() {
+  AGENT_RULES="$SUITE_DIR/../docs/agent-rules.md"
+  SECTION="$FIXTURES/boundary-section.md"
+  # The whole document, from its title: every section of it is about the
+  # boundary. awk from the title rather than a copy, so a renamed title is an
+  # empty extraction and a red row below, not a silent read of whatever is there.
+  awk '/^# What an unattended agent may do to a repository$/ {f=1} f' \
+    "$AGENT_RULES" > "$SECTION"
+}
+# Its "Deliberately left open" list.
+build_left_open() {
+  needs SECTION
+  LEFT_OPEN=$(awk '/^## Deliberately left open$/ {f=1; print; next} f && /^## / {exit} f' "$SECTION")
+}
+# report-stale-branches.sh's header.
+build_report_header() {
+  REPORT_HEADER="$FIXTURES/report-header.txt"
+  awk 'NR == 1 { next } /^#/ { print; next } { exit }' \
+      "$HOOKS/report-stale-branches.sh" > "$REPORT_HEADER"
+}
+# The plugin layout, repositories and stand-in gh of the housekeeping checks.
+build_housekeeping() {
+  # The generator and the real report are copied into a plugin layout of their
+  # own, outside every fixture repository, as the plugin installs them (AG-1.7):
+  # the generator is handed the repository as CLAUDE_PROJECT_DIR and run from /.
+  # The repository's origin is a bare repository beside it, as the #100 section
+  # does. gh is a
+  # stand-in answering the report's read and the generator's read from separate
+  # files, dispatched on the fields asked for. The --jq filters are not run by it
+  # and are pinned as literals at the end.
+  HK_GEN="$SUITE_DIR/../skills/housekeeping/housekeeping-commands.sh"
+  HK_PLUGIN="$FIXTURES/hk-plugin"
+  mkdir -p "$HK_PLUGIN/hooks" "$HK_PLUGIN/skills/housekeeping"
+  cp "$HOOKS/report-stale-branches.sh" "$HK_PLUGIN/hooks/"
+  cp "$HK_GEN" "$HK_PLUGIN/skills/housekeeping/"
+  HK="$FIXTURES/hk"
+  HK_ORIGIN="$FIXTURES/hk-origin.git"
+  HK_BIN="$FIXTURES/hk-bin"
+  HK_DIR="$FIXTURES/hk worktrees"
+  mkdir -p "$HK_BIN" "$HK_DIR"
+  git init -q -b main "$HK"
+  HG="git -C $HK -c user.email=checks@example.invalid -c user.name=checks"
+  $HG commit -q --allow-empty -m base
+  HK_BASE=$($HG rev-parse HEAD)
+  hk_commit() { $HG commit-tree -p "$2" -m "$1" "$HK_BASE^{tree}"; }
+  # dev-02, dev-03 and dev-05 are in main; dev-01 and dev-04 each carry a commit
+  # main does not. dev-04 is cut from dev-03, as each dev branch is cut after the
+  # one before it merged: the plan's `git branch -d dev-03` runs from a checkout
+  # standing on dev-04, and `-d` refuses a branch its HEAD does not contain.
+  HK_DEV01=$(hk_commit dev-01 "$HK_BASE")
+  HK_DEV02=$(hk_commit dev-02 "$HK_BASE")
+  HK_DEV03=$(hk_commit dev-03 "$HK_BASE")
+  HK_DEV04=$(hk_commit dev-04 "$HK_DEV03")
+  HK_DEV05=$(hk_commit dev-05 "$HK_BASE")
+  HK_MAIN=$($HG commit-tree -p "$HK_BASE" -p "$HK_DEV02" -p "$HK_DEV03" -p "$HK_DEV05" \
+    -m "merge dev-02, dev-03 and dev-05" "$HK_BASE^{tree}")
+  $HG update-ref refs/heads/main "$HK_MAIN"
+  $HG branch dev-01 "$HK_DEV01"
+  $HG branch dev-02 "$HK_DEV02"
+  $HG branch dev-03 "$HK_DEV03"
+  $HG branch dev-04 "$HK_DEV04"
+  $HG branch dev-05 "$HK_DEV05"
+  for b in hk-merged hk-dirty hk-broken hk-live hk-plain hk-gone hk-gone-unclassified \
+      hk-gone-open hk-closed; do
+    $HG branch "$b" "$HK_BASE"
+  done
+  git clone -q --bare "$HK" "$HK_ORIGIN"
+  $HG remote add origin "$HK_ORIGIN"
+  $HG fetch -q origin
+  # The main checkout stands on dev-04, the shape of the #126 repro.
+  $HG checkout -q dev-04
+  for b in hk-merged hk-dirty hk-broken hk-live hk-gone hk-gone-unclassified hk-gone-open dev-02; do
+    $HG worktree add -q "$HK_DIR/$b" "$b"
+  done
+  $HG worktree add -q --detach "$HK_DIR/detached" "$HK_BASE"
+  for d in hk-merged hk-dirty hk-broken hk-live hk-gone hk-gone-unclassified hk-gone-open \
+      dev-02 detached; do
+    need_worktree "$HK_DIR/$d" "housekeeping $d"
+  done
+  HK_DIR=$(cd -P "$HK_DIR" && pwd)
+  # Paths as the generator prints them: %q, and the only character in these that
+  # it escapes is the space.
+  HK_Q=${HK_DIR// /\\ }
+  touch "$HK_DIR/hk-dirty/untracked"
+  # A worktree whose status cannot be read: its .git file points nowhere, so
+  # `git -C <it> status` fails, and empty output from a failed read is not a clean
+  # tree. The first version read it as one.
+  echo 'gitdir: /nonexistent/hk-broken' > "$HK_DIR/hk-broken/.git"
+  # Live: this suite's own process and its real start time. Stale: the same pid
+  # with a start time it never had, which is a pid handed to something else; and a
+  # pid above any pid_max, which is a process that is gone.
+  HK_SELF_START=$(awk '{ sub(/^.*\) /, ""); print $20 }' "/proc/$$/stat" 2>/dev/null)
+  $HG worktree lock --reason "claude session live (pid $$ start $HK_SELF_START)" "$HK_DIR/hk-live"
+  $HG worktree lock --reason "claude session reused (pid $$ start 1)" "$HK_DIR/hk-merged"
+  # hk-gone-open is the case the report cannot help with: a branch with an open
+  # pull request is clear, so the report never names it, and only the generator's
+  # own test for a branch keeps its worktree's lock. A mutation that dropped that
+  # test passed the suite until this row was added; the unclassified row is named
+  # by the report and skipped before the test is reached.
+  for d in hk-gone hk-gone-unclassified hk-gone-open detached; do
+    $HG worktree lock --reason "claude session gone (pid 4194399 start 1)" "$HK_DIR/$d"
+    rm -rf "${HK_DIR:?}/$d"
+  done
+
+  cat > "$HK_BIN/gh" <<'GH'
+#!/bin/bash
+# The settings as required; the report's pull request read from HK_PRS_REPORT
+# and the generator's from HK_PRS_GEN, told apart by the one field only the
+# generator asks for. An unset file is a failed read.
+case "$1" in
+  api) printf 'false\tfalse\ttrue\n' ;;
+  pr)
+    case "$*" in
+      *baseRefName*) [ -n "$HK_PRS_GEN" ] && cat "$HK_PRS_GEN" ;;
+      *)             [ -n "$HK_PRS_REPORT" ] && cat "$HK_PRS_REPORT" ;;
+    esac ;;
+  *) exit 1 ;;
+esac
+GH
+  chmod +x "$HK_BIN/gh"
+  # The report's columns: head, state, number, head commit.
+  HK_PRS_R="$FIXTURES/hk-prs-report.tsv"
+  printf '%s\t%s\t%s\t%s\n' \
+    hk-merged MERGED 1 "$HK_BASE" \
+    hk-dirty MERGED 2 "$HK_BASE" \
+    hk-live MERGED 3 "$HK_BASE" \
+    hk-plain MERGED 4 "$HK_BASE" \
+    hk-gone MERGED 5 "$HK_BASE" \
+    hk-closed CLOSED 6 "$HK_BASE" \
+    hk-broken MERGED 11 "$HK_BASE" \
+    hk-gone-open OPEN 13 "$HK_BASE" > "$HK_PRS_R"
+  # The generator's columns: number, head, base, state. dev-04 is the #126 repro:
+  # its pull request into main open, and another open against it. dev-01's merged,
+  # and it carries a commit since that main does not have. dev-02 and dev-03 are
+  # merged and contained; dev-02 alone is checked out somewhere.
+  HK_PRS_BASE="$FIXTURES/hk-prs-gen-base.tsv"
+  printf '%s\t%s\t%s\t%s\n' \
+    12 dev-01 main MERGED \
+    7 dev-02 main MERGED \
+    8 dev-03 main MERGED \
+    9 dev-04 main OPEN \
+    10 hk-on-dev-04 dev-04 OPEN > "$HK_PRS_BASE"
+  HK_PRS_HELD="$FIXTURES/hk-prs-gen-held.tsv"
+  HK_PRS_DUE="$FIXTURES/hk-prs-gen-due.tsv"
+  cp "$HK_PRS_BASE" "$HK_PRS_HELD"
+  printf '20\tdev-05\tmain\tMERGED\n21\thk-in-flight\tdev-05\tOPEN\n' >> "$HK_PRS_HELD"
+  cp "$HK_PRS_BASE" "$HK_PRS_DUE"
+  printf '20\tdev-05\tmain\tMERGED\n' >> "$HK_PRS_DUE"
+}
+# The first paragraph of this suite's header.
+build_self_paragraph() {
+  SELF_PARAGRAPH="$FIXTURES/check-hooks-first-paragraph.txt"
+  first_comment_block "$SUITE_TEXT" > "$SELF_PARAGRAPH"
+}
+# The whole of this suite's header.
+build_self_header() {
+  SELF_WHOLE_HEADER="$FIXTURES/check-hooks-header.txt"
+  awk 'NR == 1 { next } /^#/ { print; next } { exit }' "$SUITE_TEXT" > "$SELF_WHOLE_HEADER"
+}
+# The PATH of symlinks, and its twin without jq.
+build_farm() {
+  # jq off PATH, built here rather than assumed about the machine: a directory of
+  # symlinks to every executable on this suite's own PATH -- plus a `gh`, which GH
+  # IN THE FARM below synthesises if the host gave none -- and a copy of it with
+  # jq removed. Every tool, not the ones a hook is known to call today -- a list of
+  # those would be a claim, and the next hook to call a new tool would refuse
+  # without jq for a reason no check names.
+  #
+  # The with-jq twin is the control that makes the other one evidence. A hook that
+  # refuses under the jq-less PATH might be refusing because the fixture is broken
+  # -- a tool missing, a link dangling -- and that refusal would read as the fix. So
+  # every jq-less BLOCK below stands beside the same payload under the twin, which
+  # must ALLOW, and the guard asserts the two directories differ by jq and nothing
+  # else.
+  WITH_JQ_BIN="$FIXTURES/path-with-jq"
+  NO_JQ_BIN="$FIXTURES/path-without-jq"
+  mkdir -p "$WITH_JQ_BIN"
+  IFS=: read -ra SUITE_PATH_DIRS <<< "$PATH"
+  for d in "${SUITE_PATH_DIRS[@]}"; do
+    [ -d "$d" ] || continue
+    # ln -t without -f keeps the first of two same-named tools, which is the one
+    # PATH lookup would have found; the "File exists" for the second is expected.
+    find "$d" -maxdepth 1 \( -type f -o -type l \) -perm -u+x \
+      -exec ln -s -t "$WITH_JQ_BIN" {} + 2>/dev/null
+  done
+
+  farm_stub_gh "$WITH_JQ_BIN" || {
+    echo "no gh could be synthesised into the symlink farm; the #108 fixtures below prove nothing" >&2
+    exit 1
+  }
+
+  cp -a "$WITH_JQ_BIN" "$NO_JQ_BIN"
+  rm -f "$NO_JQ_BIN/jq"
+  # Whether each farm holds a `jq` is asked of the directory, through `farm_has`,
+  # and never of the calling shell, for the reason GH IN THE FARM gives: a `jq`
+  # function exported by the invoker's profile resolves ahead of PATH, under the
+  # jq-less PATH too, and this guard read it as a `jq` the copy still held and
+  # aborted the whole run on that host (#174). The issue file of #174 drives this
+  # guard's text under a shell that defines `jq`.
+  farm_has "$WITH_JQ_BIN" jq \
+    && ! farm_has "$NO_JQ_BIN" jq \
+    && [ "$(diff <(ls -A "$WITH_JQ_BIN") <(ls -A "$NO_JQ_BIN") | grep -c '^[<>]')" = 1 ] \
+    && [ "$(diff <(ls -A "$WITH_JQ_BIN") <(ls -A "$NO_JQ_BIN") | grep '^[<>]')" = '< jq' ] || {
+    echo "the jq-less PATH fixture is not the with-jq one minus jq; the checks using it prove nothing" >&2
+    exit 1
+  }
+}
+# The farm without git, and without gh.
+build_env_bins() {
+  needs WITH_JQ_BIN
+  ENV_NO_GIT_BIN="$FIXTURES/path-without-git"
+  ENV_NO_GH_BIN="$FIXTURES/path-without-gh"
+  cp -a "$WITH_JQ_BIN" "$ENV_NO_GIT_BIN"
+  cp -a "$WITH_JQ_BIN" "$ENV_NO_GH_BIN"
+  rm -f "$ENV_NO_GIT_BIN/git"
+  rm -f "$ENV_NO_GH_BIN/gh"
+  # The same guard #95 puts on its jq-less twin, for the same reason: a hook that
+  # refuses under one of these might be refusing because the fixture is broken, and
+  # that refusal would read as the property being checked. What has to be true is
+  # that the tool cannot be found under $dir, and that $dir is otherwise the farm.
+  #
+  # HOW IT GOT THAT WAY USED TO DEPEND ON THE MACHINE, and no longer does. With the
+  # tool installed, the farm holds it, `rm` took it out, and the two directories
+  # differ by exactly that one name. WITHOUT it, the farm never held it, `rm -f`
+  # removed nothing, and the two were identical -- so the first version of this
+  # guard, demanding a one-name difference, aborted the whole suite on any machine
+  # with no `gh`, at this section, skipping every section below it including #104's
+  # coverage derivations. That is a dependence on the invoker's machine, which is
+  # the one thing #103's Q21 and this section's own preamble say there must not be,
+  # and the abort blamed the fixture for what was true of the machine. Found by
+  # Bertan's review of PR #150; reproduced by building a farm with no `gh` in it.
+  #
+  # The fix that answered that review tolerated the no-difference copy instead, and
+  # said so in a paragraph here. It ran everywhere, and it paid for that in the one
+  # currency this section deals in: on a machine with no `gh` the `gh`-less
+  # environment WAS the ordinary environment, so the GH-108.6 checks below asserted
+  # their verdicts twice rather than once and were evidence about `gh` on no such
+  # machine. #155 took the tolerance back out by removing what it tolerated. The
+  # farm is given a `gh` where it is built -- the host's, or a stub -- so the
+  # difference here is one name on every machine and this guard requires it
+  # unconditionally.
+  #
+  # WHICH TOOL MAY BE SYNTHESISED AND WHICH MAY NOT is argued in full where the stub
+  # is made, under GH IN THE FARM in the #95 section above; the short of it is that
+  # `gh` is a dependency of no hook, so a name is all the fixture wants of it, while
+  # `git` is a dependency of this suite, so a farm with no `git` is a machine this
+  # suite cannot run on and a fake one would answer the questions the hooks are
+  # judged on. `report-stale-branches.sh` is the only file in .claude/hooks/ that
+  # calls `gh` at all, and it degrades to `no gh on PATH` by design, which GH-108.10
+  # drives. The loop below is written for both tools because the RULE is the same --
+  # the farm minus exactly this one name -- and not because `git` could be stubbed
+  # to satisfy it.
+  for pair in "git:$ENV_NO_GIT_BIN" "gh:$ENV_NO_GH_BIN"; do
+    tool=${pair%%:*}; dir=${pair#*:}
+    # Asked separately from the difference below, because the two have different
+    # causes and one message for both would misname either: a farm holding no `git`
+    # is a machine without git, and a farm holding no `gh` is a stub that was not
+    # made. Neither is the fixture being the wrong shape, which is what the second
+    # message says.
+    farm_has "$WITH_JQ_BIN" "$tool" || {
+      echo "the symlink farm holds no $tool at all, so the $tool-less fixture is not it minus one name; the checks using it prove nothing" >&2
+      exit 1
+    }
+    ! farm_has "$dir" "$tool" \
+      && [ "$(diff <(ls -A "$WITH_JQ_BIN") <(ls -A "$dir") | grep '^[<>]')" = "< $tool" ] || {
+      echo "the $tool-less PATH fixture is not the symlink farm minus $tool; the checks using it prove nothing" >&2
+      exit 1
+    }
+  done
+}
+# The #108 environments a hook can stand in.
+build_env_repos() {
+  needs GE
+  ENV_REPOS="$FIXTURES/env"
+  mkdir -p "$ENV_REPOS"
+  # A directory that is no repository. Nothing is created in it on purpose: the
+  # absence is the fixture.
+  ENV_NOREPO="$ENV_REPOS/not-a-repository"
+  mkdir -p "$ENV_NOREPO"
+  # The control. An ordinary branch, an origin, one commit -- the environment the
+  # other five differ from in one named way each.
+  ENV_PLAIN="$ENV_REPOS/plain"
+  git init -q -b feature-x "$ENV_PLAIN"
+  git -C "$ENV_PLAIN" remote add origin "$FIXTURES/unreachable-remote.git"
+  git -C "$ENV_PLAIN" $GE commit -q --allow-empty -m base
+  # A detached HEAD: two commits, so detaching leaves a real one checked out.
+  ENV_DETACHED="$ENV_REPOS/detached-head"
+  git init -q -b feature-x "$ENV_DETACHED"
+  git -C "$ENV_DETACHED" remote add origin "$FIXTURES/unreachable-remote.git"
+  git -C "$ENV_DETACHED" $GE commit -q --allow-empty -m base
+  git -C "$ENV_DETACHED" $GE commit -q --allow-empty -m second
+  git -C "$ENV_DETACHED" checkout -q --detach HEAD
+  # No remote at all.
+  ENV_NO_ORIGIN="$ENV_REPOS/no-origin"
+  git init -q -b feature-x "$ENV_NO_ORIGIN"
+  git -C "$ENV_NO_ORIGIN" $GE commit -q --allow-empty -m base
+
+  # THE TWO DEV-REF FIXTURES, each a lifecycle repository in the shape the
+  # no-work-on-stale-branch.sh section builds: a stale worktree branch at base and
+  # a merged one whose upstream is gone. They differ from that one in how many
+  # origin/dev-NN refs stand over them -- none, and two -- which is the pair of
+  # cells #103's audit left unpinned.
+  #
+  # In the two-ref fixture dev-05 sits at base and dev-06 at the tip, so the two
+  # refs disagree about the stale branch: against dev-06 it is behind and stale,
+  # against dev-05 it is level and clear. A refusal there is evidence that the
+  # HIGHEST was taken, and the message names which. A fixture with both refs at the
+  # tip would refuse whichever was chosen and would be evidence about neither.
+  # env_lifecycle, which builds each of them, is in the library since the #144
+  # issue file built a third with it.
+  ENV_DEV_NONE="$ENV_REPOS/no-dev-ref"
+  ENV_DEV_TWO="$ENV_REPOS/two-dev-refs"
+  env_lifecycle "$ENV_DEV_NONE"
+  env_lifecycle "$ENV_DEV_TWO" dev-05:base dev-06:tip
+
+  # Each fixture asserted to be the thing its name claims, because every verdict
+  # below is read as evidence about that one difference. An unbuilt worktree or a
+  # HEAD that is still on a branch would leave a column of permits that read as the
+  # hooks abstaining when what abstained was the fixture.
+  [ -d "$ENV_PLAIN/.git" ] && [ -d "$ENV_NO_ORIGIN/.git" ] \
+    && [ ! -e "$ENV_NOREPO/.git" ] \
+    && [ -z "$(git -C "$ENV_DETACHED" branch --show-current)" ] \
+    && [ "$(git -C "$ENV_PLAIN" branch --show-current)" = feature-x ] \
+    && [ -z "$(git -C "$ENV_NO_ORIGIN" remote)" ] \
+    && [ "$(git -C "$ENV_PLAIN" remote)" = origin ] \
+    && [ -z "$(git -C "$ENV_DEV_NONE" for-each-ref --format='%(refname:short)' 'refs/remotes/origin/dev-*')" ] \
+    && [ "$(git -C "$ENV_DEV_TWO" for-each-ref --format='%(refname:short)' 'refs/remotes/origin/dev-*' | sort -V | tr '\n' ' ')" = 'origin/dev-05 origin/dev-06 ' ] \
+    && [ -d "$ENV_DEV_NONE/wt-stale" ] && [ -d "$ENV_DEV_NONE/wt-gone" ] \
+    && [ -d "$ENV_DEV_TWO/wt-stale" ] && [ -d "$ENV_DEV_TWO/wt-gone" ] || {
+    echo "the #108 environment fixtures are not what they claim; every verdict below would be evidence about the fixture" >&2
+    exit 1
+  }
+  # AND THAT THE TWO REFS DISAGREE, asked separately because it is the whole of
+  # what makes a two-ref verdict evidence about WHICH ref was chosen rather than
+  # about there being one. dev-05 stands level with the stale branch and dev-06 one
+  # commit ahead of it, so a hook reading the lower ref calls that branch clear and
+  # one reading the higher calls it stale. With both at the tip the branch is stale
+  # either way, every check below still passes, and the mutation registered against
+  # this fixture -- sort -V | tail -1 replaced by sort | head -1 -- survives.
+  [ "$(git -C "$ENV_DEV_TWO" rev-parse refs/remotes/origin/dev-05)" \
+    = "$(git -C "$ENV_DEV_TWO" rev-parse refs/heads/stale-branch)" ] \
+    && [ "$(git -C "$ENV_DEV_TWO" rev-parse refs/remotes/origin/dev-06)" \
+         != "$(git -C "$ENV_DEV_TWO" rev-parse refs/heads/stale-branch)" ] || {
+    echo "the two dev refs do not disagree about the stale branch, so no verdict below says which was taken" >&2
+    exit 1
+  }
+  # AND THAT THE NO-REF FIXTURE'S STALE BRANCH IS ACTUALLY BEHIND. Its permit is
+  # read as the fallback detector abstaining for want of a dev ref; a branch level
+  # with the tip would be permitted by a hook reading every ref there is, and the
+  # check could not tell the two apart. Asked of the branches rather than of the
+  # refs, because there are no refs over there to ask.
+  [ "$(GIT_DIR="$ENV_DEV_NONE/.git" git rev-list --count refs/heads/stale-branch..refs/heads/gone-branch)" = 1 ] || {
+    echo "the no-dev-ref fixture's stale branch is not one commit behind, so its permit would not be the abstention it is read as" >&2
+    exit 1
+  }
+}
+# A copy of the report in a tree that is not a repository.
+build_report_copy() {
+  needs ENV_REPOS
+  ENV_REPORT_COPY="$ENV_REPOS/report-copy/.claude/hooks"
+  mkdir -p "$ENV_REPORT_COPY"
+  cp "$HOOKS/report-stale-branches.sh" "$ENV_REPORT_COPY/"
+  [ -s "$ENV_REPORT_COPY/report-stale-branches.sh" ] || {
+    echo "the report copy was not made; the checks against it would prove nothing" >&2
+    exit 1
+  }
+}
+# A copy of the report in a repository whose origin is not there.
+build_offline_report() {
+  needs ENV_REPOS GE
+  ENV_OFFLINE="$ENV_REPOS/offline"
+  mkdir -p "$ENV_OFFLINE/.claude/hooks"
+  git init -q -b feature-x "$ENV_OFFLINE"
+  git -C "$ENV_OFFLINE" $GE commit -q --allow-empty -m base
+  git -C "$ENV_OFFLINE" remote add origin "$ENV_REPOS/there-is-no-remote-here.git"
+  cp "$HOOKS/report-stale-branches.sh" "$ENV_OFFLINE/.claude/hooks/"
+  [ -s "$ENV_OFFLINE/.claude/hooks/report-stale-branches.sh" ] \
+    && [ ! -e "$ENV_REPOS/there-is-no-remote-here.git" ] \
+    && [ "$(git -C "$ENV_OFFLINE" remote)" = origin ] || {
+    echo "the offline report fixture is not a repository with an unreachable origin; the checks against it would prove nothing" >&2
+    exit 1
+  }
+  ENV_OFFLINE_REPORT="$ENV_OFFLINE/.claude/hooks/report-stale-branches.sh"
+}
+# A computer where the env guard is set up.
+build_env_guard_home() {
+  ENV_GUARD_HOME="$FIXTURES/env-guard-home"
+  mkdir -p "$ENV_GUARD_HOME/src/app"
+  env -i HOME="$ENV_GUARD_HOME" PATH="$PATH" GIT_CONFIG_NOSYSTEM=1 git -C "$ENV_GUARD_HOME/src/app" init -q
+  printf 'A_SETTING=zz-made-up-suite-value-zz\n' > "$ENV_GUARD_HOME/src/app/.env"
+  env -i HOME="$ENV_GUARD_HOME" PATH="$PATH" GIT_CONFIG_NOSYSTEM=1 \
+    python3 "$HOOKS/env-guard/install.py" --folder "$ENV_GUARD_HOME/src" --apply >/dev/null 2>&1
+  [ -r "$ENV_GUARD_HOME/.agent-guards/settings.json" ] || {
+    echo "the set-up env guard fixture was not installed; the gh guard's rows below would prove nothing" >&2
+    exit 1
+  }
+}
+# One line of 512 KB, for the library timings.
+build_long_line() {
+  LIB_LONG="$FIXTURES/line-512k.txt"
+  { cap_line 524288 '; git push --force origin main'; printf '\n'; } > "$LIB_LONG"
+  cap_guard '512 KB library line' 524289 "$(wc -c < "$LIB_LONG" | tr -d ' ')"
+}
+# mutate-hooks.sh's registry rows.
+build_mut_rows() {
+  MUT_ROWS=$(awk '/^MUTATIONS=\$\(cat <</ { f = 1; next }
+                  f && /^MUTATIONS$/ { exit }
+                  f' "$MUT")
+  [ -n "$MUT_ROWS" ] || {
+    echo "no mutation rows were read out of mutate-hooks.sh; the checks below prove nothing" >&2
+    exit 1
+  }
+}
+# What `mutate-hooks.sh --list` prints.
+build_mut_list() {
+  MUT_LIST_ERR="$FIXTURES/mutate-hooks-list.err"
+  MUT_LIST=$(bash "$MUT" --list 2>"$MUT_LIST_ERR")
+  MUT_LIST_STATUS=$?
+  if [ -z "$MUT_LIST" ] || [ "$MUT_LIST_STATUS" != 0 ]; then
+    echo "mutate-hooks.sh --list exited $MUT_LIST_STATUS and printed $(printf '%s' "$MUT_LIST" | grep -c .) lines, so the #148 checks below prove nothing" >&2
+    sed 's/^/       /' "$MUT_LIST_ERR" >&2
+    exit 1
+  fi
 }

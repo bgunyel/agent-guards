@@ -18,7 +18,8 @@
 # guard whose failure is `exit 1` cannot be driven from inside the run it would
 # end -- but it can be driven from a subshell of that run, where `exit` ends
 # the subshell. So the guard's own lines are taken from the suite text and
-# evaluated inside $( ) against the fixtures the #95 section built -- under a
+# evaluated inside $( ) against the farm of the #95 section, which
+# `build_farm` in the library makes (AG-310) -- under a
 # shell that defines `jq`, in a child bash that imports `jq` exported to it,
 # which is the host's route, and under a shell with no `jq` function -- and
 # what each printed is compared with a literal. A control points the jq-less
@@ -39,6 +40,8 @@
 # the library, because this file is its only caller.
 
 section "=== issue #174: a fixture guard asks the farm, not the calling shell, what it holds ==="
+
+needs WITH_JQ_BIN NO_JQ_BIN
 
 requirement GH-174.1 <<'REQ'
 - text: The fixture guard of the #95 section asks whether the symlink farm
@@ -172,11 +175,11 @@ requirement GH-174.2 <<'REQ'
 REQ
 shape_pin 'GH-174.1:static GH-174.2:static'
 
-# The guard as the #95 section wrote it: the lines after the one that takes jq
+# The guard as the #95 section wrote it, in `build_farm`: the lines after the one that takes jq
 # out of the copy, down to the brace that closes its failure branch, without
 # its comment lines. The `rm` is left out so that evaluating the range repeats
 # no act on the fixtures.
-suite_range R174_GUARD '/^rm -f "\$NO_JQ_BIN\/jq"$/' '/^}$/'
+suite_range R174_GUARD '/^  rm -f "\$NO_JQ_BIN\/jq"$/' '/^  }$/'
 R174_GUARD=$(printf '%s\n' "$R174_GUARD" | sed '1d; /^[[:space:]]*#/d')
 # The guard's own words when it fails, as a literal: what the control below
 # must print, so that an evaluation which did nothing reads as a failure.

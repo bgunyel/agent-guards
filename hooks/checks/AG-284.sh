@@ -14,6 +14,8 @@
 
 section "=== issue AG-284: no .env value leaves in a gh text, and the git hook stays on ==="
 
+needs SETTINGS
+
 AG284="$FIXTURES/ag284"
 mkdir -p "$AG284"
 AG284_PATH=$PATH

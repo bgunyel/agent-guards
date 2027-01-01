@@ -60,6 +60,8 @@
 
 section "=== issue #159: an append-only path is one by its own segments, in every checkout ==="
 
+needs SETTINGS
+
 requirement GH-159.1 <<'REQ'
 - text: `append-only-docs-edit.sh` decides whether a path is guarded from the
   path's own segments -- a `docs/` segment followed by `dev-log`,

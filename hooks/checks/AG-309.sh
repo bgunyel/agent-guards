@@ -28,9 +28,7 @@ requirement AG-309.1 <<'REQ'
 - kind: defect-permitting
 - status: active
 - direction: static: it runs the driver and reads what it ran and printed
-- note: What the chosen files are not asked to do is be independent: a file
-  that reads what another file defined is red when chosen without it, which is
-  AG-310's.
+- note: That each chosen file gives what it gives in a whole run is AG-310's.
 REQ
 requirement AG-309.2 <<'REQ'
 - text: `--only` with no name, with a name that is not on the list, with a name
@@ -95,8 +93,10 @@ requirement AG-309.6 <<'REQ'
   GH-144.4 readings of the judged record, the GH-205.1 question for a file
   nothing declares and its guard that an entry was declared, the GH-205.3
   comparison of the families' scope with the pins, the FR-46 coverage finding,
-  the FR-45 shape finding, both GH-148 checks and the list of every verdict
-  fixture row. Narrowed: GH-205.1 still holds each entry a chosen file declares
+  the FR-45 shape finding, both GH-148 checks, the list of every verdict
+  fixture row, and GH-279.3's reading of the marks of the two blocks of
+  verdict fixtures, which GH-279.sh makes about the whole run (AG-310).
+  Narrowed: GH-205.1 still holds each entry a chosen file declares
   to its file and each legacy entry to a hand-written one, and GH-205.2 holds
   the entries `generate-requirements.sh --check` lists for the chosen files to
   the ones they declared, in both directions.
@@ -151,14 +151,7 @@ ag309_stub() {  # ag309_stub <suite> <name> [line]... -- checks/<name>, ending i
   } > "$f"
 }
 ag309_suite() {  # ag309_suite <folder> -- the driver over four stubs and a stub end-of-run file
-  rm -rf -- "$1"
-  mkdir -p "$1/checks"
-  cp -- "${SUITE_FILES[0]}" "$1/" \
-    && cp -R -- "$SUITE_DIR/lib" "$SUITE_DIR/fixtures" "$1/" \
-    && cp -- "$SUITE_DIR/checks/library.sh" "$1/checks/" || {
-    echo "the AG-309 driver fixture was not copied into $1; the checks against it prove nothing" >&2
-    exit 1
-  }
+  suite_copy "$1"
   local f
   for f in unsplit.sh GH-2.sh GH-10.sh AG-1.sh; do ag309_stub "$1" "$f"; done
   # With --matrix the real end-of-run file prints the matrix on fd 3.
@@ -503,13 +496,15 @@ tok 'it names every check it leaves out' \
   left out of this partial run: GH-205.1, a file outside the legacy set that no issue file declares, and that one declared an entry
   left out of this partial run: GH-148, the active count agrees with the canonical reader
   left out of this partial run: GH-148, the suite has not outgrown its measurement
-  left out of this partial run: GH-204.1, GH-204.5, GH-204.7 and GH-279.3, the list of every verdict fixture row' \
+  left out of this partial run: GH-204.1, GH-204.5, GH-204.7 and GH-279.3, the list of every verdict fixture row
+  left out of this partial run: GH-279.3, the marks of the two blocks of verdict fixtures this run made' \
   "$(grep -F 'left out of this partial run' <<< "$AG309_REAL" | awk '
        /GH-144\.4, the run/ { a[1] = $0 } /GH-144\.4, no dev/ { a[2] = $0 } /GH-205\.3,/ { a[3] = $0 }
        /FR-46 and FR-33/ { a[4] = $0 } /FR-45 and FR-46/ { a[5] = $0 } /GH-205\.1,/ { a[6] = $0 }
        /GH-148, the active/ { a[7] = $0 } /GH-148, the suite/ { a[8] = $0 } /GH-204\.1,/ { a[9] = $0 }
-       END { for (i = 1; i <= 9; i++) print a[i] }')"
-tok 'and no more of them than those nine' '9' "$(grep -cF 'left out of this partial run' <<< "$AG309_REAL")"
+       /GH-279\.3, the marks/ { a[10] = $0 }
+       END { for (i = 1; i <= 10; i++) print a[i] }')"
+tok 'and no more of them than those ten' '10' "$(grep -cF 'left out of this partial run' <<< "$AG309_REAL")"
 req AG-309.5
 lacks 'its matrix calls no requirement uncovered' "$AG309_REAL" 'NOT COVERED'
 tok 'and none covered, in a heading or in its counts' '' \
@@ -523,7 +518,7 @@ ag309_take planted
 req AG-309.6
 tok 'a partial run over a file that declares entries, with violations planted, fails' \
   'status 1: PARTIAL RUN FAILED: GH-205.sh end-of-run.sh' "status $AG309_ST: $(ag309_last)"
-tok 'and names the same nine checks it leaves out' \
+tok 'and names the same ten checks it leaves out' \
   "$(grep -F 'left out of this partial run' <<< "$AG309_REAL" | LC_ALL=C sort)" \
   "$(grep -F 'left out of this partial run' <<< "$AG309_OUT" | LC_ALL=C sort)"
 # EVERY ROW THAT IS RED IN IT, by the start of its label, and no other: one of
@@ -565,24 +560,52 @@ tok 'and pins_bad, whose literal a partial run has, names the entry added to it 
 # A name only a check file assigns is empty in a partial run that did not choose
 # that file, and a check that reads it may pass having asked nothing, as half of
 # `pins_bad` did with INV_SCOPE. So of the names the end-of-run file reads, those
-# that no file every run sources assigns are these, each read only by a check a
-# partial run leaves out. A name assigned only inside a string of one of those
-# three files reads as assigned here.
+# that no run is sure to assign are these, each read only by a check a partial
+# run leaves out. What a run is sure to assign is what the driver and the
+# end-of-run file do, and what a `needs` at the start of a line of theirs
+# builds. The library is not read for it: it defines functions and nothing else
+# (GH-204.2), so what it assigns is assigned only when a function is called,
+# and a builder's only when a file asks (AG-310). Read with the others, it hid
+# $MUT_LIST read with no `needs`, and a check over an empty list was green
+# (review of AG-310, round 4). A name assigned only inside a string of one of
+# those two files reads as assigned here. A name of two characters is read, as
+# HK of the builders is one; `NF`, which only an awk program's text reads, is
+# not asked.
 ag309_code() { sed 's/^[[:space:]]*#.*$//' "$@"; }  # ag309_code <file>... -- without the comment lines
 ag309_unassigned() {  # ag309_unassigned <reader> <file>... -- the names <reader> reads that no <file> assigns
   local reader=$1
   shift
   LC_ALL=C comm -23 \
-    <(ag309_code "$reader" | grep -oE '\$\{?[#!]?[A-Z][A-Z0-9_]{2,}' | grep -oE '[A-Z][A-Z0-9_]+' | LC_ALL=C sort -u) \
+    <(ag309_code "$reader" | grep -oE '\$\{?[#!]?[A-Z][A-Z0-9_]+' | grep -oE '[A-Z][A-Z0-9_]+' | grep -vx NF | LC_ALL=C sort -u) \
     <(ag309_code "$@" \
-        | grep -oE "(^|[;&|({[:space:]])[A-Z][A-Z0-9_]+\+?=|(^|[[:space:]])(read|for|mapfile|declare|local)( +-[a-zA-Z]+( +'')?)*( +[A-Z][A-Z0-9_]+)+" \
+        | grep -oE "(^|[;&|({[:space:]])[A-Z][A-Z0-9_]+\+?=|(^|[[:space:]])(read|for|mapfile|declare|local)( +-[a-zA-Z]+( +'')?)*( +[A-Z][A-Z0-9_]+)+|^needs( +[A-Z][A-Z0-9_]+)+" \
         | grep -oE '[A-Z][A-Z0-9_]+' | LC_ALL=C sort -u) \
     | tr '\n' ' ' | sed 's/ $//'
 }
-tok 'the names the end-of-run file reads that no file every run loads assigns are those of the left-out checks' \
-  'INV_SCOPE_DERIVED MUT REQ_ACTIVE_HERE' \
-  "$(ag309_unassigned "$SUITE_DIR/checks/end-of-run.sh" "${SUITE_FILES[0]}" \
-       "$SUITE_DIR/checks/library.sh" "$SUITE_DIR/checks/end-of-run.sh")"
+ag309_every_run() {  # ag309_every_run <end-of-run file> -- what it reads that no run is sure to assign
+  ag309_unassigned "$1" "${SUITE_FILES[0]}" "$1"
+}
+tok 'the names the end-of-run file reads that no run is sure to assign are those of the left-out checks' \
+  'INV_SCOPE_DERIVED REQ_ACTIVE_HERE' \
+  "$(ag309_every_run "$SUITE_DIR/checks/end-of-run.sh")"
+# AND A BUILT INPUT IS NOT ONE A RUN IS SURE TO ASSIGN, asked of the end-of-run
+# file with a line planted that reads every input a builder gives.
+AG309_BUILT=$(sed -n '/^input_build() {/,/^}/s/^    \([A-Z_|][A-Z0-9_|]*\)).*/\1/p' "$SUITE_DIR/checks/library.sh" | tr '|\n' '  ')
+present 'the inputs the builders give hold the list GH-193.sh was green over, empty' MUT_LIST "$AG309_BUILT"
+present 'and the one of two letters' HK "$AG309_BUILT"
+{ cat "$SUITE_DIR/checks/end-of-run.sh"; printf 'echo "$%s"\n' $AG309_BUILT; } > "$AG309/end-of-run-reads-built.sh"
+tok 'each of them, read there with no needs, is named beside those' \
+  "$(printf '%s\n' INV_SCOPE_DERIVED REQ_ACTIVE_HERE $AG309_BUILT | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')" \
+  "$(ag309_every_run "$AG309/end-of-run-reads-built.sh")"
+# Written as a heredoc, so that AG-310's derivation does not read it as this
+# file's.
+cat > "$AG309/reads-needs.sh" <<'NEEDS'
+needs MUT_ROWS MUT_LIST
+echo "$MUT_ROWS $MUT_LIST $WT_STALE"
+echo 'needs WT_STALE'
+NEEDS
+tok 'and one named by a needs at the start of a line is assigned, which the word in a string does not do' \
+  'WT_STALE' "$(ag309_every_run "$AG309/reads-needs.sh")"
 # AND THE LINES THAT ASK WHAT KIND OF RUN THIS IS, as literals. The planted run
 # above holds the checks that read the run; a check over fixtures is green there
 # either way, so a new skip of one is caught here, and has to be written down

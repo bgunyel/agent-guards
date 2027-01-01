@@ -26,8 +26,9 @@
 # work wrote it.
 #
 # THE FIXTURES are #108's -- $ENV_DEV_TWO, $ENV_DEV_NONE, $ENV_NOREPO,
-# $ENV_NO_GIT_BIN, the report copies -- read here after the unsplit file has
-# built them, and three of #144's own, built below. This file is listed after
+# $ENV_NO_GIT_BIN, the report copies -- asked for with `needs` below, which
+# builds them where the unsplit file has not (AG-310), and three of #144's own,
+# built below. This file is listed after
 # the unsplit file for that reason.
 #
 # This file was written when PR #158 merged dev-05 across the split (#204) and
@@ -38,6 +39,8 @@
 # row to read.
 
 section "=== issue #144: the base is the active dev branch, and the lookup only narrows ==="
+
+needs GE REAL_GIT ENV_REPOS ENV_NOREPO ENV_DEV_NONE ENV_DEV_TWO ENV_NO_GIT_BIN ENV_NO_GH_BIN ENV_REPORT_COPY ENV_OFFLINE_REPORT
 
 requirement GH-144.1 <<'REQ'
 - text: `no-pr-decisions.sh` asks two questions of a base: the shape, off the text

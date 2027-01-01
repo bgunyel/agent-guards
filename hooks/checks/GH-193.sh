@@ -54,6 +54,8 @@
 # refusing a `w`, `r` or `e` is #272's, in its own issue file.
 section "=== issue #193: --list applies every row's edit, and every edit does what its row declares ==="
 
+needs MUT_ROWS MUT_LIST
+
 requirement GH-193 <<'REQ'
 - text: `bash .claude/hooks/mutate-hooks.sh --list` applies every registry row's
   edit, through `row_apply`, the function pass two edits the copy with, to a

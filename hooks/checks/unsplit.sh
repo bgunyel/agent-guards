@@ -4575,78 +4575,7 @@ section "=== no-work-on-stale-branch.sh: a branch whose life is over ==="
 # network. Unlike the fixtures above, these need real commits -- ahead/behind
 # is the whole question -- so an identity is set on each commit rather than
 # borrowed from whatever global configuration the runner happens to have.
-LIFE="$FIXTURES/lifecycle"
-git init -q -b main "$LIFE"
-GL="git -C $LIFE -c user.email=checks@example.invalid -c user.name=checks"
-# A remote named origin has to exist for git to resolve an upstream at all --
-# without one, `%(upstream:track)` is empty rather than `[gone]` and the first
-# detector cannot fire. Nothing here ever reaches the URL; the fetch refspec it
-# brings is what maps refs/heads/x to refs/remotes/origin/x.
-$GL remote add origin "$FIXTURES/unreachable-remote.git"
-$GL commit -q --allow-empty -m base
-LIFE_BASE=$($GL rev-parse HEAD)
-$GL commit -q --allow-empty -m advance
-LIFE_TIP=$($GL rev-parse HEAD)
-# The active dev branch, one commit ahead of base. Two decoys stand beside it:
-# origin/dev-foo would win a lexical sort of the glob, and origin/dev-4 would
-# win one against dev-05 unless the sort is a version sort.
-$GL update-ref refs/remotes/origin/dev-05 "$LIFE_TIP"
-$GL update-ref refs/remotes/origin/dev-foo "$LIFE_BASE"
-$GL update-ref refs/remotes/origin/dev-4 "$LIFE_BASE"
-# A local dev-05 at the same commit, which is the state a checkout-and-pull
-# leaves. Without it the short-spelling and refs/heads/ catch-up checks below
-# were green for the wrong reason: the hook compared two strings against a ref
-# that did not exist here at all, and `git merge dev-05` run for real in this
-# fixture fails in git. The sibling fixtures hold the other two states.
-$GL branch dev-05 "$LIFE_TIP"
-
-# ahead == 0, behind == 1. The fallback detector's case, and nothing else: this
-# branch has no upstream configured, so `[gone]` cannot be what refuses it.
-$GL branch stale-branch "$LIFE_BASE"
-$GL worktree add -q "$LIFE/wt-stale" stale-branch
-
-# upstream configured, remote-tracking ref absent -- what a pruning fetch leaves
-# behind after delete_branch_on_merge removes the branch. Placed at the dev tip
-# so ahead == 0 and behind == 0: the fallback cannot fire here, and a refusal is
-# the gone detector's alone.
-$GL branch gone-branch "$LIFE_TIP"
-$GL config -f "$LIFE/.git/config" branch.gone-branch.remote origin
-$GL config -f "$LIFE/.git/config" branch.gone-branch.merge refs/heads/gone-branch
-$GL worktree add -q "$LIFE/wt-gone" gone-branch
-
-# A fresh worktree branch at the dev tip: ahead == 0, behind == 0.
-$GL branch fresh-branch "$LIFE_TIP"
-$GL worktree add -q "$LIFE/wt-fresh" fresh-branch
-
-# A worktree branch carrying work of its own: ahead == 1.
-$GL branch work-branch "$LIFE_TIP"
-$GL worktree add -q "$LIFE/wt-work" work-branch
-git -C "$LIFE/wt-work" -c user.email=checks@example.invalid -c user.name=checks \
-  commit -q --allow-empty -m own
-
-# The main checkout is moved to the same commit as the stale worktree branch, so
-# the two differ in exactly one thing: where the command runs. An identical
-# command is BLOCK in one and ALLOW in the other, which is the keying claim
-# stated as a check rather than as a sentence in a header.
-$GL update-ref refs/heads/main "$LIFE_BASE"
-
-WT_STALE="$LIFE/wt-stale"
-WT_GONE="$LIFE/wt-gone"
-WT_FRESH="$LIFE/wt-fresh"
-WT_WORK="$LIFE/wt-work"
-# Two levels below the root of the main checkout and of the stale worktree, for
-# issue #94: below the root is where git stops printing --git-dir and
-# --git-common-dir in the same form.
-mkdir -p "$LIFE/src/deep" "$WT_STALE/src/deep"
-LIFE_LINK="$FIXTURES/lifecycle-link"
-ln -s "$LIFE" "$LIFE_LINK"
-
-[ -d "$WT_STALE" ] && [ -d "$WT_GONE" ] && [ -d "$WT_WORK" ] && [ -d "$WT_FRESH" ] \
-  && [ -d "$LIFE/src/deep" ] && [ -d "$WT_STALE/src/deep" ] && [ -d "$LIFE_LINK/src/deep" ] \
-  && [ -d "$LIFE_LINK/wt-stale/src/deep" ] || {
-  echo "the lifecycle worktrees were not created; every check below would pass without running the hook" >&2
-  exit 1
-}
+needs WT_STALE WT_GONE WT_FRESH WT_WORK LIFE LIFE_LINK
 
 echo "--- upstream gone: the branch was merged and its remote half is pruned ---"
 req GH-44.1 FR-38
@@ -5141,7 +5070,6 @@ section "=== review of #111: the #94 comparison when it has nothing to compare, 
 # in the linked worktree, where a hook that read the unresolved path as a
 # worktree would permit the push -- so the BLOCK there is the guard and nothing
 # else.
-REAL_GIT=$(command -v git)
 GIT_SHIM="$FIXTURES/git-shim"
 mkdir -p "$GIT_SHIM"
 printf '#!/bin/bash\nfor a in "$@"; do\n  [ "$a" = --git-common-dir ] && { echo /nonexistent-111/.git; exit 0; }\ndone\nexec %s "$@"\n' \
@@ -5204,13 +5132,6 @@ says "$NOT_A_REPO" no-git-push.sh 'could not be resolved' \
 # run on its own instead: extracted from each hook, evaluated in a subshell, and
 # pointed at a decoy. That is not seam 1, and it is said so here rather than left
 # to be noticed.
-CANONICAL_DIR=$(cat <<'CANONICAL'
-canonical_dir() {
-  [ -n "$1" ] || return 1
-  (CDPATH= cd -- "$1" >/dev/null 2>&1 && pwd -P)
-}
-CANONICAL
-)
 tok 'no-git-push.sh defines canonical_dir exactly once' \
     '1' "$(grep -c '^canonical_dir() {$' "$HOOKS/no-git-push.sh")"
 tok 'and no-work-on-stale-branch.sh defines it exactly once' \
@@ -5853,11 +5774,6 @@ unarmed 'the report deletes nothing on the remote' \
 # #144's third copy joined the arrangement rather than changing it, and carries
 # the three checks the other two do. AG-258's fourth, in no-commit-to-main.sh,
 # is held to the same pins by its own issue file, checks/AG-258.sh.
-DEV_DERIVATION=$(cat <<'DERIVATION'
-DEV=$(git for-each-ref --format='%(refname:lstrip=2)' 'refs/remotes/origin/dev-*' 2>/dev/null \
-      | grep -E '^origin/dev-[0-9]+$' | sort -V | tail -1)
-DERIVATION
-)
 GUARD_DERIVATION=$(dev_derivation "$HOOKS/no-work-on-stale-branch.sh")
 REPORT_DERIVATION=$(dev_derivation "$HOOKS/report-stale-branches.sh")
 # THREE FILES SINCE #144, not two. no-pr-decisions.sh derives the same branch to
@@ -5893,7 +5809,6 @@ tok 'and the pull request hook as well' \
 # pointer to the pairing in place of its own copy of the reasoning. The pointer
 # is one line because grep is: a literal spanning a line break would match
 # neither file.
-PAIRING='check-hooks.sh holds the four equal, so a change here is a change there'
 beside 'the guard names the pairing beside its derivation' \
   "$HOOKS/no-work-on-stale-branch.sh" "$PAIRING"
 beside 'and the report names it identically' \
@@ -5916,7 +5831,6 @@ beside 'and so does the pull request hook' \
 #
 # The limit is the one the counts above have: this finds the argument as
 # written, so a reworded second copy is a second copy uncounted.
-ARGUMENT='sort makes dev-09 beat dev-10, and an unfiltered glob lets origin/dev-foo'
 tok 'the argument the report points at is made in the guard, once' \
     '1' "$(prose_occurrences "$HOOKS/no-work-on-stale-branch.sh" "$ARGUMENT")"
 tok 'and the report does not argue it a second time' \
@@ -5928,7 +5842,6 @@ tok 'nor does the pull request hook, which points at it too' \
 # `written`, because a pointer that is not beside the derivation is not doing
 # the job the pointer exists for -- the same standard the pairing line is held
 # to four lines above.
-POINTER="no-work-on-stale-branch.sh's header, rather than twice here in different words"
 beside 'the report says where the argument was moved to' \
   "$HOOKS/report-stale-branches.sh" "$POINTER"
 beside 'and the pull request hook says where to find it as well' \
@@ -5964,7 +5877,6 @@ armed 'and a whitelisted spelling must resolve to that same commit' \
 # "${CLAUDE_PLUGIN_ROOT}"/hooks/. What a plugin cannot carry, worktree.baseRef,
 # stays in each repository's own .claude/settings.json, and is read there below
 # (REPO_SETTINGS) out of this one, which obeys its own rules.
-SETTINGS="$SUITE_DIR/hooks.json"
 req GH-44.7 FR-40
 tok 'settings.json runs the report at SessionStart' \
     '"${CLAUDE_PLUGIN_ROOT}"/hooks/report-stale-branches.sh' \
@@ -6564,13 +6476,7 @@ section "=== the rules document names every hook that carries the boundary ==="
 # commit, under one suite. CLAUDE_MD stays for what is clause-and-effect's own
 # (its Domain docs section, GH-143.5).
 CLAUDE_MD="$REPO_ROOT/CLAUDE.md"
-AGENT_RULES="$SUITE_DIR/../docs/agent-rules.md"
-SECTION="$FIXTURES/boundary-section.md"
-# The whole document, from its title: every section of it is about the
-# boundary. awk from the title rather than a copy, so a renamed title is an
-# empty extraction and a red row below, not a silent read of whatever is there.
-awk '/^# What an unattended agent may do to a repository$/ {f=1} f' \
-  "$AGENT_RULES" > "$SECTION"
+needs SECTION
 # The extraction is itself a claim about a heading that can be renamed, so it is
 # checked before anything is asserted against it: the title is in what came
 # out, and clause-and-effect's CLAUDE.md, which held this section before, is not
@@ -6663,7 +6569,7 @@ tok 'two hooks run on an Edit, which is the number the section claims' \
 # checked for being self-consistent, and the arithmetic is the half that has
 # actually drifted. The narrowing above still keeps the hook-name audit off this
 # paragraph, which is a separate question and stays answered the same way.
-LEFT_OPEN=$(awk '/^## Deliberately left open$/ {f=1; print; next} f && /^## / {exit} f' "$SECTION")
+needs LEFT_OPEN
 CLAIMED_WORD=$(printf '%s\n' "$LEFT_OPEN" \
   | sed -n 's/.*[^A-Za-z]\([A-Za-z][a-z]*\) consequences.*/\1/p' | head -1)
 # Spelled out rather than a numeral, so the word is what has to be read. An
@@ -7026,9 +6932,7 @@ written 'and one of its commands prints the commit dates it says they cover' \
 # makes origin/dev-NN what it is, and the documents are held to answering it.
 # A pointer only -- the argument stays in CLAUDE.md, and the header is asserted
 # not to carry the routes, which are the part a retelling would copy.
-REPORT_HEADER="$FIXTURES/report-header.txt"
-awk 'NR == 1 { next } /^#/ { print; next } { exit }' \
-    "$HOOKS/report-stale-branches.sh" > "$REPORT_HEADER"
+needs REPORT_HEADER
 req GH-99.1
 written 'the extracted header is the report header' \
   "$(prose "$REPORT_HEADER")" 'THE ARMING PROPERTY IS NOT SELF-ANNOUNCING'
@@ -7556,132 +7460,7 @@ section "=== the housekeeping generator prints only what the sweep and rotation 
 # check that a plan CONTAINS a command is no evidence that the plan succeeds --
 # the limit the sweep section names for its own literals.
 #
-# The generator and the real report are copied into a plugin layout of their
-# own, outside every fixture repository, as the plugin installs them (AG-1.7):
-# the generator is handed the repository as CLAUDE_PROJECT_DIR and run from /.
-# The repository's origin is a bare repository beside it, as the #100 section
-# does. gh is a
-# stand-in answering the report's read and the generator's read from separate
-# files, dispatched on the fields asked for. The --jq filters are not run by it
-# and are pinned as literals at the end.
-HK_GEN="$SUITE_DIR/../skills/housekeeping/housekeeping-commands.sh"
-HK_PLUGIN="$FIXTURES/hk-plugin"
-mkdir -p "$HK_PLUGIN/hooks" "$HK_PLUGIN/skills/housekeeping"
-cp "$HOOKS/report-stale-branches.sh" "$HK_PLUGIN/hooks/"
-cp "$HK_GEN" "$HK_PLUGIN/skills/housekeeping/"
-HK="$FIXTURES/hk"
-HK_ORIGIN="$FIXTURES/hk-origin.git"
-HK_BIN="$FIXTURES/hk-bin"
-HK_DIR="$FIXTURES/hk worktrees"
-mkdir -p "$HK_BIN" "$HK_DIR"
-git init -q -b main "$HK"
-HG="git -C $HK -c user.email=checks@example.invalid -c user.name=checks"
-$HG commit -q --allow-empty -m base
-HK_BASE=$($HG rev-parse HEAD)
-hk_commit() { $HG commit-tree -p "$2" -m "$1" "$HK_BASE^{tree}"; }
-# dev-02, dev-03 and dev-05 are in main; dev-01 and dev-04 each carry a commit
-# main does not. dev-04 is cut from dev-03, as each dev branch is cut after the
-# one before it merged: the plan's `git branch -d dev-03` runs from a checkout
-# standing on dev-04, and `-d` refuses a branch its HEAD does not contain.
-HK_DEV01=$(hk_commit dev-01 "$HK_BASE")
-HK_DEV02=$(hk_commit dev-02 "$HK_BASE")
-HK_DEV03=$(hk_commit dev-03 "$HK_BASE")
-HK_DEV04=$(hk_commit dev-04 "$HK_DEV03")
-HK_DEV05=$(hk_commit dev-05 "$HK_BASE")
-HK_MAIN=$($HG commit-tree -p "$HK_BASE" -p "$HK_DEV02" -p "$HK_DEV03" -p "$HK_DEV05" \
-  -m "merge dev-02, dev-03 and dev-05" "$HK_BASE^{tree}")
-$HG update-ref refs/heads/main "$HK_MAIN"
-$HG branch dev-01 "$HK_DEV01"
-$HG branch dev-02 "$HK_DEV02"
-$HG branch dev-03 "$HK_DEV03"
-$HG branch dev-04 "$HK_DEV04"
-$HG branch dev-05 "$HK_DEV05"
-for b in hk-merged hk-dirty hk-broken hk-live hk-plain hk-gone hk-gone-unclassified \
-    hk-gone-open hk-closed; do
-  $HG branch "$b" "$HK_BASE"
-done
-git clone -q --bare "$HK" "$HK_ORIGIN"
-$HG remote add origin "$HK_ORIGIN"
-$HG fetch -q origin
-# The main checkout stands on dev-04, the shape of the #126 repro.
-$HG checkout -q dev-04
-for b in hk-merged hk-dirty hk-broken hk-live hk-gone hk-gone-unclassified hk-gone-open dev-02; do
-  $HG worktree add -q "$HK_DIR/$b" "$b"
-done
-$HG worktree add -q --detach "$HK_DIR/detached" "$HK_BASE"
-for d in hk-merged hk-dirty hk-broken hk-live hk-gone hk-gone-unclassified hk-gone-open \
-    dev-02 detached; do
-  need_worktree "$HK_DIR/$d" "housekeeping $d"
-done
-HK_DIR=$(cd -P "$HK_DIR" && pwd)
-# Paths as the generator prints them: %q, and the only character in these that
-# it escapes is the space.
-HK_Q=${HK_DIR// /\\ }
-touch "$HK_DIR/hk-dirty/untracked"
-# A worktree whose status cannot be read: its .git file points nowhere, so
-# `git -C <it> status` fails, and empty output from a failed read is not a clean
-# tree. The first version read it as one.
-echo 'gitdir: /nonexistent/hk-broken' > "$HK_DIR/hk-broken/.git"
-# Live: this suite's own process and its real start time. Stale: the same pid
-# with a start time it never had, which is a pid handed to something else; and a
-# pid above any pid_max, which is a process that is gone.
-HK_SELF_START=$(awk '{ sub(/^.*\) /, ""); print $20 }' "/proc/$$/stat" 2>/dev/null)
-$HG worktree lock --reason "claude session live (pid $$ start $HK_SELF_START)" "$HK_DIR/hk-live"
-$HG worktree lock --reason "claude session reused (pid $$ start 1)" "$HK_DIR/hk-merged"
-# hk-gone-open is the case the report cannot help with: a branch with an open
-# pull request is clear, so the report never names it, and only the generator's
-# own test for a branch keeps its worktree's lock. A mutation that dropped that
-# test passed the suite until this row was added; the unclassified row is named
-# by the report and skipped before the test is reached.
-for d in hk-gone hk-gone-unclassified hk-gone-open detached; do
-  $HG worktree lock --reason "claude session gone (pid 4194399 start 1)" "$HK_DIR/$d"
-  rm -rf "${HK_DIR:?}/$d"
-done
-
-cat > "$HK_BIN/gh" <<'GH'
-#!/bin/bash
-# The settings as required; the report's pull request read from HK_PRS_REPORT
-# and the generator's from HK_PRS_GEN, told apart by the one field only the
-# generator asks for. An unset file is a failed read.
-case "$1" in
-  api) printf 'false\tfalse\ttrue\n' ;;
-  pr)
-    case "$*" in
-      *baseRefName*) [ -n "$HK_PRS_GEN" ] && cat "$HK_PRS_GEN" ;;
-      *)             [ -n "$HK_PRS_REPORT" ] && cat "$HK_PRS_REPORT" ;;
-    esac ;;
-  *) exit 1 ;;
-esac
-GH
-chmod +x "$HK_BIN/gh"
-# The report's columns: head, state, number, head commit.
-HK_PRS_R="$FIXTURES/hk-prs-report.tsv"
-printf '%s\t%s\t%s\t%s\n' \
-  hk-merged MERGED 1 "$HK_BASE" \
-  hk-dirty MERGED 2 "$HK_BASE" \
-  hk-live MERGED 3 "$HK_BASE" \
-  hk-plain MERGED 4 "$HK_BASE" \
-  hk-gone MERGED 5 "$HK_BASE" \
-  hk-closed CLOSED 6 "$HK_BASE" \
-  hk-broken MERGED 11 "$HK_BASE" \
-  hk-gone-open OPEN 13 "$HK_BASE" > "$HK_PRS_R"
-# The generator's columns: number, head, base, state. dev-04 is the #126 repro:
-# its pull request into main open, and another open against it. dev-01's merged,
-# and it carries a commit since that main does not have. dev-02 and dev-03 are
-# merged and contained; dev-02 alone is checked out somewhere.
-HK_PRS_BASE="$FIXTURES/hk-prs-gen-base.tsv"
-printf '%s\t%s\t%s\t%s\n' \
-  12 dev-01 main MERGED \
-  7 dev-02 main MERGED \
-  8 dev-03 main MERGED \
-  9 dev-04 main OPEN \
-  10 hk-on-dev-04 dev-04 OPEN > "$HK_PRS_BASE"
-HK_PRS_HELD="$FIXTURES/hk-prs-gen-held.tsv"
-HK_PRS_DUE="$FIXTURES/hk-prs-gen-due.tsv"
-cp "$HK_PRS_BASE" "$HK_PRS_HELD"
-printf '20\tdev-05\tmain\tMERGED\n21\thk-in-flight\tdev-05\tOPEN\n' >> "$HK_PRS_HELD"
-cp "$HK_PRS_BASE" "$HK_PRS_DUE"
-printf '20\tdev-05\tmain\tMERGED\n' >> "$HK_PRS_DUE"
+needs HK_PLUGIN HK_BIN HK HK_PRS_R HK_PRS_BASE
 
 hk_run() {  # hk_run <repo> <report prs file> <generator prs file> -- output, then the exit status
   ( cd / && PATH="$HK_BIN:$PATH" HK_PRS_REPORT="$2" HK_PRS_GEN="$3" CLAUDE_PROJECT_DIR="$1" \
@@ -7877,8 +7656,7 @@ section "=== this suite's header names every file it checks ==="
 # the boundary section's is. Uses SETTINGS, HOOK_FILES and `present` from the
 # boundary-section audit above, so it has to stay below it.
 req GH-102
-SELF_PARAGRAPH="$FIXTURES/check-hooks-first-paragraph.txt"
-first_comment_block "$SUITE_TEXT" > "$SELF_PARAGRAPH"
+needs SELF_PARAGRAPH
 written 'the extracted paragraph is the one that states the scope' \
   "$(prose "$SELF_PARAGRAPH")" 'Regression checks for'
 unarmed 'and it stops before the paragraph after it' \
@@ -7946,8 +7724,7 @@ set +f
 # rather than the paragraph, because that is where the sentence lived -- it
 # says nothing about a pointer reworded some other way, and is here so that
 # restoring the old sentence turns something red.
-SELF_WHOLE_HEADER="$FIXTURES/check-hooks-header.txt"
-awk 'NR == 1 { next } /^#/ { print; next } { exit }' "$SUITE_TEXT" > "$SELF_WHOLE_HEADER"
+needs SELF_WHOLE_HEADER
 written 'the whole header runs on past the first paragraph' \
   "$(prose "$SELF_WHOLE_HEADER")" 'A hook is a process'
 unarmed 'and it points at no number below it, since none is there' \
@@ -8030,7 +7807,6 @@ section "=== issue #84: every hook refuses when lib/command-scan.sh does not loa
 # append-only hooks source the library for that function alone, and are driven
 # here with the rest because a file that cannot load its reader is the same
 # question.
-LIB_CONSUMERS="alembic-via-uv-group.sh append-only-docs-edit.sh append-only-docs.sh no-commit-to-main.sh no-env-value-in-gh.sh no-git-hook-off-edit.sh no-git-hook-off.sh no-git-push.sh no-pr-decisions.sh no-work-on-stale-branch.sh pytest-via-uv-group.sh"
 # Since #96 every Bash hook among them calls cs_within_cap as well, and
 # append-only-docs.sh takes that function from the library beside its reader.
 # Which consumers call it is read off their code rather than listed, for the
@@ -8958,52 +8734,7 @@ section "=== issue #95: every hook refuses when it cannot read its input ==="
 # defined beside check_file, because the load-contract section above needs them
 # for the two consumers #95 added.
 
-# jq off PATH, built here rather than assumed about the machine: a directory of
-# symlinks to every executable on this suite's own PATH -- plus a `gh`, which GH
-# IN THE FARM below synthesises if the host gave none -- and a copy of it with
-# jq removed. Every tool, not the ones a hook is known to call today -- a list of
-# those would be a claim, and the next hook to call a new tool would refuse
-# without jq for a reason no check names.
-#
-# The with-jq twin is the control that makes the other one evidence. A hook that
-# refuses under the jq-less PATH might be refusing because the fixture is broken
-# -- a tool missing, a link dangling -- and that refusal would read as the fix. So
-# every jq-less BLOCK below stands beside the same payload under the twin, which
-# must ALLOW, and the guard asserts the two directories differ by jq and nothing
-# else.
-WITH_JQ_BIN="$FIXTURES/path-with-jq"
-NO_JQ_BIN="$FIXTURES/path-without-jq"
-mkdir -p "$WITH_JQ_BIN"
-IFS=: read -ra SUITE_PATH_DIRS <<< "$PATH"
-for d in "${SUITE_PATH_DIRS[@]}"; do
-  [ -d "$d" ] || continue
-  # ln -t without -f keeps the first of two same-named tools, which is the one
-  # PATH lookup would have found; the "File exists" for the second is expected.
-  find "$d" -maxdepth 1 \( -type f -o -type l \) -perm -u+x \
-    -exec ln -s -t "$WITH_JQ_BIN" {} + 2>/dev/null
-done
-
-FARM_STUB_SAYS='gh: check-hooks.sh PATH-fixture stub, a name and not a program (GH-155.1)'
-farm_stub_gh "$WITH_JQ_BIN" || {
-  echo "no gh could be synthesised into the symlink farm; the #108 fixtures below prove nothing" >&2
-  exit 1
-}
-
-cp -a "$WITH_JQ_BIN" "$NO_JQ_BIN"
-rm -f "$NO_JQ_BIN/jq"
-# Whether each farm holds a `jq` is asked of the directory, through `farm_has`,
-# and never of the calling shell, for the reason GH IN THE FARM gives: a `jq`
-# function exported by the invoker's profile resolves ahead of PATH, under the
-# jq-less PATH too, and this guard read it as a `jq` the copy still held and
-# aborted the whole run on that host (#174). The issue file of #174 drives this
-# guard's text under a shell that defines `jq`.
-farm_has "$WITH_JQ_BIN" jq \
-  && ! farm_has "$NO_JQ_BIN" jq \
-  && [ "$(diff <(ls -A "$WITH_JQ_BIN") <(ls -A "$NO_JQ_BIN") | grep -c '^[<>]')" = 1 ] \
-  && [ "$(diff <(ls -A "$WITH_JQ_BIN") <(ls -A "$NO_JQ_BIN") | grep '^[<>]')" = '< jq' ] || {
-  echo "the jq-less PATH fixture is not the with-jq one minus jq; the checks using it prove nothing" >&2
-  exit 1
-}
+needs WITH_JQ_BIN NO_JQ_BIN
 [ -e "$REPO_ROOT/src/config.py" ] || {
   echo "src/config.py is not there, so the Edit hook's controls would permit for want of a file; they would prove nothing" >&2
   exit 1
@@ -9354,17 +9085,7 @@ fi
 # where the env guard is set up, over a made-up .env, since on any other it
 # permits everything and a row about it would say nothing. SUITE_HOME is put
 # back after each section.
-SUITE_HOME=${HOME:-}
-ENV_GUARD_HOME="$FIXTURES/env-guard-home"
-mkdir -p "$ENV_GUARD_HOME/src/app"
-env -i HOME="$ENV_GUARD_HOME" PATH="$PATH" GIT_CONFIG_NOSYSTEM=1 git -C "$ENV_GUARD_HOME/src/app" init -q
-printf 'A_SETTING=zz-made-up-suite-value-zz\n' > "$ENV_GUARD_HOME/src/app/.env"
-env -i HOME="$ENV_GUARD_HOME" PATH="$PATH" GIT_CONFIG_NOSYSTEM=1 \
-  python3 "$HOOKS/env-guard/install.py" --folder "$ENV_GUARD_HOME/src" --apply >/dev/null 2>&1
-[ -r "$ENV_GUARD_HOME/.agent-guards/settings.json" ] || {
-  echo "the set-up env guard fixture was not installed; the gh guard's rows below would prove nothing" >&2
-  exit 1
-}
+needs SUITE_HOME ENV_GUARD_HOME
 for hook in $BASH_HOOKS; do
   if [ ! -x "$HOOKS/$hook" ]; then
     fail static 'settings.json runs %s, which is not an executable file beside this suite' "$hook"
@@ -9376,12 +9097,6 @@ done
 # The fixtures. Each is built to a byte count and then measured, because a
 # builder one byte out turns the 16384/16385 pair into 16383/16384 and every
 # check below still runs -- against the wrong side of the cap.
-cap_pad() {  # cap_pad <bytes> -- that many a's
-  head -c "$1" /dev/zero | tr '\0' a
-}
-cap_line() {  # cap_line <bytes> [tail] -- `echo git `, padding, tail: exactly <bytes> bytes
-  printf 'echo git %s%s' "$(cap_pad $(( $1 - 9 - $(printf '%s' "${2:-}" | wc -c) )))" "${2:-}"
-}
 cap_python() {  # cap_python <bytes> -- a python3 -c one-liner of exactly <bytes> bytes
   printf "python3 -c \"x = 'git %s'\"" "$(cap_pad $(( $1 - 23 )))"
 }
@@ -9560,9 +9275,7 @@ check_in "$WT_WORK" no-work-on-stale-branch.sh BLOCK \
 # times it, where the quadratic passes take seconds apiece and linear ones take
 # a fraction of the bound. Loaded fresh in a subshell, so nothing an earlier
 # section did to this shell's copy of the functions is what is timed.
-LIB_LONG="$FIXTURES/line-512k.txt"
-{ cap_line 524288 '; git push --force origin main'; printf '\n'; } > "$LIB_LONG"
-cap_guard '512 KB library line' 524289 "$(wc -c < "$LIB_LONG" | tr -d ' ')"
+needs LIB_LONG
 req GH-96.2
 library_under_a_second 'cs_normalise over one 512 KB line' cs_normalise "$FIXTURES/normalised.txt"
 tok 'cs_normalise hands that line back whole, rather than capping it' \
@@ -11352,7 +11065,6 @@ section "=== issue #107: the mutation harness, and the hooks directory it judges
 # off the registry, made about the other half of $TOOLING. A row targeting
 # mutate-hooks.sh could turn one of these pins red and be reported as caught.
 # Bertan's review of PR #142; the registry audit below refuses such a row.
-MUT="$SUITE_DIR/mutate-hooks.sh"
 
 # THE HARNESS'S HEADER, REFLOWED ONTO ONE LINE, and a pin on its PROSE reads
 # this, or a part of the header read by the same function, rather than the
@@ -11613,7 +11325,7 @@ req GH-107.1
 TEXT_CHECK_ARGS=$(text_check_faults "${SUITE_FILES[@]}")
 TEXT_CHECK_BAD=$(printf '%s\n' "$TEXT_CHECK_ARGS" | grep -v '^COUNT ')
 tok 'this suite makes as many text checks as it expects' \
-    '339' "${TEXT_CHECK_ARGS##*COUNT }"
+    '340' "${TEXT_CHECK_ARGS##*COUNT }"
 if [ -z "$TEXT_CHECK_BAD" ]; then
   pass static 'every text check names its file through a variable, so an override moves what it reads'
 else
@@ -11773,13 +11485,7 @@ armed 'and each run of this suite is bounded, a killed one printing no matrix' \
 # THE REGISTRY, held to this repository. Read out of the harness rather than
 # listed again here: a row names a file, the requirement IDs whose checks must go
 # red, and what the harness must then report.
-MUT_ROWS=$(awk '/^MUTATIONS=\$\(cat <</ { f = 1; next }
-                f && /^MUTATIONS$/ { exit }
-                f' "$MUT")
-[ -n "$MUT_ROWS" ] || {
-  echo "no mutation rows were read out of mutate-hooks.sh; the checks below prove nothing" >&2
-  exit 1
-}
+needs MUT_ROWS
 # A count, as a literal, for the reason every derived list here carries one: a
 # heredoc whose marker moved would otherwise shorten this audit in silence. It
 # moves when a mutation is registered, which is the edit it is here to make
@@ -11941,14 +11647,7 @@ req GH-148
 # reader to re-run the harness by hand to learn which. Bertan's review of PR
 # #183. The exit status is read too: a `--list` that printed its summary and
 # then failed is not a `--list` these checks may read.
-MUT_LIST_ERR="$FIXTURES/mutate-hooks-list.err"
-MUT_LIST=$(bash "$MUT" --list 2>"$MUT_LIST_ERR")
-MUT_LIST_STATUS=$?
-if [ -z "$MUT_LIST" ] || [ "$MUT_LIST_STATUS" != 0 ]; then
-  echo "mutate-hooks.sh --list exited $MUT_LIST_STATUS and printed $(printf '%s' "$MUT_LIST" | grep -c .) lines, so the #148 checks below prove nothing" >&2
-  sed 's/^/       /' "$MUT_LIST_ERR" >&2
-  exit 1
-fi
+needs MUT_LIST
 # Distinct IDs, not `- status: active` lines, so that an entry carrying the field
 # twice counts once.
 #
@@ -12195,73 +11894,15 @@ section "=== issue #108: what every hook decides when its environment is broken 
 #
 # Every environment here is a fixture this suite builds -- Q21 -- so nothing
 # depends on the machine the suite is run on. The two PATH fixtures are the #95
-# section's symlink farm with one tool removed, which is why this section stands
-# below it.
+# section's symlink farm with one tool removed, built by `build_env_bins` in the
+# library, which asks for the farm first (AG-310).
 
 # --- the environments, each built and then asserted to be what it claims ------
-ENV_NO_GIT_BIN="$FIXTURES/path-without-git"
-ENV_NO_GH_BIN="$FIXTURES/path-without-gh"
-cp -a "$WITH_JQ_BIN" "$ENV_NO_GIT_BIN"
-cp -a "$WITH_JQ_BIN" "$ENV_NO_GH_BIN"
-rm -f "$ENV_NO_GIT_BIN/git"
-rm -f "$ENV_NO_GH_BIN/gh"
-# The same guard #95 puts on its jq-less twin, for the same reason: a hook that
-# refuses under one of these might be refusing because the fixture is broken, and
-# that refusal would read as the property being checked. What has to be true is
-# that the tool cannot be found under $dir, and that $dir is otherwise the farm.
-#
-# HOW IT GOT THAT WAY USED TO DEPEND ON THE MACHINE, and no longer does. With the
-# tool installed, the farm holds it, `rm` took it out, and the two directories
-# differ by exactly that one name. WITHOUT it, the farm never held it, `rm -f`
-# removed nothing, and the two were identical -- so the first version of this
-# guard, demanding a one-name difference, aborted the whole suite on any machine
-# with no `gh`, at this section, skipping every section below it including #104's
-# coverage derivations. That is a dependence on the invoker's machine, which is
-# the one thing #103's Q21 and this section's own preamble say there must not be,
-# and the abort blamed the fixture for what was true of the machine. Found by
-# Bertan's review of PR #150; reproduced by building a farm with no `gh` in it.
-#
-# The fix that answered that review tolerated the no-difference copy instead, and
-# said so in a paragraph here. It ran everywhere, and it paid for that in the one
-# currency this section deals in: on a machine with no `gh` the `gh`-less
-# environment WAS the ordinary environment, so the GH-108.6 checks below asserted
-# their verdicts twice rather than once and were evidence about `gh` on no such
-# machine. #155 took the tolerance back out by removing what it tolerated. The
-# farm is given a `gh` where it is built -- the host's, or a stub -- so the
-# difference here is one name on every machine and this guard requires it
-# unconditionally.
-#
-# WHICH TOOL MAY BE SYNTHESISED AND WHICH MAY NOT is argued in full where the stub
-# is made, under GH IN THE FARM in the #95 section above; the short of it is that
-# `gh` is a dependency of no hook, so a name is all the fixture wants of it, while
-# `git` is a dependency of this suite, so a farm with no `git` is a machine this
-# suite cannot run on and a fake one would answer the questions the hooks are
-# judged on. `report-stale-branches.sh` is the only file in .claude/hooks/ that
-# calls `gh` at all, and it degrades to `no gh on PATH` by design, which GH-108.10
-# drives. The loop below is written for both tools because the RULE is the same --
-# the farm minus exactly this one name -- and not because `git` could be stubbed
-# to satisfy it.
-for pair in "git:$ENV_NO_GIT_BIN" "gh:$ENV_NO_GH_BIN"; do
-  tool=${pair%%:*}; dir=${pair#*:}
-  # Asked separately from the difference below, because the two have different
-  # causes and one message for both would misname either: a farm holding no `git`
-  # is a machine without git, and a farm holding no `gh` is a stub that was not
-  # made. Neither is the fixture being the wrong shape, which is what the second
-  # message says.
-  farm_has "$WITH_JQ_BIN" "$tool" || {
-    echo "the symlink farm holds no $tool at all, so the $tool-less fixture is not it minus one name; the checks using it prove nothing" >&2
-    exit 1
-  }
-  ! farm_has "$dir" "$tool" \
-    && [ "$(diff <(ls -A "$WITH_JQ_BIN") <(ls -A "$dir") | grep '^[<>]')" = "< $tool" ] || {
-    echo "the $tool-less PATH fixture is not the symlink farm minus $tool; the checks using it prove nothing" >&2
-    exit 1
-  }
-done
+needs ENV_NO_GIT_BIN ENV_NO_GH_BIN
 
 echo "--- the farm's gh, which is what makes the fixture above machine-independent (#155) ---"
 req GH-155.1
-# The rule the guard above now rests on, asked of this machine AND of the machine
+# The rule the guard of `build_env_bins` rests on, asked of this machine AND of the machine
 # this is not. What decides the fixture is whether the HOST's PATH held a `gh`:
 # where it did there is nothing to synthesise, so a check that only looked at the
 # farm as built would be green on any machine with `gh` installed and would say
@@ -12289,7 +11930,7 @@ req GH-155.1
 # literal asserted of the file would match this check's own argument and pass with
 # the call gone. `holds` fails on text it could not read, so an anchor that moves
 # is red rather than vacuous.
-suite_range FARM_BUILD '/^WITH_JQ_BIN=/' '/^cp -a /'
+suite_range FARM_BUILD '/^  WITH_JQ_BIN=/' '/^  cp -a /'
 FARM_BUILD=$(printf '%s\n' "$FARM_BUILD" | sed 's/[[:space:]]*#.*$//')
 holds 'the farm build calls the synthesis, which a host with its own gh cannot show by running' \
       "$FARM_BUILD" 'farm_stub_gh "$WITH_JQ_BIN"'
@@ -12353,7 +11994,7 @@ tok 'a farm whose host had a gh keeps the one it had' \
 # function -- a wrapper in a login profile, which bash hands to a script like
 # this one as `BASH_FUNC_gh%%`. `command -v` resolves a function ahead of PATH,
 # so the test this used to make read a `gh` the farm did not hold: no stub was
-# written, and the guard above, which this branch made unconditional, aborted
+# written, and the guard now in `build_env_bins`, which that branch made unconditional, aborted
 # the whole suite. #155's own failure shape, arriving by a route nothing was
 # asking about until PR #161 was reviewed.
 #
@@ -12376,96 +12017,14 @@ tok 'a gh the calling shell defines is not a gh in the farm, so the stub is writ
 # text because a guard whose failure is `exit 1` cannot be driven from inside the
 # run it would end. `lacks` fails on text it could not read, so a range anchor
 # that moves is red rather than vacuously green.
-suite_range FARM_GUARD '/^for pair in "git:\$ENV_NO_GIT_BIN"/' '/^done$/'
+suite_range FARM_GUARD '/^  for pair in "git:\$ENV_NO_GIT_BIN"/' '/^  done$/'
 FARM_GUARD=$(printf '%s\n' "$FARM_GUARD" | sed 's/[[:space:]]*#.*$//')
 holds 'the gh-less fixture guard asks the directory whether the farm holds the name' \
       "$FARM_GUARD" 'farm_has "$WITH_JQ_BIN" "$tool"'
 lacks 'and asks the calling shell nothing, which would resolve a function ahead of PATH' \
       "$FARM_GUARD" 'command -v'
 
-ENV_REPOS="$FIXTURES/env"
-mkdir -p "$ENV_REPOS"
-GE="-c user.email=checks@example.invalid -c user.name=checks"
-# A directory that is no repository. Nothing is created in it on purpose: the
-# absence is the fixture.
-ENV_NOREPO="$ENV_REPOS/not-a-repository"
-mkdir -p "$ENV_NOREPO"
-# The control. An ordinary branch, an origin, one commit -- the environment the
-# other five differ from in one named way each.
-ENV_PLAIN="$ENV_REPOS/plain"
-git init -q -b feature-x "$ENV_PLAIN"
-git -C "$ENV_PLAIN" remote add origin "$FIXTURES/unreachable-remote.git"
-git -C "$ENV_PLAIN" $GE commit -q --allow-empty -m base
-# A detached HEAD: two commits, so detaching leaves a real one checked out.
-ENV_DETACHED="$ENV_REPOS/detached-head"
-git init -q -b feature-x "$ENV_DETACHED"
-git -C "$ENV_DETACHED" remote add origin "$FIXTURES/unreachable-remote.git"
-git -C "$ENV_DETACHED" $GE commit -q --allow-empty -m base
-git -C "$ENV_DETACHED" $GE commit -q --allow-empty -m second
-git -C "$ENV_DETACHED" checkout -q --detach HEAD
-# No remote at all.
-ENV_NO_ORIGIN="$ENV_REPOS/no-origin"
-git init -q -b feature-x "$ENV_NO_ORIGIN"
-git -C "$ENV_NO_ORIGIN" $GE commit -q --allow-empty -m base
-
-# THE TWO DEV-REF FIXTURES, each a lifecycle repository in the shape the
-# no-work-on-stale-branch.sh section builds: a stale worktree branch at base and
-# a merged one whose upstream is gone. They differ from that one in how many
-# origin/dev-NN refs stand over them -- none, and two -- which is the pair of
-# cells #103's audit left unpinned.
-#
-# In the two-ref fixture dev-05 sits at base and dev-06 at the tip, so the two
-# refs disagree about the stale branch: against dev-06 it is behind and stale,
-# against dev-05 it is level and clear. A refusal there is evidence that the
-# HIGHEST was taken, and the message names which. A fixture with both refs at the
-# tip would refuse whichever was chosen and would be evidence about neither.
-# env_lifecycle, which builds each of them, is in the library since the #144
-# issue file built a third with it.
-ENV_DEV_NONE="$ENV_REPOS/no-dev-ref"
-ENV_DEV_TWO="$ENV_REPOS/two-dev-refs"
-env_lifecycle "$ENV_DEV_NONE"
-env_lifecycle "$ENV_DEV_TWO" dev-05:base dev-06:tip
-
-# Each fixture asserted to be the thing its name claims, because every verdict
-# below is read as evidence about that one difference. An unbuilt worktree or a
-# HEAD that is still on a branch would leave a column of permits that read as the
-# hooks abstaining when what abstained was the fixture.
-[ -d "$ENV_PLAIN/.git" ] && [ -d "$ENV_NO_ORIGIN/.git" ] \
-  && [ ! -e "$ENV_NOREPO/.git" ] \
-  && [ -z "$(git -C "$ENV_DETACHED" branch --show-current)" ] \
-  && [ "$(git -C "$ENV_PLAIN" branch --show-current)" = feature-x ] \
-  && [ -z "$(git -C "$ENV_NO_ORIGIN" remote)" ] \
-  && [ "$(git -C "$ENV_PLAIN" remote)" = origin ] \
-  && [ -z "$(git -C "$ENV_DEV_NONE" for-each-ref --format='%(refname:short)' 'refs/remotes/origin/dev-*')" ] \
-  && [ "$(git -C "$ENV_DEV_TWO" for-each-ref --format='%(refname:short)' 'refs/remotes/origin/dev-*' | sort -V | tr '\n' ' ')" = 'origin/dev-05 origin/dev-06 ' ] \
-  && [ -d "$ENV_DEV_NONE/wt-stale" ] && [ -d "$ENV_DEV_NONE/wt-gone" ] \
-  && [ -d "$ENV_DEV_TWO/wt-stale" ] && [ -d "$ENV_DEV_TWO/wt-gone" ] || {
-  echo "the #108 environment fixtures are not what they claim; every verdict below would be evidence about the fixture" >&2
-  exit 1
-}
-# AND THAT THE TWO REFS DISAGREE, asked separately because it is the whole of
-# what makes a two-ref verdict evidence about WHICH ref was chosen rather than
-# about there being one. dev-05 stands level with the stale branch and dev-06 one
-# commit ahead of it, so a hook reading the lower ref calls that branch clear and
-# one reading the higher calls it stale. With both at the tip the branch is stale
-# either way, every check below still passes, and the mutation registered against
-# this fixture -- sort -V | tail -1 replaced by sort | head -1 -- survives.
-[ "$(git -C "$ENV_DEV_TWO" rev-parse refs/remotes/origin/dev-05)" \
-  = "$(git -C "$ENV_DEV_TWO" rev-parse refs/heads/stale-branch)" ] \
-  && [ "$(git -C "$ENV_DEV_TWO" rev-parse refs/remotes/origin/dev-06)" \
-       != "$(git -C "$ENV_DEV_TWO" rev-parse refs/heads/stale-branch)" ] || {
-  echo "the two dev refs do not disagree about the stale branch, so no verdict below says which was taken" >&2
-  exit 1
-}
-# AND THAT THE NO-REF FIXTURE'S STALE BRANCH IS ACTUALLY BEHIND. Its permit is
-# read as the fallback detector abstaining for want of a dev ref; a branch level
-# with the tip would be permitted by a hook reading every ref there is, and the
-# check could not tell the two apart. Asked of the branches rather than of the
-# refs, because there are no refs over there to ask.
-[ "$(GIT_DIR="$ENV_DEV_NONE/.git" git rev-list --count refs/heads/stale-branch..refs/heads/gone-branch)" = 1 ] || {
-  echo "the no-dev-ref fixture's stale branch is not one commit behind, so its permit would not be the abstention it is read as" >&2
-  exit 1
-}
+needs GE ENV_REPOS ENV_NOREPO ENV_PLAIN ENV_DETACHED ENV_NO_ORIGIN ENV_DEV_NONE ENV_DEV_TWO
 
 # env_feed, env_cmd and env_says are defined beside feed and feed_says above,
 # with the reason they are not here: the #98 self-test drives every helper that
@@ -12858,13 +12417,7 @@ echo "--- report-stale-branches.sh says why it reported nothing ---"
 # is one. The copy is the
 # $HOOKS one, so an override judges the file it was pointed at.
 req GH-108.9
-ENV_REPORT_COPY="$ENV_REPOS/report-copy/.claude/hooks"
-mkdir -p "$ENV_REPORT_COPY"
-cp "$HOOKS/report-stale-branches.sh" "$ENV_REPORT_COPY/"
-[ -s "$ENV_REPORT_COPY/report-stale-branches.sh" ] || {
-  echo "the report copy was not made; the checks against it would prove nothing" >&2
-  exit 1
-}
+needs ENV_REPORT_COPY
 report_says "$PATH" "$ENV_REPORT_COPY/report-stale-branches.sh" \
   'branches: NOT READ -- this is not a git repository' \
   'outside a repository it says the branches were not read'
@@ -13065,19 +12618,7 @@ echo "--- the degraded report, produced rather than described ---"
 # degraded report in full, for no wall clock. A genuinely unreachable network
 # would cost FETCH_TIMEOUT and is nobody's check.
 req GH-108.10
-ENV_OFFLINE="$ENV_REPOS/offline"
-mkdir -p "$ENV_OFFLINE/.claude/hooks"
-git init -q -b feature-x "$ENV_OFFLINE"
-git -C "$ENV_OFFLINE" $GE commit -q --allow-empty -m base
-git -C "$ENV_OFFLINE" remote add origin "$ENV_REPOS/there-is-no-remote-here.git"
-cp "$HOOKS/report-stale-branches.sh" "$ENV_OFFLINE/.claude/hooks/"
-[ -s "$ENV_OFFLINE/.claude/hooks/report-stale-branches.sh" ] \
-  && [ ! -e "$ENV_REPOS/there-is-no-remote-here.git" ] \
-  && [ "$(git -C "$ENV_OFFLINE" remote)" = origin ] || {
-  echo "the offline report fixture is not a repository with an unreachable origin; the checks against it would prove nothing" >&2
-  exit 1
-}
-ENV_OFFLINE_REPORT="$ENV_OFFLINE/.claude/hooks/report-stale-branches.sh"
+needs ENV_OFFLINE_REPORT
 report_says "$ENV_NO_GH_BIN" "$ENV_OFFLINE_REPORT" \
   'fetch: FAILED or timed out after 15s' \
   'a failed fetch is reported, and the session still starts'
@@ -13510,7 +13051,6 @@ says "$ON_DEV" no-pr-decisions.sh 'This names main, which is not a dev-NN branch
 # run naming it. The order is written once, in `hook_text` in checks/library.sh,
 # which all three read the hook through; #182's checks drive each shape, each
 # order and the half that does not hold, in checks/GH-182.sh.
-STDERR_WRITE='>&[[:space:]]*2|>[[:space:]]*/dev/stderr'
 # `arms` is defined in checks/library.sh since #182, whose issue file became
 # its second caller. What it reads and why stands here, beside the fixtures
 # and pins it is argued with.
@@ -14027,28 +13567,24 @@ echo "--- every Bash hook at once: a permitted spelling is permitted by every on
 # place. checks/GH-164.sh pins the rest, and what that gave up. Every other spelling
 # below was permitted by all seven on the first run, and so were the three that
 # review of this section added: the two gh api creates and the plain commit.
-XH_HOOKS=$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[].command' "$SETTINGS" 2>/dev/null \
-             | sed 's|.*/||; s|"$||')
 # The guard BASH_HOOKS and REGISTRATION both carry, and the one derivation in
 # this section that was without it until review of PR #169. Before #186 an
 # empty list failed green here where the other two fail red: `every_hook` passed
 # a list it ran no hook from, so every spelling below printed `ok ALLOW by all`.
 # It fails that row itself now, so an empty list would print a FAIL for each,
-# naming only its own label. This guard stays because it names the cause --
-# nothing was read out of settings.json -- and stops the run on an empty
-# derivation before those rows print. A derivation is empty when no Bash
+# naming only its own label. The guard stays because it names the cause, and
+# stops the run on an empty derivation before those rows print. Since AG-310 the
+# list is derived in the driver's prelude, and the guard is `needs` below, which
+# an issue file that reads the list asks too. A derivation is empty when no Bash
 # command is registered, which BASH_HOOKS's guard stops first, or when every
 # one ends in a `/`, which that guard does not stop: `$(...)` drops the empty
-# lines here, and BASH_HOOKS turns them into blanks. It is a string test, so a
+# lines there, and BASH_HOOKS turns them into blanks. It is a string test, so a
 # derivation of blanks passes it, as it does when every command ends in a `/`
-# and one has a blank after it. Then the `tok` below fails first, the seven
+# and one has a blank after it. Then the `tok` below fails first, the nine
 # names wanted and blanks got, and each `every_hook` row after it fails on its
 # own. None of this is reachable today, since every registered Bash command
 # ends in a hook's name.
-[ -n "$XH_HOOKS" ] || {
-  echo "no Bash hooks were read out of settings.json; the cross-hook checks below prove nothing" >&2
-  exit 1
-}
+needs XH_HOOKS
 req GH-109.5
 tok 'the cross-hook checks run nine hooks, in registered order' \
     'no-commit-to-main.sh alembic-via-uv-group.sh pytest-via-uv-group.sh append-only-docs.sh no-git-push.sh no-pr-decisions.sh no-work-on-stale-branch.sh no-env-value-in-gh.sh no-git-hook-off.sh' \
@@ -14267,7 +13803,7 @@ section "=== issue #204: the helper library, the suite's own text, and the tooli
 # from one section alone stays beside it.
 #
 # The derivation reads CODE. Quoted text, comments and heredoc bodies are blanked
-# first, by a scanner that follows single, double and $'...' quotes and a $( )
+# first, by `shell_scan_awk` in the library, which follows quotes and a $( )
 # inside double quotes -- which is where most helpers are called, as the last
 # argument of a `tok` -- because the name of nearly every helper here is also an
 # English word, and a label saying "holds" is not a call to `holds`. A function
@@ -14286,59 +13822,13 @@ section "=== issue #204: the helper library, the suite's own text, and the tooli
 # quote, a heredoc or a function body -- is reported as a line of its own, and
 # the check below fails on any such line.
 lib_callers() {  # lib_callers <file>... -- "<function> <callers> <file>" a line, the first file the driver, unsplit.sh by that name
-  awk '
-    function top() { return substr(st, length(st), 1) }
-    function push(c) { st = st c }
-    function pop() { if (length(st) > 1) st = substr(st, 1, length(st) - 1) }
-    function code(raw,   out, i, n, c, t, rest, m) {
-      out = ""; n = length(raw); i = 1
-      while (i <= n) {
-        c = substr(raw, i, 1); t = top()
-        if (t == "S") { if (c == "'"'"'") pop(); out = out " "; i++; continue }
-        if (t == "A") {
-          if (c == "\\") { out = out "  "; i += 2; continue }
-          if (c == "'"'"'") pop(); out = out " "; i++; continue
-        }
-        if (t == "D") {
-          if (c == "\\") { out = out "  "; i += 2; continue }
-          if (c == "\"") { pop(); out = out " "; i++; continue }
-          if (substr(raw, i, 2) == "$(" && substr(raw, i, 3) != "$((") { push("P"); out = out "$("; i += 2; continue }
-          out = out " "; i++; continue
-        }
-        if (c == "\\") { out = out "  "; i += 2; continue }
-        if (substr(raw, i, 2) == "$'"'"'") { push("A"); out = out "  "; i += 2; continue }
-        if (c == "'"'"'") { push("S"); out = out " "; i++; continue }
-        if (c == "\"") { push("D"); out = out " "; i++; continue }
-        if (c == "#" && (i == 1 || substr(raw, i - 1, 1) ~ /[ \t;(|&]/)) break
-        if (substr(raw, i, 2) == "$(" && substr(raw, i, 3) != "$((") { push("P"); out = out "$("; i += 2; continue }
-        if (c == "(" && t == "P") { push("P"); out = out c; i++; continue }
-        if (c == ")" && t == "P") { pop(); out = out c; i++; continue }
-        if (substr(raw, i, 2) == "<<" && substr(raw, i, 3) != "<<<") {
-          rest = substr(raw, i + 2)
-          if (match(rest, /^-?[ \t]*['"'"'"]?[A-Za-z_][A-Za-z0-9_]*/)) {
-            m = substr(rest, 1, RLENGTH)
-            hstrip[++npend] = (substr(m, 1, 1) == "-")
-            sub(/^-?[ \t]*['"'"'"]?/, "", m)
-            hterm[npend] = m
-            if (substr(rest, RLENGTH + 1, 1) ~ /['"'"'"]/) RLENGTH++
-            out = out sprintf("%" (RLENGTH + 2) "s", ""); i += RLENGTH + 2; continue
-          }
-        }
-        out = out c; i++
-      }
-      return out
-    }
-    function ended(f) { if (st != "C" || inhd || body != "") print "! " f " ends inside " (inhd ? "a heredoc" : body != "" ? "a function" : "a quote") }
-    FNR == 1 { if (file) ended(prev); prev = FILENAME; file++; region = (file == 1) ? "prelude" : FILENAME; sectioned = (file == 1 || FILENAME ~ /(^|\/)unsplit\.sh$/); st = "C"; npend = 0; inhd = 0; body = "" }
-    inhd {
-      cand = $0; if (hstrip[inhd]) sub(/^\t+/, "", cand)
-      if (cand == hterm[inhd]) { inhd = (inhd < npend) ? inhd + 1 : 0; if (!inhd) npend = 0 }
-      next
-    }
+  awk "$(shell_scan_awk)"'
+    function ended(f,   open) { open = scan_open(); if (open != "" || body != "") print "! " f " ends inside " (open != "" ? open : "a function") }
+    FNR == 1 { if (file) ended(prev); prev = FILENAME; file++; region = (file == 1) ? "prelude" : FILENAME; sectioned = (file == 1 || FILENAME ~ /(^|\/)unsplit\.sh$/); scan_reset(); body = "" }
+    in_body($0) { next }
     {
       if (sectioned && $0 ~ /^section "/) region = FILENAME ":section:" FNR
       line = code($0)
-      if (npend) inhd = 1
       text = line
       if (body == "" && line ~ /^(function[ \t]+[A-Za-z_][A-Za-z0-9_]*([ \t]*\(\))?|[A-Za-z_][A-Za-z0-9_]*[ \t]*\(\))[ \t]*(\{.*)?$/) {
         name = line; sub(/^function[ \t]+/, "", name); sub(/[ \t({].*/, "", name)

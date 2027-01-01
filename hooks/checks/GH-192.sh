@@ -26,6 +26,8 @@
 
 section "=== issue #192: a pin on prose reads the prose, not the lines ==="
 
+needs REPORT_HEADER SELF_PARAGRAPH SELF_WHOLE_HEADER LEFT_OPEN
+
 requirement GH-192.1 <<'REQ'
 - text: `prose_reflow` reads prose on stdin as one line: a tab, a carriage
   return, a vertical tab and a form feed each a blank, the blanks at each

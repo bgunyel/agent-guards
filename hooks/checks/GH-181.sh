@@ -159,6 +159,8 @@
 
 section "=== issue #181: no function in a boundary hook calls a function that writes ==="
 
+needs STDERR_WRITE
+
 requirement GH-181.1 <<'REQ'
 - text: No function defined in `no-git-push.sh` or `no-pr-decisions.sh` calls
   a function that writes to stderr: `writer_callers`, which prints each

@@ -43,12 +43,13 @@
 # of this file holds what the drop takes from each hook the counters read.
 #
 # WHAT IT TAKES FROM ELSEWHERE: $PUSH_WT and $ON_DEV from check-hooks.sh's
-# prelude; from the unsplit file, which builds and owns them, the fixture
-# $WT_STALE, the list $LIB_CONSUMERS, and $STDERR_WRITE, which the counters
-# read. A fixture used by two files belongs in the prelude, and moves there only
-# when the file owning it moves, so each stays where it is.
+# prelude, with the list $LIB_CONSUMERS and $STDERR_WRITE, which the counters
+# read; and the fixture $WT_STALE, built by the library when a file asks for it
+# (AG-310).
 
 section "=== issue #182: the refusal-arm counters drop heredoc bodies ==="
+
+needs STDERR_WRITE LIB_CONSUMERS WT_STALE
 
 requirement GH-182.1 <<'REQ'
 - text: `arms`, `fn_writes` and `fn_calls` read a hook through one helper,

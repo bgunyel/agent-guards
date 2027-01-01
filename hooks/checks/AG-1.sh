@@ -15,6 +15,8 @@
 
 section "=== issue AG-1: each repository's own values, read from .claude/agent-guards.json ==="
 
+needs SETTINGS HK_PLUGIN HK_BIN HK_PRS_R HK_PRS_BASE
+
 requirement AG-1.1 <<'REQ'
 - text: One reader, `cs_config` in `lib/command-scan.sh`, reads
   `.claude/agent-guards.json` under `CLAUDE_PROJECT_DIR`, or under the

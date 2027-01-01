@@ -96,6 +96,33 @@
 # rerun-on-base-move.sh lists only `event=pull_request` runs, so it never
 # takes one for a pull request's own run. Pull requests into dev-* keep
 # everything above.
+#
+# EVERY ISSUE FILE ALONE, BESIDE THE SUITE (AG-310). An issue file that reads
+# what another one set is green in the whole suite, where that one ran first.
+# `files-alone` runs each issue file alone with `--only`, one after another, on
+# a merge verified as `check-hooks`'s is and under the isolation the suite has;
+# `files-alone-compare` waits for it and for `check-hooks`, downloads what each
+# recorded file by file, and is red where a file gave different results alone.
+# The whole run is not made twice: its record is the one `check-hooks` writes
+# beside its log. `check-hooks` waits for neither. The comparison runs whether
+# or not the two jobs before it succeeded (`if: ${{ !cancelled() }}`), because
+# a job skipped for a failed `needs` reports Success: it is red where an
+# artifact, a record or a file of one is missing. Not `always()`, which would
+# also run it in a cancelled run and hold that run open until a runner took it,
+# while rerun-on-base-move.sh waits a bounded time for the run to stop, and a
+# new push waits on the concurrency group. What that leaves: a cancel that
+# lands when only the comparison is left shows it skipped, in a run that itself
+# reads cancelled. Each job names its artifact in an output, which a re-run of
+# the failed jobs alone keeps from the attempt that made it; and the records
+# hold the commit they were made at, so a re-run that tests a newer merge than
+# the record it kept is red rather than compared across two trees. That is why
+# `files-alone` verifies its merge: on one GitHub had not rebuilt yet it would
+# be green, the comparison red for the two commits, and a re-run of the failed
+# jobs would repeat the comparison alone, over the same record. The comparison
+# verifies none. It compares records of jobs that each did, and it runs after
+# them, so a base that moved while they ran would fail it there with nothing
+# wrong in either. `files-alone` takes one more of the account's concurrent
+# jobs for as long as it runs, and the comparison a second one briefly.
 name: hook checks
 # The pull request's number opens every run's title, because a run's REST record
 # names the pull request that started it nowhere else (#208). A push run's
@@ -162,6 +189,7 @@ jobs:
       exit_status: ${{ steps.report.outputs.exit_status }}
       ended: ${{ steps.report.outputs.ended }}
       tested_commit: ${{ steps.verify.outputs.tested_commit }}
+      artifact: check-hooks-attempt-${{ github.run_attempt }}
     steps:
       - name: check out the merge result
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -220,7 +248,7 @@ jobs:
           # The outer shell expands $(id -un), $HOME and $PATH before sudo runs,
           # so the suite gets the runner's user and paths and nothing else.
           sudo unshare --net -- sudo -u "$(id -un)" \
-            env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 \
+            env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 CHECK_HOOKS_RECORD="$out/record" \
             bash -c 'echo "network inside the suite'\''s namespace:"; cat /proc/net/dev; exec bash hooks/check-hooks.sh' \
             2>&1 | tee "$out/check-hooks.log"
           echo "${PIPESTATUS[0]}" > "$out/exit_status"
@@ -257,6 +285,7 @@ jobs:
           path: |
             ${{ runner.temp }}/check-hooks/check-hooks.log
             ${{ runner.temp }}/check-hooks/check-hooks.json
+            ${{ runner.temp }}/check-hooks/record
           if-no-files-found: error
 
       - name: the suite's verdict
@@ -269,3 +298,113 @@ jobs:
           }
           echo "check-hooks.sh exited $status"
           exit "$status"
+
+  # Every issue file alone (AG-310); see the header.
+  files-alone:
+    name: files-alone
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      artifact: files-alone-attempt-${{ github.run_attempt }}
+    steps:
+      - name: check out the merge result
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.sha }}
+          persist-credentials: false
+
+      - name: verify the tested commit is the merge on the current base
+        id: verify
+        if: github.event_name == 'pull_request'
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          python3 --version
+          python3 .github/scripts/check_hooks_ci.py verify-merge \
+            --head-sha "$HEAD_SHA" --base-ref "$BASE_REF" --output "$GITHUB_OUTPUT"
+
+      # A step of its own, so a refusal here skips the suite and the report
+      # rather than reaching the report as an exit status the suite never had.
+      # `git config --get-regexp` exits 1 for "no match" and other non-zero
+      # codes for a config it could not read (3) or a pattern it refused (6),
+      # so only a 1 is the answer "no credential".
+      - name: refuse a credential the suite could reach
+        run: |
+          if [ -n "${GITHUB_TOKEN:-}${GH_TOKEN:-}" ]; then
+            echo "::error::a token is in the suite's environment; the suite must run without one"
+            exit 1
+          fi
+          found=0
+          git config --get-regexp '^http\..*\.extraheader$' || found=$?
+          if [ "$found" -eq 0 ]; then
+            echo "::error::checkout left a credential in .git/config; the suite must run without one"
+            exit 1
+          fi
+          if [ "$found" -ne 1 ]; then
+            echo "::error::git config exited $found, so whether checkout left a credential is unknown; the suite must not run on that"
+            exit 1
+          fi
+
+      - name: run every issue file alone
+        id: alone
+        timeout-minutes: 40
+        run: |
+          out="$RUNNER_TEMP/files-alone"
+          mkdir -p "$out"
+          echo "tested commit: $(git rev-parse HEAD)"
+          sudo unshare --net -- sudo -u "$(id -un)" \
+            env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 \
+            bash .github/scripts/files-alone.sh run "$out"
+
+      - name: upload the records of the files alone
+        if: ${{ !cancelled() && steps.alone.outcome != 'skipped' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        with:
+          name: files-alone-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/files-alone
+          if-no-files-found: error
+
+  files-alone-compare:
+    name: files-alone-compare
+    needs: [check-hooks, files-alone]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: check out the comparison
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.sha }}
+          persist-credentials: false
+
+      # A download by an empty name takes every artifact of the run, so an
+      # output that names none is refused before either download.
+      - name: refuse a run that named no record
+        env:
+          WHOLE: ${{ needs.check-hooks.outputs.artifact }}
+          ALONE: ${{ needs.files-alone.outputs.artifact }}
+        run: |
+          if [ -z "$WHOLE" ] || [ -z "$ALONE" ]; then
+            echo "::error::nothing to compare: check-hooks named the artifact '$WHOLE', and files-alone '$ALONE'"
+            exit 1
+          fi
+
+      - name: download the whole run's record
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: ${{ needs.check-hooks.outputs.artifact }}
+          path: ${{ runner.temp }}/whole
+
+      - name: download the records of the files alone
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: ${{ needs.files-alone.outputs.artifact }}
+          path: ${{ runner.temp }}/alone
+
+      - name: compare every file alone with the whole run
+        run: bash .github/scripts/files-alone.sh compare "$RUNNER_TEMP/whole/record" "$RUNNER_TEMP/alone"
