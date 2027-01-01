@@ -121,7 +121,8 @@ mkdir -p "$AG310"
 # the inputs its body holds, joined with `+` so that the expected literal below
 # is not itself read as calls. A heredoc body and a comment line read nothing.
 AG310_INPUTS=$(sed -n '/^input_held() {/,/^}/{/the driver.s own/d;s/^      \([A-Z_|][A-Z_|]*\)).*/\1/p}' "$SUITE_DIR/checks/library.sh" | tr '|' '\n' | tr '\n' ' ')
-AG310_FUNCTIONS=$(awk '
+ag310_functions() {  # ag310_functions <library> -- "<function> <input>..." of each that holds one, joined with +
+  awk '
   /^[a-z_0-9]+\(\) \{/ { fn = $0; sub(/\(.*/, "", fn) }
   fn != "needs" && fn != "input_held" {
     line = $0
@@ -135,7 +136,9 @@ AG310_FUNCTIONS=$(awk '
         line ~ /(^|[;&|{][ \t]*|[ \t]&&[ \t]*|[|][|][ \t]*)[ \t]*input_(held|missing)[ \t]/)
       got[fn] = got[fn] " ?unread"
   }
-  END { for (f in got) print f got[f] }' "$SUITE_DIR/checks/library.sh" | LC_ALL=C sort | tr '\n' '+')
+  END { for (f in got) print f got[f] }' "$1" | LC_ALL=C sort | tr '\n' '+'
+}
+AG310_FUNCTIONS=$(ag310_functions "$SUITE_DIR/checks/library.sh")
 # It reads shell as `shell_scan_awk` in the library does, so a `<<` in a quoted
 # payload or in `(( ))` opens nothing, and a file that ends inside a quote or a
 # heredoc is named: what follows an opener misread is not read, and until review
@@ -254,6 +257,20 @@ tok 'no quoted or arithmetic `<<`, and no delimiter of any shape, cuts the read 
 tok 'a file that ends inside a heredoc, or inside a quote, is named as one not read to its end' \
   'ends inside a heredoc|ends inside a quote' \
   "$(ag310_undeclared "$AG310/open.sh" | tail -n 1)|$(ag310_undeclared "$AG310/open-quote.sh")"
+# A hold the derivation cannot read is marked, so the literal below would differ.
+cat > "$AG310/holds.sh" <<'HOLDS'
+read_form() {
+  input_held "${BASH_SOURCE[1]##*/}" GE
+}
+other_form() {
+  input_held "$file" GE
+}
+short_form() {
+  [ -n "$1" ] || input_missing other.sh GE 'is not set'
+}
+HOLDS
+tok 'a hold written in another form is marked as one not read' \
+  'other_form ?unread+read_form GE+short_form ?unread+' "$(ag310_functions "$AG310/holds.sh")"
 present 'the inputs derived from the library hold those of the fixtures and the functions' \
   MUT_LIST "$AG310_INPUTS"
 present 'and ENV_REPOS' ENV_REPOS "$AG310_INPUTS"
@@ -416,6 +433,9 @@ ag310_file "$AG310/unbound-own" AG-1.sh '( : "$AG310_NOT_SET_HERE" )'
 ag310_suite "$AG310/unbound-end"
 ag310_file "$AG310/unbound-end" end-of-run.sh '( : "$AG310_NOT_SET_HERE" ) 2>/dev/null' ': "$AG310_NOT_SET_HERE"'
 ag310_file "$AG310/unbound-end" GH-2.sh
+ag310_suite "$AG310/unsearched"
+ag310_file "$AG310/unsearched" GH-2.sh 'rm -f -- "$SUITE_STRICT_ERR"'
+ag310_start unsearched "$AG310/unsearched" --only GH-2.sh
 ag310_start own "$AG310/unbound-own" --only AG-1.sh
 ag310_start not-end "$AG310/unbound-end" --only GH-2.sh
 ag310_start subshell "$AG310/unbound" --only GH-2.sh
@@ -432,6 +452,9 @@ holds 'and the row names the file' "$AG310_OUT" 'FAIL GH-2.sh read a variable th
 holds 'and holds what bash said' "$AG310_OUT" 'AG310_NOT_SET_HERE'
 holds 'and its stderr is passed on' "$AG310_ERR" 'AG310_NOT_SET_HERE'
 holds 'and the file went on' "$AG310_OUT" 'ok   and-it-went-on'
+ag310_take unsearched
+tok 'a file whose stderr cannot be searched afterwards fails the run' \
+  'status 1: PARTIAL RUN FAILED: GH-2.sh end-of-run.sh' "status $AG310_ST: $(ag310_last)"
 ag310_take own
 tok 'and so does an AG- file, as a GH- one does' \
   'status 1: PARTIAL RUN FAILED: AG-1.sh end-of-run.sh' "status $AG310_ST: $(ag310_last)"
@@ -599,6 +622,8 @@ ag310_red 'a run of another commit' 'AG-1.sh: run alone at commit def456, and th
   sed -i s/abc123/def456/ alone/AG-1.sh/commit
 ag310_red 'records that do not know their commit' 'the whole run: its record names no commit' \
   eval 'for c in whole/commit alone/*/commit; do echo unknown > "$c"; done'
+ag310_red 'records it cannot read' 'GH-2.sh: its results alone could not be read' \
+  chmod 000 alone/GH-2.sh/GH-2.sh/results
 ag310_red 'a file that recorded nothing on either side' 'GH-2.sh: recorded no result and no declaration' \
   eval 'for p in whole/GH-2.sh alone/GH-2.sh/GH-2.sh; do : > "$p/results"; : > "$p/declared"; done'
 # A temporary path that holds what a pattern reads as its own: `sed` failed on

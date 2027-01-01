@@ -2944,7 +2944,8 @@ record_after() {  # record_after <file> -- write what the records gained while i
 strict_after() {  # strict_after <file> -- pass on what it wrote to stderr, and fail on an unbound variable
   local sa_found
   cat -- "$SUITE_STRICT_ERR" >&2
-  sa_found=$(awk -v tail=": $SUITE_UNBOUND" 'substr($0, length($0) - length(tail) + 1) == tail' "$SUITE_STRICT_ERR")
+  sa_found=$(awk -v tail=": $SUITE_UNBOUND" 'substr($0, length($0) - length(tail) + 1) == tail' "$SUITE_STRICT_ERR") \
+    || sa_found='and what it wrote to stderr could not be searched'
   SUITE_STRICT_FILE=
   [ -n "$sa_found" ] || return 0
   REQ=AG-310.3
