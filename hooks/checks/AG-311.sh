@@ -65,8 +65,9 @@ requirement AG-311.3 <<'REQ'
 - direction: static: it drives a pass against fixtures and reads which runs it made
 REQ
 requirement AG-311.4 <<'REQ'
-- text: A row naming a requirement that no check file is tagged with is the
-  error `not-asked`, found before any run, and no suite runs for it. So is a
+- text: By default, a row naming a requirement that no check file is tagged
+  with is the error `not-asked`, found before any run, and no suite runs for
+  it. So is a
   row naming a requirement the matrix of its healthy run reads as `not asked in
   this partial run`, or does not hold, whatever the tags said.
 - from: AG-311
@@ -88,8 +89,10 @@ requirement AG-311.5 <<'REQ'
 - direction: static: it drives a pass against fixtures and reads its lines and status
 REQ
 requirement AG-311.6 <<'REQ'
-- text: The log of a pass says for every row which check files the row runs,
-  or that it ran the whole suite.
+- text: The log of a pass names the check files of each row it judges, and of
+  each row it refuses for its requirements or its edit, or says that the row
+  runs the whole suite. A row refused for how the registry spells it names
+  none.
 - from: AG-311
 - kind: doc-claim
 - status: active
@@ -197,12 +200,16 @@ tok 'a run with no record notes which rows of the ledger each file recorded' \
 # mutated or not, as GH-181.sh did; GH-3 reads as not asked; GH-4 is tagged
 # nowhere; GH-5 prints no matrix once mutated; GH-6 never fails; GH-7 fails
 # under the mutation, beside a GH-8 that fails whenever it runs alone, and the
-# file of GH-9 prints no heading for it. Without
+# file of GH-9 prints no heading for it, only one for GH-90. Without
 # `--only` it is the whole suite, where GH-2 fails only under the mutation.
 AG311_STUB=$(cat <<'STUB'
 #!/bin/bash
 here=${0%/*}
 printf '%s\n' "$*" >> "$here.runs"
+# A mark left in the copy, so that a run on a copy an earlier run was made on
+# says so.
+[ ! -e "$CHECK_HOOKS_DIR/stub-ran" ] || echo 'on a copy a run was already made on' >> "$here.runs"
+: > "$CHECK_HOOKS_DIR/stub-ran"
 mutated=
 grep -q beta "$CHECK_HOOKS_DIR/hook.sh" && mutated=1
 status=0
@@ -221,7 +228,7 @@ for f in $files; do
              result GH-5 '' ;;
     GH-6.sh) result GH-6 '' ;;
     GH-7.sh) result GH-7 "$mutated"; result GH-8 "$alone" ;;
-    GH-9.sh) result GH-10 '' ;;
+    GH-9.sh) result GH-90 '' ;;
   esac
 done
 exit $status
@@ -247,6 +254,9 @@ not-asked-in-the-matrix%hook.sh%s/alpha/beta/%GH-3%caught
 tagged-nowhere%hook.sh%s/alpha/beta/%GH-1 GH-4%caught
 stops-early%hook.sh%s/alpha/beta/%GH-5%caught
 names-two%hook.sh%s/alpha/beta/%GH-6 GH-1%caught
+names-two-reversed%hook.sh%s/alpha/beta/%GH-1 GH-6%caught
+second-not-asked%hook.sh%s/alpha/beta/%GH-1 GH-3%caught
+edit-sed-refuses%hook.sh%s/unterminated%GH-1%caught
 red-beside-the-named%hook.sh%s/alpha/beta/%GH-7%caught
 no-heading%hook.sh%s/alpha/beta/%GH-9%caught
 blank-requirements%hook.sh%s/alpha/beta/%   %caught
@@ -275,6 +285,8 @@ FAIL red-when-healthy-too healthy-red files: GH-2.sh
 FAIL not-asked-in-the-matrix not-asked files: GH-3.sh
 FAIL stops-early did-not-complete files: GH-5.sh
 FAIL names-two survived files: GH-1.sh GH-6.sh
+FAIL names-two-reversed survived files: GH-1.sh GH-6.sh
+FAIL second-not-asked not-asked files: GH-1.sh GH-3.sh
 FAIL red-beside-the-named healthy-red files: GH-7.sh
 FAIL no-heading not-asked files: GH-9.sh
 FAIL edit-does-nothing did-not-apply files: GH-6.sh, nothing run
@@ -282,7 +294,7 @@ ok selftest-survives survived files: GH-1.sh
 ok selftest-applies-nothing did-not-apply files: GH-1.sh, nothing run' \
     "$(ag311_rows "$AG311_OUT")"
 req AG-311.3 AG-311.4
-tok 'the runs of the suite, in order: one healthy run for a set before the first row that needs it, none for a row with no file or no edit' \
+tok 'the runs of the suite, in order, each on a fresh copy: one healthy run for a set before the first row that needs it, none for a row with no file or no edit' \
 '--matrix --only GH-1.sh
 --matrix --only GH-1.sh
 --matrix --only GH-1.sh
@@ -292,6 +304,8 @@ tok 'the runs of the suite, in order: one healthy run for a set before the first
 --matrix --only GH-5.sh
 --matrix --only GH-1.sh GH-6.sh
 --matrix --only GH-1.sh GH-6.sh
+--matrix --only GH-1.sh GH-6.sh
+--matrix --only GH-1.sh GH-3.sh
 --matrix --only GH-7.sh
 --matrix --only GH-9.sh
 --matrix --only GH-1.sh' "$(cat "$AG311/pass.runs")"
@@ -306,25 +320,55 @@ req AG-311.5
 tok 'and the pass exits non-zero' '1' "$AG311_ST"
 lacks 'and never says every row reported what the registry expects' "$AG311_OUT" 'EVERY MUTATION REPORTED'
 req AG-311.6
-tok 'every row names its files' '14' "$(printf '%s\n' "$AG311_OUT" | grep -c '^       files: ')"
+tok 'every row names its files' '17' "$(printf '%s\n' "$AG311_OUT" | grep -c '^       files: ')"
 
-# EACH ERROR ALONE makes the exit status non-zero, and a row with none of them
-# does not: a pass of the rows named, whose output says how many runs it made.
+tok 'and so does a row whose edit sed refuses' '       files: GH-1.sh, nothing run' \
+    "$(printf '%s\n' "$AG311_OUT" | grep -A1 '^  FAIL edit-sed-refuses: ' | tail -n 1)"
+
+# EACH OUTCOME THAT IS NOT THE DECLARED ONE makes the exit status non-zero and
+# keeps back the line the chunk script reads, by itself: a pass of the rows
+# named, with how many runs it made, and that line's figures where it is said.
+# A row refused before any run is named beside a good one, since alone it leaves
+# nothing to run, which exits non-zero whatever the row set.
 req AG-311.5
-ag311_named() {  # ag311_named <id>... -- the exit status of a pass of those rows, and their results
-  local out st
-  : > "$AG311/pass.runs"
-  out=$(bash "$AG311/pass/mutate-hooks.sh" "$@" 2>&1); st=$?
-  printf 'exit %s, %s runs' "$st" "$(grep -c . "$AG311/pass.runs")"
+ag311_named() {  # ag311_named <harness dir> [--whole-suite] <id>...
+  local dir=$1 out st
+  shift
+  : > "$dir.runs"
+  out=$(bash "$dir/mutate-hooks.sh" "$@" 2>&1); st=$?
+  printf 'exit %s, %s runs%s' "$st" "$(grep -c . "$dir.runs")" \
+    "$(grep '^EVERY MUTATION' <<< "$out" | sed 's/^[^(]*/, /')"
 }
-tok 'a caught row alone exits 0, after one healthy run and its own' \
-    'exit 0, 2 runs' "$(ag311_named first)"
+tok 'a caught row alone exits 0, after one healthy run and its own, and says both' \
+    'exit 0, 2 runs, (1 rows, 2 runs of check-hooks.sh, the healthy runs included)' \
+    "$(ag311_named "$AG311/pass" first)"
 tok 'a row whose healthy run is red alone exits non-zero, with no run of the mutated copy' \
-    'exit 1, 1 runs' "$(ag311_named red-when-healthy)"
+    'exit 1, 1 runs' "$(ag311_named "$AG311/pass" red-when-healthy)"
 tok 'a row the healthy matrix does not ask about alone exits non-zero' \
-    'exit 1, 1 runs' "$(ag311_named not-asked-in-the-matrix)"
-tok 'a row naming a requirement with no file alone exits non-zero, and runs nothing' \
-    'exit 1, 0 runs' "$(ag311_named tagged-nowhere)"
+    'exit 1, 1 runs' "$(ag311_named "$AG311/pass" not-asked-in-the-matrix)"
+tok 'a row naming a requirement with no file exits non-zero beside a caught one, and runs nothing of its own' \
+    'exit 1, 2 runs' "$(ag311_named "$AG311/pass" first tagged-nowhere)"
+tok 'a survivor alone exits non-zero' \
+    'exit 1, 2 runs' "$(ag311_named "$AG311/pass" names-two)"
+tok 'a run that did not complete alone exits non-zero' \
+    'exit 1, 2 runs' "$(ag311_named "$AG311/pass" stops-early)"
+tok 'an edit that does not apply alone exits non-zero, with no run' \
+    'exit 1, 0 runs' "$(ag311_named "$AG311/pass" edit-does-nothing)"
+ag311_fixture "$AG311/odd" 'good%hook.sh%s/alpha/beta/%GH-1%caught
+selftest-is-caught%hook.sh%s/alpha/beta/%GH-1%survived
+declares-an-error%hook.sh%s/alpha/beta/%GH-1%healthy-red
+nowhere%hook.sh%s/alpha/beta/%GH-4%caught'
+tok 'a self-test that is caught, against what it declares, alone exits non-zero' \
+    'exit 1, 2 runs' "$(ag311_named "$AG311/odd" selftest-is-caught)"
+tok 'a row the registry'"'"'s reading refuses exits non-zero beside a caught one' \
+    'exit 1, 2 runs' "$(ag311_named "$AG311/odd" good declares-an-error)"
+# Under --whole-suite the tags are not read, so a requirement with no file is
+# judged by the suite, as before.
+req AG-311.7
+tok 'with --whole-suite a requirement tagged nowhere is run and judged' \
+    'FAIL nowhere survived files: the whole suite' \
+    "$(ag311_rows "$(bash "$AG311/odd/mutate-hooks.sh" --whole-suite nowhere 2>&1)")"
+req AG-311.5
 
 ag311_fixture "$AG311/declares" 'one%hook.sh%s/alpha/beta/%GH-2%healthy-red
 two%hook.sh%s/alpha/beta/%GH-4%not-asked'
@@ -359,10 +403,11 @@ tok 'a red whole healthy run stops it before any row' 'exit 1, 1 runs' \
 holds 'and says so' "$AG311_OUT" 'the unmutated copy is not green'
 
 # --- what --list says ---------------------------------------------------------
-# A table of the fixture's own: GH-1.sh and GH-2.sh have times, GH-3.sh, 5 and
-# 6 have none, and start-up with the end-of-run file is 100 s a run. The rows
-# whose edit applies are first, second, two and the two of GH-2 and GH-6, over
-# three sets of files: {GH-1}, {GH-2}, {GH-1, GH-6}.
+# A table of the fixture's own: GH-1.sh and GH-2.sh have times, the other check
+# files have none, and start-up with the end-of-run file is 100 s a run. The
+# rows whose edit applies and that have a file are first, second, third, fourth
+# and selftest-survives, over three sets of files: {GH-1}, {GH-2} and
+# {GH-1, GH-6}.
 req AG-311.8
 AG311_ROWS_LIST="first%hook.sh%s/alpha/beta/%GH-1%caught
 second%hook.sh%s/alpha/beta2/%GH-1%caught
@@ -393,6 +438,9 @@ holds 'and names the files the table has no time for, and what it counted them a
   'no time in the table for GH-3.sh GH-5.sh GH-6.sh GH-7.sh GH-9.sh, each counted at 1000 s'
 holds 'and marks the row naming a requirement with no file' "$AG311_LIST" \
   '    ^ not-asked: no check file is tagged with GH-4'
+tok 'and counts the rows it marks so' \
+    '1 rows naming a requirement no check file is tagged with; each is marked on its own line above' \
+    "$(grep -F 'rows naming a requirement no check file is tagged with' <<< "$AG311_LIST")"
 tok 'and runs no suite' '' "$(cat "$AG311/list.runs")"
 ag311_table "$AG311/list/mutate-hooks.sh" 'GH-1.sh 10
 GH-8.sh 20
@@ -410,8 +458,17 @@ AG311_LIST=$(bash "$AG311/list/mutate-hooks.sh" --list 2>&1)
 tok 'a figure that is not a number makes --list exit non-zero' '1' "$?"
 holds 'saying it stopped' "$AG311_LIST" '--list stopped before its end'
 tok 'and it does not go on to a pass' '' "$(cat "$AG311/list.runs")"
+# An empty reading of the table would name no missing file, so it is counted.
+AG311_ENTRIES=$(sed -n '/^FILE_SECONDS=/,/^TIMES$/p' "$MUT" | sed '1d;$d' | awk '{ print $1 }')
+[ "$(grep -c . <<< "$AG311_ENTRIES")" -gt 20 ] \
+  || fail static 'too few entries were read out of the table of seconds for the check below to ask anything'
 tok 'the real table holds an entry for each file it names' '' \
-    "$(sed -n '/^FILE_SECONDS=/,/^TIMES$/p' "$MUT" | sed '1d;$d' | awk '{ print $1 }' \
-         | while read -r f; do [ -f "$SUITE_DIR/checks/$f" ] || printf '%s ' "$f"; done)"
+    "$(while read -r f; do [ -f "$SUITE_DIR/checks/$f" ] || printf '%s ' "$f"; done <<< "$AG311_ENTRIES")"
+
+# THAT THE END-OF-RUN FILE ASKS THE COMPARISON of this run: the function is
+# driven above, and nothing there goes red when the call is gone.
+req AG-311.2
+armed 'the end-of-run file asks the comparison of the run'"'"'s own tags, rows and ledger' \
+  "$SUITE_DIR/checks/end-of-run.sh" '"$(tags_against_record "$R311_TAGS" "$R311_NAMED" "$SUITE_SLICES" "$LEDGER")"'
 
 sourced_to_end
