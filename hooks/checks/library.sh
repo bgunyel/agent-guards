@@ -2817,8 +2817,9 @@ ag250_submodule() {  # ag250_submodule <name> <path> -- a repository with a subm
 # gives them, the first time a file asks and never again in that run, so a
 # partial run pays only for what its files name. There is one copy of each.
 #
-# `needs` then holds each to being there: set, not empty, and where it names a
-# file or a directory, that one existing -- under $FIXTURES for a fixture the
+# `needs` then holds each to being there: set, not empty but for SUITE_HOME,
+# and where it names a file or a directory, that one existing -- under $FIXTURES
+# for a fixture the
 # suite builds, so that a path cannot send a check's own writes elsewhere.
 # GH-144.sh, run alone before this, made `/pr-base` in the root of the disk
 # out of an empty $ENV_REPOS. A missing input stops the run, naming the file
@@ -2865,7 +2866,7 @@ input_held() {  # input_held <file> <input>... -- each is there, or the run stop
       XH_HOOKS|STDERR_WRITE|FARM_STUB_SAYS|GE|LIB_CONSUMERS|DEV_DERIVATION|CANONICAL_DIR|PAIRING|ARGUMENT|POINTER|LEFT_OPEN|MUT_ROWS|MUT_LIST)
         ih_kind=value ;;
       SETTINGS|MUT) ih_kind=file ;;
-      SUITE_HOME) ih_kind=dir ;;
+      SUITE_HOME) ih_kind=set ;;  # the caller's HOME, put back as it was: empty and no directory are both it
       ON_MAIN|ON_DEV|PUSH_WT) ih_kind=fixture-dir ;;  # the driver's own, held for cap_dir
       REAL_GIT) ih_kind=program ;;
       SECTION|REPORT_HEADER|SELF_PARAGRAPH|SELF_WHOLE_HEADER|HK_PRS_R|HK_PRS_BASE|LIB_LONG|ENV_OFFLINE_REPORT)
@@ -2877,7 +2878,7 @@ input_held() {  # input_held <file> <input>... -- each is there, or the run stop
     ih_value=${!ih_name-}
     ih_why=
     if [[ -z ${!ih_name+set} ]]; then ih_why='is not set'
-    elif [[ -z $ih_value ]]; then ih_why='is empty'
+    elif [[ -z $ih_value && $ih_kind != set ]]; then ih_why='is empty'
     else
       case $ih_kind in
         fixture-*) [[ $ih_value == "$FIXTURES"/* ]] || ih_why="is not under the fixtures directory: $ih_value" ;;

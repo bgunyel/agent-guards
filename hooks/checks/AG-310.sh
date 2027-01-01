@@ -47,7 +47,9 @@ requirement AG-310.2 <<'REQ'
   makes anything, with a message naming the file and the input, and the run
   fails. So does an input one of the library's functions reads, called in a
   $( ). `every_hook` stops on a list that is unset, and fails its row on an
-  empty one (GH-186).
+  empty one (GH-186). SUITE_HOME, the caller's HOME put back, only has to be
+  set, so that a run with no HOME, an empty one or one that names no directory
+  is judged as any other.
 - from: AG-310
 - kind: defect-permitting
 - status: active
@@ -419,6 +421,32 @@ ag310_take real-list
 tok 'GH-193.sh with an empty list stops, naming itself and MUT_LIST' \
   'stopped' "$([ "$AG310_ST" != 0 ] && grep -qF 'check-hooks.sh: GH-193.sh needs MUT_LIST, which is empty' <<< "$AG310_ERR" && echo stopped)"
 
+# AND ONE INPUT THAT ONLY HAS TO BE SET (review round 2). SUITE_HOME is the
+# caller's HOME, which `cap_home` puts back and nothing is written under: held
+# to naming a directory, it stopped the whole suite partway on a computer with
+# no HOME, where the unsplit file had passed before.
+ag310_home() {  # ag310_home <run> <env argument>... -- GH-2.sh names SUITE_HOME, in a run with that HOME
+  local run=$1
+  shift
+  ag310_suite "$AG310/$run"
+  ag310_file "$AG310/$run" GH-2.sh 'needs SUITE_HOME' ': > "$AG310_MADE"'
+  env -u CHECK_HOOKS_DIR -u CHECK_HOOKS_RECORD "$@" AG310_MADE="$AG310/$run.made" \
+    bash "$AG310/$run/check-hooks.sh" --only GH-2.sh > "$AG310/$run.out" 2> "$AG310/$run.err" < /dev/null &
+  AG310_PID[$run]=$!
+}
+ag310_judged() {  # ag310_judged <run> <label> -- the run passed and the file went on past its needs
+  ag310_take "$1"
+  tok "$2" '0 made' "$AG310_ST $(ag310_made "$1")"
+}
+ag310_home home-unset -u HOME
+ag310_home home-empty HOME=
+ag310_home home-nowhere HOME="$AG310/no-such-home"
+ag310_judged home-unset 'a file that names SUITE_HOME is judged in a run with no HOME'
+ag310_judged home-empty 'and with an empty one'
+ag310_judged home-nowhere 'and with one that names no directory'
+ag310_missing no-suite-home 'unset SUITE_HOME' 'needs SUITE_HOME'
+ag310_stopped no-suite-home 'the value itself unset' SUITE_HOME 'is not set'
+
 # --- AG-310.3: set -u while a chosen issue file runs ---------------------------
 ag310_suite "$AG310/unbound"
 ag310_file "$AG310/unbound" GH-2.sh '( : "$AG310_NOT_SET_HERE" )' 'pass static %q and-it-went-on'
@@ -622,10 +650,32 @@ ag310_red 'a run of another commit' 'AG-1.sh: run alone at commit def456, and th
   sed -i s/abc123/def456/ alone/AG-1.sh/commit
 ag310_red 'records that do not know their commit' 'the whole run: its record names no commit' \
   eval 'for c in whole/commit alone/*/commit; do echo unknown > "$c"; done'
-ag310_red 'records it cannot read' 'GH-2.sh: its results alone could not be read' \
-  chmod 000 alone/GH-2.sh/GH-2.sh/results
 ag310_red 'a file that recorded nothing on either side' 'GH-2.sh: recorded no result and no declaration' \
   eval 'for p in whole/GH-2.sh alone/GH-2.sh/GH-2.sh; do : > "$p/results"; : > "$p/declared"; done'
+# RECORDS IT CANNOT READ, made so by a reader that fails and not by a file's
+# mode: root reads a file of mode 000 all the same, and the row made that way was
+# red under root (review round 2). An `awk` of this file's own fails on the side
+# whose fixtures directory is named, as the script hands it that directory, and
+# the `sed` after it succeeds on nothing: only `pipefail` is left to say so.
+mkdir -p "$AG310/awk"
+printf '%s\n' '#!/bin/sh' \
+  'case ${FILES_ALONE_FIXTURES-} in *"$AG310_UNREAD"*) exit 2 ;; esac' \
+  "exec $(printf %q "$(command -v awk)") \"\$@\"" > "$AG310/awk/awk"
+chmod +x "$AG310/awk/awk"
+[ -x "$AG310/awk/awk" ] || {
+  echo "the AG-310 awk that fails on one side was not written; the checks against it prove nothing" >&2
+  exit 1
+}
+ag310_unread() {  # ag310_unread <folder name of the side> -- the comparison, where that side cannot be read
+  ag310_records "$AG310/cmp"
+  PATH="$AG310/awk:$PATH" AG310_UNREAD=$1 ag310_compare "$AG310/cmp"
+}
+tok 'with that awk and neither side named, the comparison is green' '0' "$(ag310_unread NeitherSide | cut -c1)"
+AG310_UNREAD_ALONE=$(ag310_unread AloneRun)
+holds 'records it cannot read of a file alone are red, and said so' "$AG310_UNREAD_ALONE" \
+  'GH-2.sh: its results alone could not be read'
+tok 'and the command says it failed' '1' "${AG310_UNREAD_ALONE%% *}"
+holds 'and so are the whole run'"'"'s' "$(ag310_unread WholeRun)" "GH-2.sh: the whole run's results could not be read"
 # A temporary path that holds what a pattern reads as its own: `sed` failed on
 # it, both sides came out empty, and empty equals empty.
 ag310_records "$AG310/cmp" '(b+c){x}|d?.[e]*^f$'
