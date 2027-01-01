@@ -1,8 +1,8 @@
 #!/bin/bash
 # Runs the mutation registry (hooks/mutate-hooks.sh) in chunks, one after
-# another, against a clone frozen at one commit. A whole-registry pass is
-# about a day of suite runs; chunks of 7 rows take about an hour each, and a
-# pass can be stopped and resumed losing only the chunk in progress.
+# another, against a clone frozen at one commit. A whole-registry pass is long,
+# so it runs in chunks of 7 rows. It can be stopped at any time and resumed,
+# and loses only the chunk in progress.
 # The procedure and where results are kept: docs/mutation-testing/README.md.
 #
 #   bash scripts/run-mutation-chunks.sh <commit>          every chunk not yet done
@@ -19,9 +19,9 @@
 #
 # A chunk is done only when its log holds the harness's success verdict, so a
 # chunk cut short (a shutdown, a kill) has none and runs again from its start,
-# and so does one that disagreed. Each chunk pays its own baseline run: the
-# harness believes no row before an unmutated copy has passed in the same
-# invocation.
+# and so does one that disagreed. Each chunk pays its own healthy runs: the
+# harness believes no row before the row's check files have passed on an
+# unmutated copy in the same invocation.
 set -u
 CHUNK_ROWS=7
 OK='EVERY MUTATION REPORTED WHAT THE REGISTRY EXPECTS'

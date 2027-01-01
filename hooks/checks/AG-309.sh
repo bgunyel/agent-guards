@@ -95,7 +95,8 @@ requirement AG-309.6 <<'REQ'
   comparison of the families' scope with the pins, the FR-46 coverage finding,
   the FR-45 shape finding, both GH-148 checks, the list of every verdict
   fixture row, and GH-279.3's reading of the marks of the two blocks of
-  verdict fixtures, which GH-279.sh makes about the whole run (AG-310).
+  verdict fixtures, which GH-279.sh makes about the whole run (AG-310), and
+  AG-311.2's comparison of the tags with the record (AG-311).
   Narrowed: GH-205.1 still holds each entry a chosen file declares
   to its file and each legacy entry to a hand-written one, and GH-205.2 holds
   the entries `generate-requirements.sh --check` lists for the chosen files to
@@ -497,14 +498,15 @@ tok 'it names every check it leaves out' \
   left out of this partial run: GH-148, the active count agrees with the canonical reader
   left out of this partial run: GH-148, the suite has not outgrown its measurement
   left out of this partial run: GH-204.1, GH-204.5, GH-204.7 and GH-279.3, the list of every verdict fixture row
-  left out of this partial run: GH-279.3, the marks of the two blocks of verdict fixtures this run made' \
+  left out of this partial run: GH-279.3, the marks of the two blocks of verdict fixtures this run made
+  left out of this partial run: AG-311.2, the files tagged with a mutation row'"'"'s requirements are the files that recorded them' \
   "$(grep -F 'left out of this partial run' <<< "$AG309_REAL" | awk '
        /GH-144\.4, the run/ { a[1] = $0 } /GH-144\.4, no dev/ { a[2] = $0 } /GH-205\.3,/ { a[3] = $0 }
        /FR-46 and FR-33/ { a[4] = $0 } /FR-45 and FR-46/ { a[5] = $0 } /GH-205\.1,/ { a[6] = $0 }
        /GH-148, the active/ { a[7] = $0 } /GH-148, the suite/ { a[8] = $0 } /GH-204\.1,/ { a[9] = $0 }
-       /GH-279\.3, the marks/ { a[10] = $0 }
-       END { for (i = 1; i <= 10; i++) print a[i] }')"
-tok 'and no more of them than those ten' '10' "$(grep -cF 'left out of this partial run' <<< "$AG309_REAL")"
+       /GH-279\.3, the marks/ { a[10] = $0 } /AG-311\.2,/ { a[11] = $0 }
+       END { for (i = 1; i <= 11; i++) print a[i] }')"
+tok 'and no more of them than those eleven' '11' "$(grep -cF 'left out of this partial run' <<< "$AG309_REAL")"
 req AG-309.5
 lacks 'its matrix calls no requirement uncovered' "$AG309_REAL" 'NOT COVERED'
 tok 'and none covered, in a heading or in its counts' '' \
@@ -518,7 +520,7 @@ ag309_take planted
 req AG-309.6
 tok 'a partial run over a file that declares entries, with violations planted, fails' \
   'status 1: PARTIAL RUN FAILED: GH-205.sh end-of-run.sh' "status $AG309_ST: $(ag309_last)"
-tok 'and names the same ten checks it leaves out' \
+tok 'and names the same eleven checks it leaves out' \
   "$(grep -F 'left out of this partial run' <<< "$AG309_REAL" | LC_ALL=C sort)" \
   "$(grep -F 'left out of this partial run' <<< "$AG309_OUT" | LC_ALL=C sort)"
 # EVERY ROW THAT IS RED IN IT, by the start of its label, and no other: one of

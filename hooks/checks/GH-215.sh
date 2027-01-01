@@ -171,9 +171,10 @@ requirement GH-215 <<'REQ'
   MUTATION IS`. The freeze paragraph names both lines. It says the log's
   present tense is #215's, and that a run after #215 is recorded in the
   dev-log of the session that ran it. The freeze paragraph holds its words
-  and no others. Outside the log, the harness carries six ISO dates, as at
-  #215, and its header's prose, case folded, says `selection` nowhere,
-  `byte-identical` once and `baseline` five times, read with a word broken
+  and no others. Outside the log, the harness carries seven ISO dates, the six
+  it carried at #215 and the date of AG-311's table of seconds, and its
+  header's prose, case folded, says `selection` nowhere,
+  `byte-identical` once and `baseline` four times, read with a word broken
   at a hyphen across two lines rejoined. So a record is red that carries an
   ISO date anywhere outside the log -- in the code, on one line -- or says
   one of those three words in the header.
@@ -315,8 +316,8 @@ tok 'a date broken across a line of the header is counted, and one inside the lo
 R215_REST=$(r215_header "$R215_MUT")
 holds 'outside the log, the header is read to its last paragraph' "$R215_REST" \
   'the documents it is judged against stay this repository'
-tok 'and outside the log the harness carries six ISO dates, as at #215 (a re-measure of the rate that adds a date moves this literal)' \
-    '6' "$(r215_dates "$R215_MUT")"
+tok 'and outside the log the harness carries seven ISO dates, six as at #215 and one of the table of seconds (a re-measure that adds a date moves this literal)' \
+    '7' "$(r215_dates "$R215_MUT")"
 # Case folded, so a record opening `Selection of` or written in capitals is read
 # as one written in lower case.
 R215_REST=${R215_REST,,}
@@ -324,7 +325,7 @@ lacks 'and the header outside the log says selection nowhere, as a record of row
   "$R215_REST" 'selection'
 tok 'says byte-identical once, in the rule on a mutation that does not apply, and in no record' \
     '1' "$(printf '%s' "$R215_REST" | grep -oF 'byte-identical' | grep -c '')"
-tok 'and says baseline five times, in the rules on what a pass costs and in THE BASELINE RUN, and in no record' \
-    '5' "$(printf '%s' "$R215_REST" | grep -oF 'baseline' | grep -c '')"
+tok 'and says baseline four times, in the rule on what a pass costs and in THE BASELINE RUN, and in no record' \
+    '4' "$(printf '%s' "$R215_REST" | grep -oF 'baseline' | grep -c '')"
 
 sourced_to_end

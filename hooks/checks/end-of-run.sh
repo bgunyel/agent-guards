@@ -2242,6 +2242,27 @@ OUT=$(req_fixture "$R223_AGREE")
 holds 'and refuses one that gives a field twice, as the generator refuses its declaration' "$R223_NL$OUT$R223_NL" \
   "${R223_NL}FAIL${TAB}FR-45${TAB}GH-5.1: the field text is given twice$R223_NL"
 
+echo "--- AG-311: the files a mutation row runs are the files that record its requirements ---"
+# The mutation harness runs a row against the check files tagged with the
+# requirements the row names, and it reads the tags without running anything.
+# This holds what it reads, through its own reader, to what this run recorded,
+# for every requirement a row names, in both directions. It needs the whole
+# record, so a partial run leaves it out. There is no list of exceptions.
+req AG-311.2
+if [ -z "$SUITE_PARTIAL" ]; then
+  needs MUT MUT_ROWS
+  R311_TAGS="$FIXTURES/r311-tags"
+  bash "$MUT" --tags > "$R311_TAGS" 2>&1 \
+    || fail static 'mutate-hooks.sh --tags failed, so the comparison below reads nothing'
+  R311_NAMED=$(awk -F'%' '{ print $4 }' <<< "$MUT_ROWS" | tr ' ' '\n' | LC_ALL=C sort -u | tr '\n' ' ')
+  [[ $R311_NAMED == *[0-9]* ]] \
+    || fail static 'no requirement was read off the mutation rows, so the comparison below asks nothing'
+  tok 'for every requirement a mutation row names, the files the harness reads from the tags are the files that recorded a result for it' \
+    '' "$(tags_against_record "$R311_TAGS" "$R311_NAMED" "$SUITE_SLICES" "$LEDGER")"
+else
+  left_out 'AG-311.2, the files tagged with a mutation row'"'"'s requirements are the files that recorded them'
+fi
+
 echo "--- AG-309: a partial run reads every entry as a whole run does ---"
 # Every fixture of the reader above, asked both ways. A partial run's findings
 # are a whole run's without the coverage and the shape, and its matrix a whole
