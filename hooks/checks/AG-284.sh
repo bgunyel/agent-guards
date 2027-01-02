@@ -1032,8 +1032,11 @@ off_no 'settings folder' 'sh -c "rm -rf ~/.agent-*"'
 off_no 'installer' 'bash -c "cd env-guard && python3 install.py --apply"'
 off_ok 'bash -c "git clone -b main u d"'
 off_ok 'bash script.sh'
-off_ok 'bash -n -c "git commit -n -m x"'
 off_ok $'sh -nc "git config --edit"'
+# Refused since AG-96, and passed until then: the reader still runs nothing for
+# `-n`, and the expression on the raw line now reads a `-c` behind another option.
+# AG-96.4 takes the cost.
+off_no 'shell wrapper' 'bash -n -c "git commit -n -m x"'
 gh_no 'a gh write continued inside the payload' 'shell wrapper' $'bash -c "gh pr \\\n create --title t"'
 gh_no 'a gh write by eval of its words' 'shell wrapper' 'eval gh issue comment 5 --body b'
 # The reader finds no `gh` command here; the expression on the raw line does.

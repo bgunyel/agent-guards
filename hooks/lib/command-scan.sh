@@ -1482,28 +1482,88 @@ CS_CONTROL_WORDS='[{}!]|if|then|elif|else|fi|while|until|for|do|done|case|esac|s
 # can already name. Everything past that is out of reach, in the manner of the
 # soft spot at no-git-push.sh:153, and not a claim the set is exhaustive.
 #
-# AND A NARROWER GAP THAN THAT ONE, which is #175 and is not the same family.
-# The paragraph above is about words this library cannot reach. This is the
-# anchor's own word, `bash`, with an option spelling it declines to admit: the
-# tail below wants an option token that BEGINS `-c` and a heredoc operator with
-# whitespace in front of it, so
+# THE SHELL'S OWN OPTIONS, AG-96. The tail used to want an option token that
+# BEGAN `-c`, and whitespace in front of `<<`, so `bash -lc`, `sh -ec`,
+# `bash --login -c`, `bash -o pipefail -c`, `bash -s <<EOF` and `bash<<EOF` were
+# at no wrapper position for any hook, a forced push to main behind them among
+# what that permitted. cs_split does not rescue them: `bash` is not a prefix
+# word, so the payload stays quoted.
 #
-#   BLOCK   bash -c 'gh pr merge 5'
-#   BLOCK   bash -cx 'gh pr merge 5'    only because -cx begins with -c
-#   ALLOW   bash -lc 'gh pr merge 5'
-#   ALLOW   sh -ec 'gh pr merge 5'
-#   ALLOW   bash --login -c 'gh pr merge 5'
-#   ALLOW   bash<<EOF                    the blank is required and is not there
+# WHICH WORD IS THE FLAG. A single `-`, letters, and a `c` among them: `-lc`,
+# `-ec`, `-cl`, and `-c` with more behind it as before. Not a long option that
+# ends in `c`, so `bash --norc s.sh` is no wrapper. Before it, and before `<<`,
+# any number of options, each opening with `-` or `+` -- a lone `-` too -- and
+# each allowed ONE value behind it: `-o pipefail`, `-O extglob`, `--rcfile f`,
+# `--emulate sh`. No table says which options take a value: one left out of such
+# a table would permit. The `<<` may stand against the last option or its value,
+# `bash --login<<EOF`. After `-s` the shell reads standard input and what follows
+# are its arguments, so any number of words may stand in front of the `<<`.
+# Otherwise the first word that is neither an option nor an option's value is the
+# script, and it ends the run: `bash s.sh -c`, `bash s.sh <<EOF`.
 #
-# cs_split does not rescue these either: `bash` is not a prefix word, so the
-# payload stays quoted and no rule sees the command inside it. #134 answered
-# WHERE a command position is, once, for both halves; WHICH word is a wrapper is
-# the other question in this expression and #134 did not touch it. The verdicts
-# above are pinned in check-hooks.sh under GH-175, at the verdict they have and
-# not the one they should have, so the fix turns them red. Why it was not fixed
-# with #134: widening the option class falls on prose too, since this rule reads
-# raw text, and that cost has to be measured before it is taken -- which is the
-# work, not a line of it.
+# A `;` OR A `|` ENDS THE RUN TOO, with or without a blank in front of it, which
+# is why a token here is CS_SHELL_TOKEN and not CS_WRAP_TOKEN: read with that
+# one, `bash --version; grep -c x f` is an option, its value and the flag. An `&`
+# is left in a token, for `bash -s 2>&1 <<EOF`, and so is a parenthesis.
+#
+# NOT THE PREFIX WORDS' SHAPE, which is options and then up to three tokens. Three
+# is cs_split's bound on its tail, and cs_split reads no shell's options. Here it
+# would admit a script and its arguments, so that a `-c` anywhere behind them is
+# the flag; and it would stop at the third `-o` of
+# `bash -o errexit -o nounset -o pipefail -c`.
+#
+# A REDIRECTION IS READ IN FRONT OF THE FLAG OR THE `<<`, since bash takes one
+# almost anywhere in a command: in front of the command word, `2>&1 bash -c`,
+# where the anchor steps over it as it does an assignment; between the shell and
+# its options or among them, `bash -euo pipefail 2>&1 <<EOF`; against the shell
+# word, `bash>log -c`; and against the `<<`, `bash 2>&1<<EOF`. Its target is one
+# token and never holds a `<` or `>` out of quotes, so `<pre> bash -c` in prose
+# is not a redirection to `pre>`. A target is no option: `bash >log s.sh -c`
+# still ends at the script. It is read as a word of its own, or against the shell
+# word or the `<<`; forms bash also takes and this does not are below. In front
+# of `eval` none is read, `>log eval x` as before AG-96; CS_WRAP_PREFIX says why.
+#
+# NOT READ, before this or since, and each pinned under AG-96.6, a gap AG-326
+# owns: a quoted or escaped flag or option, or one held in a variable,
+# `bash "-c" x`, `bash "-l" -c x`, `bash $OPTS -c x`; a redirection written
+# against `-s` with two words or more behind it, `bash -s>log a b <<EOF`; one in
+# front of `eval`, `>log eval x`; a descriptor on the heredoc, `bash 0<<EOF`; a
+# process substitution as a value or a target, `--rcfile <(echo x)`,
+# `> >(tee log)`; a quoted blank, `;` or `|` in the word written against `<<`,
+# `bash >"my log"<<EOF`; a digit in the bundle, `zsh -f3c`; a named descriptor,
+# `bash {fd}>log -c x`; two redirections written against each other,
+# `bash </dev/null>log -c x`; the heredoc in front of the shell, `<<EOF bash`; a
+# redirection against an option's value with its target apart,
+# `bash -o pipefail> log -c x`; one behind a control word with no blank,
+# `then>log bash -c x`; one that spends a prefix word's three tokens,
+# `sudo 2>/dev/null -u root -g wheel bash -c x`; and a bundle that takes two
+# values, `bash -oo errexit pipefail -c x`. None is a shape an agent writes by
+# accident, so the expression does not grow for them.
+#
+# THE COST, each shape a check under AG-96.4 or, for the env-guard hook that
+# switches the git hook off, in AG-284's file; each on a line that also holds
+# what the hook guards: prose behind a quoted separator, `echo "x; bash -lc y"`;
+# a `sed` expression with `|` as its delimiter; `bash -x s.sh -c`, where the
+# script reads as the value of `-x`; `bash -s x && cat <<EOF`, one run to this
+# expression, and `bash --version&& grep -c`, the same with no blank; and a syntax
+# check of a payload, `bash -n -c` and `bash -n <<EOF`, which runs none of it.
+# `-n` is not read here, as it never was: `bash -cn` was refused before. Reading
+# it would mean telling an option that holds an `n` from one that does not, and a
+# slip there permits. The same holds of the flag's letters: any single-dash word
+# with a `c` in it is the flag, so `bash -x s.sh -exclude foo`, `bash -norc s.sh`
+# and `bash -s -- -c stable`, an argument of the script, are refused. And a
+# redirection in front of the command word is any `<` or `>` and one word, so a
+# line of a markdown quote or of a diff, `> Use bash -c here`, is read as a shell
+# behind a redirection to `Use`. Asking for no blank before the target there
+# would give up `> log bash -c`.
+#
+# MEASURED ON 2027-01-02, with this expression and the one before AG-96, over the
+# session transcripts on the machine it was written on, 3,044 distinct Bash
+# commands. Fourteen newly match, each one typed by a session that was writing or
+# reviewing this change and each spelling a shell in its own text: nothing from
+# any other work does. The redirections add no match over the options alone.
+# Seven of the fourteen change a verdict of the six hooks that read this
+# expression, refused where they passed.
 #
 # ONE SOFT SPOT, named rather than closed, and it is #68's complaint reaching
 # this rule. The separator class below carries its own idea of what ends a
@@ -1533,7 +1593,8 @@ CS_CONTROL_WORDS='[{}!]|if|then|elif|else|fi|while|until|for|do|done|case|esac|s
 # that decision rather than of an obstacle.
 #
 # Widening the anchor widens this with it -- `sed -i 's|sudo sh -c git push|X|'
-# f.sh` was ALLOW and is now BLOCK -- named here so that it is a known cost
+# f.sh` was ALLOW and is now BLOCK, and so is `sed -i 's|sh -ec git push|X|'
+# f.sh` since AG-96 -- named here so that it is a known cost
 # rather than a discovery. Both spellings of each pair above are checks.
 #
 # #134 widened it again, the same way: a control word or a `)` in prose after a
@@ -1673,7 +1734,30 @@ CS_WORD_SPELLING="([\$]?[\"']|[\\\\]|[^[:space:]$CS_SEPARATORS\"']*/)*"
 # quoted token is here serves both. It pairs quotes without reading escapes, so
 # a double quote escaped inside a double-quoted value ends the value, and that
 # wrapper is not refused: the trade recorded for `b"a"sh`, pinned in #273's file.
-CS_WRAPPER_RE="(^[[:space:]]*|[$CS_SEPARATORS][[:space:]]*)([A-Za-z_][A-Za-z0-9_]*=($CS_WRAP_TOKEN|[[:space:]]+)|($CS_CONTROL_WORDS)[[:space:]]+|$CS_WORD_SPELLING($CS_WRAP_WORDS)[\\\\\"']*[[:space:]]+(-($CS_WRAP_TOKEN|[[:space:]]+))*($CS_WRAP_TOKEN){0,3})*$CS_WORD_SPELLING((ba|z|)sh[\\\\\"']*[[:space:]]+(-c|<<)|eval([^-A-Za-z0-9_]|\$))"
+# A token of the shell's own options: CS_WRAP_TOKEN with `;` and `|` ending it,
+# derived from it so that what a quote or an escape is stays said once. Argued
+# above, at THE SHELL'S OWN OPTIONS.
+CS_SHELL_TOKEN=${CS_WRAP_TOKEN/'[^'/'[^;|'}
+# A redirection, which bash takes wherever it stands in a command: an optional
+# descriptor, the operator, an optional blank and a target. The target is a token
+# of the same reading, ending at `<` and `>` too.
+CS_SHELL_REDIR_OP='[0-9]*(&>>?|>>|>&|>[|]|<>|<&|>|<)'
+# NO PATTERN SUBSTITUTION INSIDE DOUBLE QUOTES. Up to bash 4.2 the quotes around
+# a replacement stay in it there, as characters: written into the string below,
+# the target read a quote where it means a bracket, the expression still
+# compiled, so no load guard saw it, and no redirection was read at all. So the
+# target is built in an unquoted assignment of its own, as CS_SHELL_TOKEN is, and
+# AG-96.7 asks that every list of this file is the same string under bash 4.2.
+CS_SHELL_TARGET=${CS_WRAP_TOKEN/'[^'/'[^;|<>'}
+CS_SHELL_REDIR="$CS_SHELL_REDIR_OP[[:space:]]*$CS_SHELL_TARGET"
+# WHAT MAY STAND BETWEEN THE COMMAND POSITION AND THE WRAPPER WORD: assignments,
+# control words and prefix words with their options. A variable because it is
+# asked twice: in front of a shell together with redirections, and in front of
+# `eval` without them, AG-96.8. `eval` takes no flag and no heredoc, so the word
+# alone is the wrapper, and it is a noun in prose: with a redirection stepped over,
+# `> The eval run failed` and `(>90 eval runs)` read as one behind a redirection.
+CS_WRAP_PREFIX="[A-Za-z_][A-Za-z0-9_]*=($CS_WRAP_TOKEN|[[:space:]]+)|($CS_CONTROL_WORDS)[[:space:]]+|$CS_WORD_SPELLING($CS_WRAP_WORDS)[\\\\\"']*[[:space:]]+(-($CS_WRAP_TOKEN|[[:space:]]+))*($CS_WRAP_TOKEN){0,3}"
+CS_WRAPPER_RE="(^[[:space:]]*|[$CS_SEPARATORS][[:space:]]*)(($CS_WRAP_PREFIX|$CS_SHELL_REDIR)*$CS_WORD_SPELLING((ba|z|)sh[\\\\\"']*(($CS_SHELL_REDIR_OP[[:space:]]*[^[:space:];|<]*)?<<|([[:space:]]+|[[:space:]]*$CS_SHELL_REDIR)([-+]($CS_SHELL_TOKEN|[[:space:]]+)($CS_SHELL_TOKEN)?|$CS_SHELL_REDIR)*(-[A-Za-z]*c|-[A-Za-z]*s[A-Za-z]*[[:space:]]+($CS_SHELL_TOKEN|$CS_SHELL_REDIR)*[^[:space:];|<]*<<|([-+]($CS_SHELL_TOKEN)?[^[:space:];|<]*|$CS_SHELL_REDIR_OP[[:space:]]*[^[:space:];|<]*)?<<)))|($CS_WRAP_PREFIX)*$CS_WORD_SPELLING(eval([^-A-Za-z0-9_]|\$)))"
 
 # THE WORD READER, issue #166: what bash makes of one word's quoting, answered
 # once for every consumer below. It is a string of awk function definitions,
@@ -2515,7 +2599,7 @@ CS_INVALID_LIST=
   || CS_INVALID_LIST="${CS_INVALID_LIST:+$CS_INVALID_LIST; }CS_SEPARATORS is empty"
 printf '' | grep -qE "$CS_WRAPPER_RE" 2>/dev/null
 [ $? -le 1 ] || { CS_LISTS_VALID=0
-  CS_INVALID_LIST="CS_WRAPPER_RE does not compile, so one of the lists it is built from holds something that is not literal there: CS_SEPARATORS, CS_CONTROL_WORDS, CS_WORD_SPELLING, CS_WRAP_TOKEN or CS_WRAP_WORDS"; }
+  CS_INVALID_LIST="CS_WRAPPER_RE does not compile, so one of the lists it is built from holds something that is not literal there: CS_SEPARATORS, CS_CONTROL_WORDS, CS_WORD_SPELLING, CS_WRAP_TOKEN, CS_SHELL_TOKEN, CS_SHELL_REDIR, CS_SHELL_REDIR_OP, CS_WRAP_PREFIX or CS_WRAP_WORDS"; }
 printf '\n' | awk -v w="$CS_CONTROL_WORDS" \
   '{ if ($0 ~ ("^(" w ")$")) exit 1 }' 2>/dev/null
 CS_AWK_STATUS=$?

@@ -725,10 +725,12 @@ CMDLIST
 # is dropped, since `cat` into a file is a data consumer and the pass cannot
 # see what reads the file next. Beside a gh api call the old re-read refused
 # it by accident; with none on the line it was permitted in every hook before
-# #202. It belongs with the shells that run their stdin, `sh -s <<'EOF'` and
-# the rest, which the old re-read also refused by accident and this change
-# still refuses by keeping the body -- all of them #311's, for every hook.
-# GH-202.1 pins the staged script as permitted, and those as refused.
+# #202. It belongs with the shells that run their stdin, which the old re-read
+# also refused by accident and this change still refuses by keeping the body.
+# The wrapper expression reads those given options since AG-96, `sh -s <<'EOF'`
+# among them; `bash /dev/stdin` and `source /dev/stdin` it does not, so they and
+# the staged script are #311's, for every hook. GH-202.1 pins the staged script
+# as permitted, and those shells as refused.
 #
 # And one more in the permitting direction: a name is not resolved, which is
 # docs/agent-rules.md's consequence 6 reached through a file name rather than a command

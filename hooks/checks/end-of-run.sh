@@ -253,7 +253,7 @@ GH-101:static GH-102:static GH-104.1:static GH-104.2:static GH-104.3:static
 GH-104.4:static GH-104.5:review GH-106:static GH-117 GH-117.1:permit-only
 GH-118
 GH-124:static GH-127:gap GH-130:superseded-by GH-131:gap GH-133:refuse-only
-GH-134 GH-134.1:static GH-135:gap GH-136:gap GH-139 GH-167:gap GH-175:gap
+GH-134 GH-134.1:static GH-135:gap GH-136:gap GH-139 GH-167:gap GH-175
 GH-130.1 GH-130.2 GH-130.3 GH-130.4 GH-130.5 GH-130.6
 GH-107.1:static GH-107.2:static GH-137.1 GH-137.2 GH-143.4:static GH-143.5:static      
 GH-108.1 GH-108.2 GH-108.3 GH-108.4 GH-108.5 GH-108.6 GH-108.7                         
@@ -442,7 +442,7 @@ REQUIREMENTS_AWK=$(cat <<'AWK'
       else if (kw == "active") { if (st != "active") problem[++nproblem] = id ": active carries nothing after it" }
       else if (kw == "retired" || kw == "drifted") { if (after_colon(st) == "") problem[++nproblem] = id ": " kw " with no reason" }
       else if (kw == "superseded-by") { tgt = after_colon(st); if (!(tgt in isreq)) problem[++nproblem] = id ": superseded by " tgt ", which is not a requirement" }
-      else if (kw == "gap") { if (st !~ /^gap → #[0-9]+$/) problem[++nproblem] = id ": a gap names no issue that owns it" }
+      else if (kw == "gap") { if (st !~ /^gap → (#|AG-)[0-9]+$/) problem[++nproblem] = id ": a gap names no issue that owns it" }
       else problem[++nproblem] = id ": the status " kw " is not one this file defines"
       k = get(id, "kind")
       if (id ~ /^(GH|AG)-/) { if (k != "defect-permitting" && k != "defect-refusing" && k != "doc-claim") problem[++nproblem] = id ": the kind " (k == "" ? "is missing" : k " is not one this file defines") }
@@ -1025,6 +1025,17 @@ GH-5.1  active  covered (0 refusing, 1 permitting, 0 static, permit-only)
     ok   ALLOW two" \
   "$(requirements_read matrix "$REQ_FIX/clean/requirements.md" "$REQ_FIX/clean/ledger" \
        "$REQ_FIX/clean/suite" "$REQ_FIX/clean/root" "$REQ_FIX/clean/runbook.md" '37:2' "$FIX_SHAPE")"
+
+# A gap owned by an issue of agent-guards names it `AG-<n>`, since `#<n>` is a
+# clause-and-effect number. One that names no number is still no issue.
+req FR-45
+req_mutant gap-agent-guards requirements.md "s/^- status: gap → ${H}7$/- status: gap → AG-7/"
+OUT=$(req_fixture "$REQ_FIX/gap-agent-guards")
+holds 'a gap may name an agent-guards issue' "$OUT" "ok${TAB}FR-45${TAB}every requirement entry is well formed"
+req_mutant gap-unnumbered requirements.md "s/^- status: gap → ${H}7$/- status: gap → AG-/"
+OUT=$(req_fixture "$REQ_FIX/gap-unnumbered")
+holds 'and one that names no number is refused' "$OUT" \
+  "FAIL${TAB}FR-45${TAB}FR-3: a gap names no issue that owns it"
 
 # A gap whose tags now meet coverage is not asked about, and the matrix says the
 # tags meet it, so whoever owns the gap sees that the marker can come off.

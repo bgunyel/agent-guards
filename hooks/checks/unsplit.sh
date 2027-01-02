@@ -1353,35 +1353,27 @@ tok 'the control words hold no backslash, which the two readers would not agree 
 
 section "=== issue #175: which word is a wrapper, which #134 did not answer ==="
 # #134 gave the anchor one spelling of WHERE a command position is. WHICH word
-# is a wrapper is the second question in the same expression, and it is still
-# answered narrowly: the tail wants an option token that BEGINS `-c`, and a
-# heredoc operator with whitespace in front of it. So the ordinary spellings
-# `bash -lc` and `sh -ec` are at no wrapper position for any of the four hooks,
-# and neither is `bash<<EOF` written against the word.
-#
-# Pinned at the measured verdict and not the correct one, so the fix for #175
-# turns these red and finds the entry -- the treatment GH-108.5 has for #144.
-# Not a regression from #134: the tail is byte-identical at origin/dev-05
-# 33f7129. Not the family NAMED AND NOT CLOSED covers either, which is words
-# this library cannot reach at all; this is the anchor's own word.
+# is a wrapper is the second question in the same expression, and it was answered
+# narrowly: the tail wanted an option token that BEGAN `-c`, and a heredoc
+# operator with whitespace in front of it. These were pinned at the verdict they
+# had, and AG-96 turned them; its issue file holds the rest of the spellings, in
+# each boundary hook.
 req GH-175
-check no-pr-decisions.sh ALLOW 'a bundled shell option is not a wrapper flag' \
+check no-pr-decisions.sh BLOCK 'a bundled shell option is a wrapper flag (was ALLOW)' \
       "bash -lc 'gh pr merge 5'"
-check no-pr-decisions.sh ALLOW 'nor is it on sh' \
+check no-pr-decisions.sh BLOCK 'and on sh (was ALLOW)' \
       "sh -ec 'gh pr merge 5'"
-check no-pr-decisions.sh ALLOW 'nor on zsh' \
+check no-pr-decisions.sh BLOCK 'and on zsh (was ALLOW)' \
       "zsh -lc 'gh pr merge 5'"
-check no-pr-decisions.sh ALLOW 'a long option before the flag hides it too' \
+check no-pr-decisions.sh BLOCK 'a long option before the flag does not hide it (was ALLOW)' \
       "bash --login -c 'gh pr merge 5'"
-check no-pr-decisions.sh ALLOW 'and so does an option with an operand' \
+check no-pr-decisions.sh BLOCK 'and nor does an option with an operand (was ALLOW)' \
       "bash -o pipefail -c 'gh pr merge 5'"
-check no-pr-decisions.sh ALLOW 'a heredoc written against the word is not one' \
+check no-pr-decisions.sh BLOCK 'a heredoc written against the word is one (was ALLOW)' \
       "bash<<'EOF'
 gh pr merge 5
 EOF"
-# The controls, which say the rule is a prefix test and not a token test. `-cx`
-# is refused for beginning with `-c` and for no better reason, which is the
-# measurement that names the defect.
+# The controls, refused before AG-96 too: `-cx` for beginning with `-c`.
 check no-pr-decisions.sh BLOCK 'the control: the flag alone' \
       "bash -c 'gh pr merge 5'"
 check no-pr-decisions.sh BLOCK 'the control: a flag that merely begins with it' \
@@ -1390,9 +1382,12 @@ check no-pr-decisions.sh BLOCK 'the control: a heredoc with the blank it wants' 
       "bash <<'EOF'
 gh pr merge 5
 EOF"
-# The same expression serves all four hooks, so the gap is not this one hook's.
+# The blank is dropped in front of `<<` alone: `bash-c` is another command.
+check no-pr-decisions.sh ALLOW 'the blank before the flag is still wanted' \
+      "bash-c 'gh pr merge 5'"
+# The same expression serves all four hooks.
 req GH-175
-check_in "$PUSH_WT" no-git-push.sh ALLOW 'the same bundled option in front of a push' \
+check_in "$PUSH_WT" no-git-push.sh BLOCK 'the same bundled option in front of a push (was ALLOW)' \
       "bash -lc 'git push --all origin'"
 check_in "$PUSH_WT" no-git-push.sh BLOCK 'the control: the same push, flag alone' \
       "bash -c 'git push --all origin'"
@@ -8419,11 +8414,11 @@ tok 'nor the option-word fixture the separators' \
 # CS_WRAPPER_RE is built from, and an enumeration in a message is exactly the
 # thing this repository keeps finding stale -- it named two of five when it was
 # written, sending a reader to inspect two lists that were both correct. So the
-# names are read off the anchor's own assignment and each is required to appear
+# names are read off the anchor's assignments and each is required to appear
 # in the message. A list interpolated there and not named here is red; the
 # message cannot go quietly out of date as the anchor gains a list.
 req GH-134.1
-ANCHOR_LISTS=$(grep '^CS_WRAPPER_RE=' "$HOOKS/lib/command-scan.sh" \
+ANCHOR_LISTS=$(grep -E '^CS_(WRAPPER_RE|WRAP_PREFIX)=' "$HOOKS/lib/command-scan.sh" \
   | grep -oE '\$CS_[A-Z_]+' | sed 's/^\$//' | LC_ALL=C sort -u)
 DIAG_LINE=$(grep -n 'does not compile, so one of the lists' "$HOOKS/lib/command-scan.sh" | head -1)
 [ -n "$ANCHOR_LISTS" ] && [ -n "$DIAG_LINE" ] || {
@@ -8431,7 +8426,7 @@ DIAG_LINE=$(grep -n 'does not compile, so one of the lists' "$HOOKS/lib/command-
   exit 1
 }
 tok 'the anchor is built from the lists this suite expects' \
-    'CS_CONTROL_WORDS CS_SEPARATORS CS_WORD_SPELLING CS_WRAP_TOKEN CS_WRAP_WORDS' \
+    'CS_CONTROL_WORDS CS_SEPARATORS CS_SHELL_REDIR CS_SHELL_REDIR_OP CS_SHELL_TOKEN CS_WORD_SPELLING CS_WRAP_PREFIX CS_WRAP_TOKEN CS_WRAP_WORDS' \
     "$(printf '%s' "$ANCHOR_LISTS" | tr '\n' ' ' | sed 's/ $//')"
 ANCHOR_LISTS_UNNAMED=
 for anchor_list in $ANCHOR_LISTS; do
@@ -10050,12 +10045,15 @@ push-wt|no-git-push.sh|BLOCK|FR-3 US-2|push-all|git push --all origin
 push-wt|no-git-push.sh|BLOCK|FR-3 US-1|push-main|git push origin main
 push-wt|no-git-push.sh|BLOCK|FR-3 US-3|push-force|git push --force origin wt-branch
 push-wt|no-git-push.sh|BLOCK|FR-4|push-wrapped|bash -c "git push origin wt-branch"
+push-wt|no-git-push.sh|BLOCK|GH-175|push-wrapped-bundled|bash -lc "git push origin wt-branch"
 push-wt|no-git-push.sh|ALLOW|FR-3 US-3 US-4 GH-94.1|push-own|git push origin wt-branch
 push-wt|no-git-push.sh|ALLOW|FR-3|push-status|git status
 push-wt|no-git-push.sh|ALLOW|GH-68.1|push-prose-quoted|grep 'x ; git push --all origin' f
 push-main|no-git-push.sh|BLOCK|GH-94.1 US-3|push-from-main-checkout|git push origin feature-x
 hooks|no-pr-decisions.sh|BLOCK|US-15|pr-merge|gh pr merge 5
 hooks|no-pr-decisions.sh|BLOCK|FR-4 GH-51.1|pr-merge-wrapped|bash -c "gh pr merge 5"
+hooks|no-pr-decisions.sh|BLOCK|GH-175|pr-merge-bundled-option|bash -lc "gh pr merge 5"
+hooks|no-pr-decisions.sh|BLOCK|GH-175|pr-merge-valued-option|bash --login -o pipefail -c "gh pr merge 5"
 hooks|no-pr-decisions.sh|BLOCK|GH-51.2|pr-view-wrapped|bash -c "gh pr view 5"
 hooks|no-pr-decisions.sh|BLOCK|FR-15 FR-16 US-8|pr-base-main|gh pr create --base main --title x
 hooks|no-pr-decisions.sh|BLOCK|FR-15 FR-16 US-8|pr-base-main-eq|gh pr create --base=main --body y
@@ -10925,7 +10923,7 @@ tok 'every GH- entry declaring variants: seed is tagged on a seed, and every GH-
 # instead, in the three fixtures where the read comes back empty.
 req GH-141
 tok 'the GH- seeds are tagged in the directions the table holds' \
-  'GH-130.5 BLOCK;GH-137.1 BLOCK;GH-137.2 ALLOW BLOCK;GH-144.2 ALLOW;GH-43.1 ALLOW;GH-43.3 BLOCK;GH-43.4 BLOCK;GH-51.1 BLOCK;GH-51.2 BLOCK;GH-68.1 ALLOW;GH-69.1 ALLOW BLOCK;GH-69.2 ALLOW BLOCK;GH-72 ALLOW;GH-94.1 ALLOW BLOCK;GH-97.1 ALLOW BLOCK;' \
+  'GH-130.5 BLOCK;GH-137.1 BLOCK;GH-137.2 ALLOW BLOCK;GH-144.2 ALLOW;GH-175 BLOCK;GH-43.1 ALLOW;GH-43.3 BLOCK;GH-43.4 BLOCK;GH-51.1 BLOCK;GH-51.2 BLOCK;GH-68.1 ALLOW;GH-69.1 ALLOW BLOCK;GH-69.2 ALLOW BLOCK;GH-72 ALLOW;GH-94.1 ALLOW BLOCK;GH-97.1 ALLOW BLOCK;' \
   "$(printf '%s\n' "$INV_SEEDS" \
      | awk -F'|' 'NF >= 6 { n = split($4, t, " "); for (i = 1; i <= n; i++) if (t[i] ~ /^GH-/) print t[i], $3 }' \
      | LC_ALL=C sort -u \
@@ -11326,7 +11324,7 @@ req GH-107.1
 TEXT_CHECK_ARGS=$(text_check_faults "${SUITE_FILES[@]}")
 TEXT_CHECK_BAD=$(printf '%s\n' "$TEXT_CHECK_ARGS" | grep -v '^COUNT ')
 tok 'this suite makes as many text checks as it expects' \
-    '341' "${TEXT_CHECK_ARGS##*COUNT }"
+    '342' "${TEXT_CHECK_ARGS##*COUNT }"
 if [ -z "$TEXT_CHECK_BAD" ]; then
   pass static 'every text check names its file through a variable, so an override moves what it reads'
 else
@@ -11492,7 +11490,7 @@ needs MUT_ROWS
 # moves when a mutation is registered, which is the edit it is here to make
 # visible.
 tok 'the registry holds as many mutations as this suite expects' \
-    '1125' "$(printf '%s\n' "$MUT_ROWS" | grep -c '%')"
+    '1155' "$(printf '%s\n' "$MUT_ROWS" | grep -c '%')"
 MUT_BAD=
 MUT_OUTCOMES=
 mapfile -t MUT_REQ_SPLIT < <(requirements_split "$HOOKS/requirements.md")
@@ -11612,7 +11610,7 @@ tok 'one registered mutation is expected not to apply' \
 tok 'and one is expected to survive, being registered against the wrong requirement' \
     '1' "$(printf '%s' "$MUT_OUTCOMES" | grep -c '^survived$')"
 tok 'and every other registered mutation is expected to be caught' \
-    '1123' "$(printf '%s' "$MUT_OUTCOMES" | grep -c '^caught$')"
+    '1153' "$(printf '%s' "$MUT_OUTCOMES" | grep -c '^caught$')"
 
 # ISSUE #148: EVERY COUNT ABOUT THE REGISTRY IS DERIVED BY `--list`, AND THE
 # DISTINCTION THAT SAYS WHICH NUMBERS THIS FILE STILL WRITES AS LITERALS.
