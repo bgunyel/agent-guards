@@ -253,7 +253,7 @@ GH-101:static GH-102:static GH-104.1:static GH-104.2:static GH-104.3:static
 GH-104.4:static GH-104.5:review GH-106:static GH-117 GH-117.1:permit-only
 GH-118
 GH-124:static GH-127:gap GH-130:superseded-by GH-131:gap GH-133:refuse-only
-GH-134 GH-134.1:static GH-135:gap GH-136:gap GH-139 GH-167:gap GH-175:gap
+GH-134 GH-134.1:static GH-135:gap GH-136:gap GH-139 GH-167:gap GH-175
 GH-130.1 GH-130.2 GH-130.3 GH-130.4 GH-130.5 GH-130.6
 GH-107.1:static GH-107.2:static GH-137.1 GH-137.2 GH-143.4:static GH-143.5:static      
 GH-108.1 GH-108.2 GH-108.3 GH-108.4 GH-108.5 GH-108.6 GH-108.7                         

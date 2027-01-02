@@ -1064,6 +1064,14 @@ wrapper-token-reads-no-escape%lib/command-scan.sh%/^CS_WRAP_TOKEN=/s/|\\\\\\\\\.
 wrapper-option-skip-cuts-at-every-blank%lib/command-scan.sh%/^CS_WRAPPER_RE=/s/(-(\$CS_WRAP_TOKEN|\[\[:space:\]\]+))\*/(-[^[:space:]]*[[:space:]]+)*/%GH-166.1%caught
 wrapper-token-stops-at-a-quoted-blank%lib/command-scan.sh%s/^CS_WRAP_TOKEN=.*/CS_WRAP_TOKEN="[^[:space:]]+[[:space:]]+"/%GH-166.1%caught
 tail-offer-bound-four-words%lib/command-scan.sh%s/^        for (k = 0; k < 3; k++) {$/        for (k = 0; k < 4; k++) {/%GH-166.1%caught
+shell-flag-must-open-its-token%lib/command-scan.sh%/^CS_WRAPPER_RE=/s/-\[A-Za-z\]\*c|/-c|/%AG-96.1 GH-175%caught
+shell-options-not-admitted%lib/command-scan.sh%/^CS_WRAPPER_RE=/s/(\[-+\]\$CS_WRAP_TOKEN(\$CS_WRAP_TOKEN)?)\*/()/%AG-96.1 AG-96.2 GH-175%caught
+shell-option-takes-no-value%lib/command-scan.sh%/^CS_WRAPPER_RE=/s/(\[-+\]\$CS_WRAP_TOKEN(\$CS_WRAP_TOKEN)?)\*/([-+]$CS_WRAP_TOKEN)*/%AG-96.1 GH-175%caught
+shell-heredoc-wants-a-blank%lib/command-scan.sh%/^CS_WRAPPER_RE=/s/\*(<<|\[\[:space:\]\]+/*([[:space:]]+/%AG-96.2 GH-175%caught
+shell-heredoc-reads-no-options%lib/command-scan.sh%/^CS_WRAPPER_RE=/s/\*(<<|\(.*\)|(\[-+\]\[A-Za-z\]\*)?<<))/*([[:space:]]*<<|\1))/%AG-96.2%caught
+shell-flag-drops-its-blank%lib/command-scan.sh%/^CS_WRAPPER_RE=/s/\*(<<|\[\[:space:\]\]+/*(<<|[[:space:]]*/%AG-96.3 GH-175%caught
+shell-flag-is-any-option-ending-in-c%lib/command-scan.sh%/^CS_WRAPPER_RE=/s/-\[A-Za-z\]\*c|/-[^[:space:]]*c|/%AG-96.3%caught
+shell-script-ends-no-run%lib/command-scan.sh%/^CS_WRAPPER_RE=/s/\*(-\[A-Za-z\]\*c|/*($CS_WRAP_TOKEN){0,3}(-[A-Za-z]*c|/%AG-96.3%caught
 api-read-taken-for-a-write%no-pr-decisions.sh%/^gh_api_is_write()/,/^}/s/^  return 1$/  return 0/%FR-20%caught
 release-allowlist-admits-a-write%no-pr-decisions.sh%/^RELEASE_READ_VERBS=/s/verify-asset"/verify-asset create edit delete"/%FR-48%caught
 gh-option-never-unreadable%lib/command-scan.sh%/^CS_GH_AWK=/,/^  }.$/s/^    return 3$/    return 2/%GH-118 US-15%caught
