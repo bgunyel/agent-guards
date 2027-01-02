@@ -24,8 +24,9 @@ requirement AG-199.1 <<'REQ'
   command substitution in double quotes -- an assignment, an env assignment, or
   the value of a wrapper's option -- as they read it when the value is
   unquoted: `$( )` and backticks, in a value or in a part of one, several
-  values, a substitution nested in a substitution, and text behind the
-  substitution inside the same quotes.
+  values, a substitution nested in a substitution, text behind the substitution
+  inside the same quotes, a separator among it, and a command that itself stands
+  inside a substitution in quotes.
 - from: AG-199
 - kind: defect-permitting
 - status: active
@@ -40,8 +41,9 @@ requirement AG-199.2 <<'REQ'
 REQ
 requirement AG-199.3 <<'REQ'
 - text: The second reading adds to what is refused and takes nothing away, and
-  it reads the value as a value. Words behind a value that is another command's
-  argument stay that command's arguments, a command permitted with its value
+  it reads the value as a value. A later command is not read against an earlier
+  one's value, words behind a value that is another command's argument stay
+  that command's arguments, a command permitted with its value
   stays permitted, and what was refused before -- the unquoted spellings, a
   command behind a separator, and prose naming a command behind a separator
   inside a string -- is refused as it was.
@@ -51,7 +53,9 @@ requirement AG-199.3 <<'REQ'
 REQ
 requirement AG-199.4 <<'REQ'
 - text: What cs_split prints for the second readings stays linear in the line:
-  at most eight of each command, each ending where its command does.
+  at most eight of each command, each ending where its command does, eight
+  between all the texts read from inside a substitution, and none there past
+  where something closes.
 - from: AG-199
 - kind: defect-permitting
 - status: active
@@ -61,14 +65,17 @@ requirement AG-199.4 <<'REQ'
 REQ
 requirement AG-199.5 <<'REQ'
 - text: These are still permitted: a command behind a value that holds a line
-  break, and one behind eight quoted values and then one that nests a
-  substitution holding a blank.
+  break, one behind eight quoted values and then one that nests a substitution
+  holding a blank, one behind a nested substitution that holds a separator and
+  opens a quote before it closes, and one inside a substitution behind fifteen
+  others that hold a quote.
 - from: AG-199
 - kind: defect-permitting
 - status: active
 - direction: permit-only: it pins what is left unread
-- note: Quote state is per line, and the eight is AG-199.4's. Neither is a
-  verdict anyone wants; closing one turns its row red.
+- note: Quote state is per line, the eight and the fifteen are the bounds of
+  AG-199.4, and the nesting is what reading no paren costs. None is a verdict
+  anyone wants; closing one turns its row red.
 REQ
 shape_pin 'AG-199.1 AG-199.2 AG-199.3 AG-199.4:static AG-199.5:permit-only'
 
@@ -128,6 +135,33 @@ flip "$PUSH_WT" no-git-push.sh ALLOW BLOCK 'and seven values in front of it' \
 flip "$PUSH_WT" no-git-push.sh ALLOW BLOCK 'cuts with no quote behind them are not counted' \
   'A="$(d)$(d)$(d)$(d)$(d)$(d)$(d)$(d)" Z="$(echo "$(x y)")" git push --all origin'
 
+# A SEPARATOR IN THE VALUE, behind the substitution.
+flip "$PUSH_WT" no-git-push.sh ALLOW BLOCK 'a ; in the value behind the substitution' \
+  'A="$(d);x" git push --all origin'
+flip "$SUITE_DIR" no-pr-decisions.sh ALLOW BLOCK 'and one that ends the value' \
+  'GH_TOKEN="$(cat t);" gh pr merge 5'
+flip "$ON_MAIN" no-commit-to-main.sh ALLOW BLOCK 'and an & in it' \
+  'GIT_AUTHOR_NAME="$(id -un) & co" git commit -m x'
+
+# INSIDE A SUBSTITUTION IN QUOTES, whose own quotes are counted from its start.
+flip "$SUITE_DIR" no-pr-decisions.sh ALLOW BLOCK 'a merge inside a substitution in quotes' \
+  'x="$(GH_TOKEN="$(cat t)" gh pr merge 5)"'
+flip "$PUSH_WT" no-git-push.sh ALLOW BLOCK 'and a push, with a command behind the whole' \
+  'out="$(A="$(d)" git push --all origin 2>&1)"; echo "$out"'
+flip "$PUSH_WT" no-git-push.sh ALLOW BLOCK 'and one behind the value of a wrapper option' \
+  'out="$(sudo -u "$(whoami)" git push --all origin)"'
+flip "$PUSH_WT" no-git-push.sh ALLOW BLOCK 'three substitutions deep' \
+  'y="$(x="$(echo "$(A="$(d)" git push --all origin)")")"'
+flip "$SUITE_DIR" no-pr-decisions.sh ALLOW BLOCK 'inside backticks in quotes' \
+  'x="`GH_TOKEN="$(t)" gh pr merge 5`"'
+# A substitution with no quote in it uses none of the fifteen.
+AG199_PLAIN=$(printf '"$(d)" %.0s' {1..15})
+AG199_QUOTED=$(printf '"$(x "y")" %.0s' {1..14})
+flip "$PUSH_WT" no-git-push.sh ALLOW BLOCK 'behind fifteen plain substitutions' \
+  "echo $AG199_PLAIN; "'out="$(A="$(d)" git push --all origin)"'
+flip "$PUSH_WT" no-git-push.sh ALLOW BLOCK 'and behind fourteen that hold a quote' \
+  "echo $AG199_QUOTED; "'out="$(A="$(d)" git push --all origin)"'
+
 # ---- THE CONVENTION HOOKS ----
 req AG-199.2
 flip "$SUITE_DIR" pytest-via-uv-group.sh ALLOW BLOCK 'a bare pytest behind a value' \
@@ -142,24 +176,35 @@ check alembic-via-uv-group.sh ALLOW 'and the same of alembic' \
   'uv run --group migrations --directory "$(pwd)" alembic upgrade head'
 
 # ---- WHAT KEEPS ITS VERDICT ----
-req AG-199.3
-# Permitted, with the value read as the value it is.
+# Permitted, with the value read as the value it is: the permitting side of
+# AG-199.1 too, which the two own-branch pushes are.
+req AG-199.1 AG-199.3
 check_in "$PUSH_WT" no-git-push.sh ALLOW 'an own-branch push behind a value' \
   "A=\"\$(d)\" git push origin $PUSH_BRANCH"
 check_in "$PUSH_WT" no-git-push.sh ALLOW 'and behind the value of a wrapper option' \
   "sudo -u \"\$(whoami)\" git push origin $PUSH_BRANCH"
+req AG-199.3
 check_in "$PUSH_WT" no-git-push.sh ALLOW 'words behind a value that is an argument of echo' \
   'echo "$(date)" git push --all origin'
 check pytest-via-uv-group.sh ALLOW 'and of grep' 'grep -rn "$(cat pat)" pytest'
 # The substitution is written as `$` and not dropped: dropped, this push would
 # name no branch, and on main that is refused.
 check_in "$ON_MAIN" no-commit-to-main.sh ALLOW 'a push naming its branch by a substitution' \
-  'git push origin "$(git branch --show-current)"'
+  'git push origin "$(git branch --show-current)" --follow-tags'
 check no-pr-decisions.sh ALLOW 'a comment whose body a file holds' 'gh pr comment 5 --body "$(cat f)"'
 check no-pr-decisions.sh ALLOW 'and an issue with two such texts' \
   'gh issue create --title "$(cat t)" --body "$(cat b)"'
 check_in "$WT_WORK" no-work-on-stale-branch.sh ALLOW 'a commit behind a value, on a branch with work of its own' \
   'GIT_AUTHOR_NAME="$(id -un)" git commit -m x'
+
+# A later command is not read against an earlier one's value: a ) in its quoted
+# argument reads nothing back.
+check no-pr-decisions.sh ALLOW 'a quoted ) in a later command' \
+  'x="$(date)"; echo "smile :)" gh pr merge 5'
+check_in "$PUSH_WT" no-git-push.sh ALLOW 'the same behind &&' \
+  'x="$(date)" && echo "ok :)" git push --all origin'
+check pytest-via-uv-group.sh ALLOW 'and a pattern searched for' 'R="$(pwd)"; grep -rn "upgrade()" pytest'
+check alembic-via-uv-group.sh ALLOW 'and another' 'x="$(date)"; grep -rn "def upgrade()" alembic migrations'
 
 # The controls of the issue, refused before this.
 check no-pr-decisions.sh BLOCK 'the value unquoted' 'GH_TOKEN=$(cat t) gh pr merge 5'
@@ -205,8 +250,14 @@ ag199_repeat() {  # ag199_repeat <count> <text>
   for ((i = 0; i < $1; i++)); do out+=$2; done
   printf '%s' "$out"
 }
-ag199_within 'a reading ends where its command does' "$(ag199_repeat 200 'x "$(d)"; ')" 4
+ag199_within 'a reading ends where its command does' "$(ag199_repeat 200 'x "$(d)" y; ')" 4
 ag199_within 'and one command is read a bounded number of times' "x $(ag199_repeat 200 '"$(d)" ')" 12
+ag199_within 'and the substitutions read from inside add a bounded number between them' \
+  "$(ag199_repeat 200 'x="$(A="$(d)" a)"; ')" 20
+# Past where a substitution read from inside closes, its quotes are turned and
+# nothing is taken from it: taken, this line would print two lines more.
+tok 'nothing is read from inside past where the substitution closes' \
+  $'echo "$\ncat "f"\n"\nx=$\ny\ngit push' "$(printf '%s\n' 'echo "$(cat "f")"; x=$(y); z="w" git push' | cs_split)"
 
 # ---- NOT READ ----
 req AG-199.5
@@ -214,5 +265,9 @@ check_in "$PUSH_WT" no-git-push.sh ALLOW 'not read: a value that holds a line br
   $'A="$(\nd\n)" git push --all origin'
 check_in "$PUSH_WT" no-git-push.sh ALLOW 'not read: eight values and then a nesting that holds a blank' \
   'A="$(d)" B="$(d)" C="$(d)" D="$(d)" E="$(d)" F="$(d)" G="$(d)" H="$(d)" Z="$(echo "$(x y)")" git push --all origin'
+check_in "$PUSH_WT" no-git-push.sh ALLOW 'not read: a nesting with a separator and a quote before it closes' \
+  'A="$(a "$(b | grep "c")")" git push --all origin'
+check_in "$PUSH_WT" no-git-push.sh ALLOW 'not read: inside a substitution behind fifteen that hold a quote' \
+  "echo \"\$(x \"y\")\" $AG199_QUOTED; "'out="$(A="$(d)" git push --all origin)"'
 
 sourced_to_end

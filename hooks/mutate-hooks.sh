@@ -2165,17 +2165,28 @@ env-bypass-no-python-folder-pattern-unseen%no-git-hook-off.sh%s/^\(NAMES=.*\)|\\
 env-read-foreach-options-dropped-everywhere%env-guard/shellread.py%s/^        command = list(rest\[inner\.index("foreach") + 1:\])$/        command = [w for w in rest[inner.index("foreach") + 1:] if not w.shape().startswith("-")]/%AG-284.7%caught
 env-bypass-backstop-n-wants-a-blank%no-git-hook-off.sh%s/\*n\[A-Za-z\]\*\(.*\)\[^-A-Za-z0-9_\])'/*n[A-Za-z]*\1[[:space:]])'/%AG-284.15%caught
 env-bypass-config-env-attached-permitted%env-guard/hookoff.py%s/^        elif shape\.startswith("--config-env="):$/        elif False:/%AG-284.8%caught
-reread-not-made%lib/command-scan.sh%s/for (k = 1; k <= m; k++) { cut(again\[k\], 1); emit(again\[k\]) }/m = 0/%AG-199.1 AG-199.2%caught
-reread-backtick-closes-nothing%lib/command-scan.sh%s/else if (heads \&\& (c == ")" || c == "`"))/else if (heads \&\& c == ")")/%AG-199.1%caught
-reread-substitution-dropped-not-written-as-dollar%lib/command-scan.sh%s/head = substr(line, from, i - from) "\$"/head = substr(line, from, i - from)/%AG-199.3%caught
-reread-head-taken-from-every-substitution%lib/command-scan.sh%s/if (headless) { head = /if (1) { head = /%AG-199.1 AG-199.5%caught
-reread-command-ends-at-a-paren%lib/command-scan.sh%s/ \&\& index("()`", c) == 0) { ends/) { ends/%AG-199.1%caught
-reread-command-start-never-moves%lib/command-scan.sh%s/ends\[++nends\] = i; from = i + 1; headless = 1/ends[++nends] = i/%AG-199.1%caught
-reread-once-a-command%lib/command-scan.sh%s/used\[owner\[p\]\] >= 8/used[owner[p]] >= 1/%AG-199.1%caught
-reread-bound-one-higher%lib/command-scan.sh%s/used\[owner\[p\]\] >= 8/used[owner[p]] >= 9/%AG-199.5%caught
-reread-unbounded%lib/command-scan.sh%s/used\[owner\[p\]\] >= 8/0/%AG-199.4 AG-199.5%caught
+reread-not-made%lib/command-scan.sh%s/for (k = 1; k <= nagain; k++) { cut(again\[k\], 1); emit(again\[k\]) }/nagain = 0/%AG-199.1 AG-199.2%caught
+reread-backtick-closes-nothing%lib/command-scan.sh%s/else if (against \&\& (c == ")" || c == "`")) reads\[i\] = against/else if (against \&\& c == ")") reads[i] = against/%AG-199.1%caught
+reread-substitution-dropped-not-written-as-dollar%lib/command-scan.sh%s/before\[++nbefore\] = substr(line, from, i - from) "\$"/before[++nbefore] = substr(line, from, i - from)/%AG-199.3%caught
+reread-head-taken-from-every-substitution%lib/command-scan.sh%s/if (fresh) { before/if (1) { before/%AG-199.1 AG-199.5%caught
+reread-command-ends-at-a-paren%lib/command-scan.sh%s/else if (c != "(") { ends\[++nends\] = i/else { ends[++nends] = i/%AG-199.1%caught
+reread-command-start-never-moves%lib/command-scan.sh%s/ends\[++nends\] = i; from = i + 1; fresh = 1; crossed = 1/ends[++nends] = i/%AG-199.1%caught
+reread-once-a-command%lib/command-scan.sh%s/used\[reads\[p\]\] >= 8/used[reads[p]] >= 1/%AG-199.1%caught
+reread-bound-one-higher%lib/command-scan.sh%s/used\[reads\[p\]\] >= 8/used[reads[p]] >= 9/%AG-199.5%caught
+reread-unbounded%lib/command-scan.sh%s/used\[reads\[p\]\] >= 8/0/%AG-199.4 AG-199.5%caught
 reread-runs-to-the-end-of-the-line%lib/command-scan.sh%s/upto = e <= nends ? ends\[e\] : length(line) + 1$/upto = length(line) + 1/%AG-199.4%caught
-reread-counts-a-cut-with-no-quote%lib/command-scan.sh%s/^        if (index(seg, "\\042") == 0) continue$//%AG-199.1%caught
+reread-counts-a-cut-with-no-quote%lib/command-scan.sh%s/^        if (index(seg, "\\042") == 0 \&\& .*) continue$//%AG-199.1%caught
+reread-read-against-a-later-command%lib/command-scan.sh%s/if (crossed) { against = 0; crossed = 0 }/crossed = 0/%AG-199.3%caught
+reread-separator-in-a-nesting-drops-the-command%lib/command-scan.sh%s/if (c == ")" || c == "`") { crossed = 0; /if (c == ")" || c == "`") { /%AG-199.1%caught
+reread-cut-with-a-separator-behind-it-not-read%lib/command-scan.sh%s/if (index(seg, "\\042") == 0 \&\& (k == ncut.*) continue$/if (index(seg, "\\042") == 0) continue/%AG-199.1%caught
+reread-value-with-nothing-behind-it-read%lib/command-scan.sh%s/if (q == 0 || substr(rest, q + 1) ~ \/^\[ \\t\]\*$\/) continue/if (q == 0) continue/%AG-199.4%caught
+reread-nothing-read-from-inside%lib/command-scan.sh%s/ninside < 15; k++/ninside < 0; k++/%AG-199.1%caught
+reread-one-fewer-read-from-inside%lib/command-scan.sh%s/ninside < 15; k++/ninside < 14; k++/%AG-199.1%caught
+reread-one-more-read-from-inside%lib/command-scan.sh%s/ninside < 15; k++/ninside < 16; k++/%AG-199.5%caught
+reread-plain-substitution-uses-the-budget%lib/command-scan.sh%s/^        if (match(seg, .*) continue$//%AG-199.1%caught
+reread-backtick-begins-no-text%lib/command-scan.sh%s/opens\[++nopens\] = i + 1 }$/nopens += 0 }/%AG-199.1%caught
+reread-from-inside-past-where-it-closes%lib/command-scan.sh%s/ || began\[reads\[p\]\] >= limit) continue/) continue/%AG-199.4%caught
+reread-from-inside-unbounded%lib/command-scan.sh%s/most = nagain + 8$/most = nagain + 8000/%AG-199.4%caught
 MUTATIONS
 )
 

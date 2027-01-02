@@ -2015,8 +2015,8 @@ cs_split() {
     # and the command behind it is read as prose. A value written as a
     # substitution inside double quotes, in front of a command, left exactly
     # that: the segment after the substitution opens with the closing quote of
-    # the value, and GH_TOKEN="$(cat t)" gh pr merge 5 was permitted by all four
-    # boundary hooks.
+    # the value, so the command was hidden from all four boundary hooks, and
+    # GH_TOKEN="$(cat t)" gh pr merge 5 was permitted (measured at 1ae6951).
     #
     # So on a line with a substitution in double quotes each command holding one
     # is read a second time, with the substitution written as the bare $ that
@@ -2034,39 +2034,64 @@ cs_split() {
     #
     # NO PAREN IS MATCHED AND NO END IS SOUGHT. Which ) closes the substitution
     # is not asked; each one that stands inside a quote is offered, up to eight
-    # for a command. Whether it does is the parity of the quotes read so far,
-    # which a quote inside the substitution can turn without hiding the offer:
-    # behind a lone double quote written in single quotes there, as a tr -d
-    # of that character writes one, the parity goes from double to single, and
-    # the closing ) still stands inside a quote.
+    # for a command, where something follows the quote that closes the value
+    # and no other substitution cuts before a quote does. Whether the closing )
+    # stands inside a quote is the parity of the quotes read so far, which a
+    # quote inside the substitution can turn without hiding the offer: behind a
+    # lone double quote written in single quotes there, as a tr -d of that
+    # character writes one, the parity goes from double to single, and the
+    # closing ) is still inside a quote.
+    #
+    # A SUBSTITUTION STARTS ITS OWN QUOTING, as bash reads one: inside it the
+    # quotes are counted afresh, whatever stands around it. Read from the start
+    # of the line, x="$(A="$(d)" git push)" counts the quote of A= as closing the
+    # one in front of the substitution, and every parity behind it is turned. So
+    # what follows the start of a substitution is also a text, read for second
+    # readings as the line is. No end is sought for it: it runs to the end of
+    # the line, and only its second readings are added, its segments being the
+    # cuts the line already has. A substitution that closes before a quote opens
+    # holds no quoted value and is not read so.
     #
     # A COMMAND here begins at the line, or behind a ; & or | outside quotes,
     # and a second reading ends at the next of those. Not behind ( ) or a
     # backtick, which are how a substitution cuts, so that the reading of
     # x=$(date) env A="$(d)" git push keeps its command whole. Only the first
     # substitution of a command is written as $: a later one stands behind it,
-    # in the text that follows. The last command that holds one stays the one a
-    # later cut is read against, so that a | inside a nested substitution, which
-    # ends a command to this walk, does not drop it.
+    # in the text that follows.
     #
-    # EIGHT, so that the added text stays linear in the line: at most eight
-    # readings of each command, where one for each cut would be quadratic and a
-    # hook that runs past its timeout permits. Only a cut whose segment holds a
-    # double quote counts, about one for each quoted value, and the first
-    # reading takes a later quoted value whole. So the eighth is reached by
-    # eight quoted values in front of one that nests a substitution holding a
-    # blank, which the parity reads as unquoted.
+    # A LATER COMMAND IS NOT READ AGAINST AN EARLIER ONE. Behind a command end,
+    # the first of two things decides: a quote opening, which drops the earlier
+    # command, or a ) or backtick outside quotes, which keeps it. The second is
+    # what a | inside a nested substitution leaves, as in
+    # "$(a "$(b | c)")", where the quotes turn the | outside them. No paren is
+    # matched for it, so a ) that closes something opened behind the end keeps
+    # the earlier command too, in the refusing direction; and such a nesting
+    # that opens a quote before it closes, "$(a "$(b | grep "c")")", drops it
+    # and is not read.
+    #
+    # BOUNDED, so that the added text and the work stay linear in the line,
+    # since a hook that runs past its timeout permits. At most eight readings of
+    # each command of the line, where one for each cut would be quadratic; at
+    # most fifteen substitutions are read from inside, and they add eight
+    # readings between them. Each is read once: every start is found by the one
+    # walk over the line, at whatever depth it stands. A reading takes a later
+    # quoted value whole, about one cut counts for each quoted value, and so the
+    # eighth is reached by eight quoted values in front of one that nests a
+    # substitution holding a blank, which the parity reads as unquoted.
     #
     # WHAT IT STILL DOES NOT READ, each permitted as before: that ninth value,
-    # and a value that holds a line break -- quote state is per line, so the
-    # quote that closes it opens a span on its own line.
+    # the nesting named above, a command inside a substitution behind fifteen
+    # others that hold a quote or behind a ) that closes inside it, and a value
+    # that holds a line break -- quote state is per line, so the quote that
+    # closes it opens a span on its own line.
     #
     # qopen and dq_substitution are deliberately NOT locals: they are what the
     # walk reports back about the line it just read. So are ncut, at and width,
-    # which are where it cut, and stem, owner and ends, which are what the
-    # second reading is built from: by the position of a character inside a
-    # quote, the start of the command it may be read against and which command
-    # that is; and where each command ends.
+    # which are where it cut, and reads, before and ends, which are what the
+    # second reading is built from: by the position of a ) or backtick inside a
+    # quote, which command it may be read against; by that command, its text up
+    # to its substitution and where that stands; where each command ends; where
+    # each substitution begins; and where something first closes.
     #
     # Where, and not what. Every character this walk keeps it keeps unchanged
     # and in order, and every separator it replaces with one newline, so the
@@ -2081,13 +2106,18 @@ cs_split() {
       qopen = ""
       dq_substitution = 0
       if (respect) {
-        split("", stem); split("", owner); split("", ends)
-        nends = 0; from = 1; head = ""; heads = 0; headless = 1
+        split("", reads); split("", before); split("", ends); split("", opens)
+        split("", began); nopens = 0; ticks = 0; closed = n + 1
+        nends = 0; from = 1; nbefore = 0; against = 0; fresh = 1; crossed = 0
       }
       i = 1
       while (i <= n) {
         c = substr(line, i, 1)
         if (respect) {
+          # Where each substitution begins, in quotes or out of them and never
+          # in single quotes. Every second backtick ends one instead.
+          if (qopen != "\047" && c == "`") { if (++ticks % 2) opens[++nopens] = i + 1 }
+          if (qopen != "\047" && c == "$" && substr(line, i + 1, 1) == "(") opens[++nopens] = i + 2
           if (qopen != "") {
             # Only double quotes take a backslash escape; inside single quotes a
             # backslash is a character. Same answer as cs_normalise gives, for
@@ -2098,10 +2128,10 @@ cs_split() {
             if (qopen == "\042" && c == "\\") { i += 2; continue }
             if (qopen == "\042" && (c == "`" || (c == "$" && substr(line, i + 1, 1) == "("))) {
               dq_substitution = 1
-              if (headless) { head = substr(line, from, i - from) "$"; heads++; headless = 0 }
+              if (fresh) { before[++nbefore] = substr(line, from, i - from) "$"; began[nbefore] = i; against = nbefore; fresh = 0 }
             }
             if (c == qopen) qopen = ""
-            else if (heads && (c == ")" || c == "`")) { stem[i] = head; owner[i] = heads }
+            else if (against && (c == ")" || c == "`")) reads[i] = against
             i++
             continue
           }
@@ -2121,10 +2151,20 @@ cs_split() {
             i++
             continue
           }
-          if (c == "\042" || c == "\047") { qopen = c; i++; continue }
+          if (c == "\042" || c == "\047") {
+            # A quote opening behind a command end, with nothing closed on the
+            # way, is a later command: nothing in it is read against an earlier
+            # one.
+            if (crossed) { against = 0; crossed = 0 }
+            qopen = c; i++; continue
+          }
           # A separator outside quotes that is no part of a substitution ends a
-          # command.
-          if (index(separators, c) > 0 && index("()`", c) == 0) { ends[++nends] = i; from = i + 1; headless = 1 }
+          # command. One that is, closing it, says that the end crossed before
+          # it may have stood inside that substitution.
+          if (index(separators, c) > 0) {
+            if (c == ")" || c == "`") { crossed = 0; if (i < closed) closed = i }
+            else if (c != "(") { ends[++nends] = i; from = i + 1; fresh = 1; crossed = 1 }
+          }
         }
         if (c == "&" && substr(line, i + 1, 1) == "&") { at[++ncut] = i; width[ncut] = 2; i += 2; continue }
         if (c == "|" && substr(line, i + 1, 1) == "|") { at[++ncut] = i; width[ncut] = 2; i += 2; continue }
@@ -2142,20 +2182,23 @@ cs_split() {
     }
     # The second readings of a line, collected before any is split: the walk
     # that splits one overwrites what they are built from.
-    function reread(line,    k, p, e, upto, seg, used, n) {
-      n = 0
+    function reread(line, most, limit,    k, p, e, upto, seg, rest, q, used) {
       e = 1
       for (k = 1; k <= ncut; k++) {
         p = at[k]
-        if (!(p in stem) || used[owner[p]] >= 8) continue
+        if (!(p in reads) || used[reads[p]] >= 8 || began[reads[p]] >= limit) continue
         seg = substr(line, p + 1, (k < ncut ? at[k + 1] : length(line) + 1) - p - 1)
-        if (index(seg, "\042") == 0) continue
+        if (index(seg, "\042") == 0 && (k == ncut || index("()`", substr(line, at[k + 1], 1)) > 0)) continue
+        if (nagain >= most) return
         while (e <= nends && ends[e] <= p) e++
         upto = e <= nends ? ends[e] : length(line) + 1
-        again[++n] = stem[p] substr(line, p + 1, upto - p - 1)
-        used[owner[p]]++
+        rest = substr(line, p + 1, upto - p - 1)
+        # Nothing behind the quote that closes the value is no command to read.
+        q = index(rest, "\042")
+        if (q == 0 || substr(rest, q + 1) ~ /^[ \t]*$/) continue
+        again[++nagain] = before[reads[p]] rest
+        used[reads[p]]++
       }
-      return n
     }
     {
       cut($0, 1)
@@ -2172,10 +2215,35 @@ cs_split() {
       # is written to avoid.
       if (qopen != "" || dq_substitution) cut($0, 0)
       emit($0)
-      # AG-199, and argued above cut. A line with no substitution in quotes
-      # has no command to read against, and gets nothing here.
-      m = reread($0)
-      for (k = 1; k <= m; k++) { cut(again[k], 1); emit(again[k]) }
+      # AG-199, and argued above cut. A line with no substitution in quotes has
+      # no command to read against and adds nothing.
+      cut($0, 1)
+      if (!dq_substitution) next
+      # The texts read from inside a substitution: those in which a quote opens
+      # before a ) or a backtick, as one with a quoted value does, and no more
+      # than fifteen.
+      ninside = 0
+      for (k = 1; k <= nopens && ninside < 15; k++) {
+        seg = substr($0, opens[k], 256)
+        if (match(seg, /["\047`)]/) && index("`)", substr(seg, RSTART, 1)) > 0) continue
+        inside[++ninside] = substr($0, opens[k])
+      }
+      # The line itself is bounded by the command; what is read from inside it
+      # has eight more for the whole line. A command there is taken only where
+      # its substitution stands before anything closes, since past that the
+      # quotes of such a text are turned.
+      nagain = 0
+      cut($0, 0)
+      reread($0, length($0), length($0) + 1)
+      most = nagain + 8
+      for (j = 1; j <= ninside; j++) {
+        cut(inside[j], 1)
+        if (!dq_substitution) continue
+        limit = closed
+        cut(inside[j], 0)
+        reread(inside[j], most, limit)
+      }
+      for (k = 1; k <= nagain; k++) { cut(again[k], 1); emit(again[k]) }
     }' \
   | awk -v wrapwords="$CS_WRAP_OPTION_WORDS" \
         -v operandwords="$CS_WRAP_OPERAND_WORDS" \
