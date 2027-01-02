@@ -1028,7 +1028,7 @@ GH-5.1  active  covered (0 refusing, 1 permitting, 0 static, permit-only)
 
 # A gap owned by an issue of agent-guards names it `AG-<n>`, since `#<n>` is a
 # clause-and-effect number. One that names no number is still no issue.
-req AG-96.6
+req FR-45
 req_mutant gap-agent-guards requirements.md "s/^- status: gap → ${H}7$/- status: gap → AG-7/"
 OUT=$(req_fixture "$REQ_FIX/gap-agent-guards")
 holds 'a gap may name an agent-guards issue' "$OUT" "ok${TAB}FR-45${TAB}every requirement entry is well formed"

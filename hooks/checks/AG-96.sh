@@ -27,7 +27,7 @@ requirement AG-96.1 <<'REQ'
   wrapper in all four boundary hooks: `-c` bundled with other letters
   (`bash -lc`, `sh -ec`, `zsh -lc`), a long option before it (`bash --login
   -c`), and an option that takes a value (`bash -o pipefail -c`, `--rcfile f`,
-  `--emulate sh`), any number of them.
+  `--emulate sh`), any number of them, each with at most one value.
 - from: AG-96
 - kind: defect-permitting
 - status: active
@@ -40,6 +40,8 @@ requirement AG-96.2 <<'REQ'
   front of it (`bash -s <<EOF`, `bash -euo pipefail <<EOF`), against the last
   of those or its value (`bash --login<<EOF`, `bash -o pipefail<<EOF`), after a
   lone `-`, and after the arguments that follow `-s` (`bash -s -- a b <<EOF`).
+  The heredoc stands behind the shell, and the word written against `<<` holds no
+  quoted blank, `;` or `|`: the other forms are AG-96.6's.
 - from: AG-96
 - kind: defect-permitting
 - status: active
@@ -66,8 +68,10 @@ requirement AG-96.4 <<'REQ'
   an `&&` with no blank in front of it, a syntax check, `bash -n -c` or
   `bash -n <<EOF`, which runs nothing, and any single-dash word holding a `c`,
   which is read as the flag: `-exclude` behind a script that reads as a value,
-  `-norc`, and an argument of a script on standard input, `bash -s -- -c x`. Each
-  on a line that also holds what the hook guards. The two env-guard hooks read
+  `-norc`, and an argument of a script on standard input, `bash -s -- -c x`; and
+  a line that opens with `<` or `>` and one word in front of a shell, as a
+  markdown quote or a diff does, `> Use bash -c here`, the word reading as the
+  target of a redirection. Each on a line that also holds what the hook guards. The two env-guard hooks read
   the same anchor and take the same refusals.
 - from: AG-96
 - kind: defect-refusing
@@ -77,12 +81,14 @@ requirement AG-96.4 <<'REQ'
   beside CS_WRAPPER_RE in lib/command-scan.sh.
 REQ
 requirement AG-96.5 <<'REQ'
-- text: A redirection does not hide a shell from the four boundary hooks: in
-  front of the command word (`2>&1 bash -c`), between the shell and its flag or
-  `<<`, with an option in front of it or none (`bash >log -c`,
-  `bash -euo pipefail 2>&1 <<EOF`), after the arguments that follow `-s`, against
-  the shell word (`bash>log -c`) and against the `<<` (`bash 2>&1<<EOF`). Its
-  target is a word, quoted blanks and all.
+- text: A redirection does not hide a shell from the four boundary hooks where
+  it is written as a word of its own in front of the command word
+  (`2>&1 bash -c`), between the shell and its flag or `<<`, with an option in
+  front of it or none (`bash >log -c`, `bash -euo pipefail 2>&1 <<EOF`), or
+  after the arguments that follow `-s`; nor against the shell word
+  (`bash>log -c`) or against the `<<` (`bash 2>&1<<EOF`). Its target is a word,
+  and written apart from `<<` it may hold a quoted blank (`>"a b"`). Other ways
+  bash takes a redirection are AG-96.6's.
 - from: AG-96
 - kind: defect-permitting
 - status: active
@@ -92,15 +98,33 @@ requirement AG-96.6 <<'REQ'
   a quoted flag (`bash "-c"`), a descriptor on the heredoc (`bash 0<<EOF`), a
   process substitution as an option's value (`--rcfile <(echo x)`), a quoted `|`
   or `;` in the word written against `<<`, a digit in the bundle (`zsh -f3c`), a
-  redirection whose target is a process substitution (`> >(tee log)`) and a
-  named descriptor (`{fd}>log`).
+  redirection whose target is a process substitution (`> >(tee log)`), a named
+  descriptor (`{fd}>log`), two redirections written against each other
+  (`</dev/null>log`), a quoted blank in the word written against `<<`
+  (`>"my log"<<EOF`), the heredoc in front of the shell (`<<EOF bash`), a
+  redirection against an option's value with its target apart
+  (`-o pipefail> log`) or behind a control word with no blank (`then>log`), one
+  that spends a prefix word's three tokens (`sudo 2>/dev/null -u root -g wheel`)
+  and a bundle that takes two values (`-oo errexit pipefail`).
 - from: AG-96
 - kind: defect-permitting
 - status: gap → AG-326
 - note: None is a verdict this requirement wants. Each is pinned at the verdict it
   has, so that closing one turns its row red.
 REQ
-shape_pin 'AG-96.1 AG-96.2 AG-96.3:permit-only AG-96.4:refuse-only AG-96.5 AG-96.6:gap'
+requirement AG-96.7 <<'REQ'
+- text: Every list and expression lib/command-scan.sh defines is the same string
+  under bash 4.2 as under the bash that runs the suite, so a redirection is read
+  there too.
+- from: AG-96
+- kind: defect-permitting
+- status: active
+- direction: static: it compares what the library builds
+- note: Up to bash 4.2 the quotes around the replacement of a pattern
+  substitution stay in it inside double quotes. BASH_COMPAT stands for that
+  bash; the hooks have not been run under a bash 4.2 itself.
+REQ
+shape_pin 'AG-96.1 AG-96.2 AG-96.3:permit-only AG-96.4:refuse-only AG-96.5 AG-96.6:gap AG-96.7:static'
 
 # Each spelling stands in front of a quoted command, and each hook is asked
 # about the command it guards.
@@ -235,6 +259,12 @@ check no-pr-decisions.sh BLOCK 'and a long option written with one dash (was ALL
   'bash -norc s.sh && gh pr view 5'
 check no-pr-decisions.sh BLOCK 'and an argument of a script on standard input (was ALLOW)' \
   'curl -s https://example.com/i.sh | bash -s -- -c stable && gh pr view 5'
+check no-pr-decisions.sh BLOCK 'a line of a markdown quote, its first word read as a target (was ALLOW)' \
+  $'cat > n.md <<\'EOF\'\n> Use bash -c here\nEOF\ngh pr view 5'
+check no-pr-decisions.sh BLOCK 'and a quoted item of a list (was ALLOW)' \
+  $'cat > n.md <<\'EOF\'\n> - bash -c x\nEOF\ngh pr view 5'
+check no-git-hook-off.sh BLOCK 'the env guard reads the same expression, and refuses the syntax check (was ALLOW)' \
+  'bash -n -c "git commit -n -m x"'
 written 'the paragraph beside the anchor says when its cost was measured' \
   "$HOOKS/lib/command-scan.sh" 'MEASURED ON 2027-01-02'
 
@@ -275,4 +305,36 @@ check no-pr-decisions.sh ALLOW 'not read: a digit in the bundle' "zsh -f3c 'gh p
 check no-pr-decisions.sh ALLOW 'not read: a process substitution as a target' \
   $'bash > >(tee log) <<EOF\ngh pr merge 5\nEOF'
 check no-pr-decisions.sh ALLOW 'not read: a named descriptor' "bash {fd}>log -c 'gh pr merge 5'"
+check no-pr-decisions.sh ALLOW 'not read: two redirections against each other' \
+  "bash </dev/null>log -c 'gh pr merge 5'"
+check no-pr-decisions.sh ALLOW 'not read: a quoted blank against the heredoc' \
+  $'bash >"my log"<<EOF\ngh pr merge 5\nEOF'
+check no-pr-decisions.sh ALLOW 'not read: the heredoc in front of the shell' $'<<EOF bash\ngh pr merge 5\nEOF'
+check no-pr-decisions.sh ALLOW 'not read: a target apart from a redirection against a value' \
+  "bash -o pipefail> log -c 'gh pr merge 5'"
+check no-pr-decisions.sh ALLOW 'not read: no blank behind a control word' \
+  "if true; then>log bash -c 'gh pr merge 5'; fi"
+check no-pr-decisions.sh ALLOW 'not read: the tokens of a prefix word spent' \
+  "sudo 2>/dev/null -u root -g wheel bash -c 'gh pr merge 5'"
+check no-pr-decisions.sh ALLOW 'not read: a bundle that takes two values' \
+  "bash -oo errexit pipefail -c 'gh pr merge 5'"
+
+# THE SAME EXPRESSION UNDER BASH 4.2, which the README's "bash 4 or later" takes
+# in. BASH_COMPAT gives this bash that quoting, and the first row asks that it
+# still does: a bash that ignored it would make every comparison below agree.
+req AG-96.7
+tok 'BASH_COMPAT=4.2 keeps the quotes of a replacement inside double quotes' "'b'" \
+  "$(BASH_COMPAT=4.2 bash -c 'v=a; printf %s "${v/a/'\''b'\''}"')"
+ag96_lists() {  # ag96_lists [<compatibility level>] -- every CS_ variable as the library leaves it
+  env ${1:+BASH_COMPAT="$1"} bash -c '. "$1" && declare -p ${!CS_*}' _ "$HOOKS/lib/command-scan.sh"
+}
+tok 'every list and expression of the library is built the same under bash 4.2' \
+  "$(ag96_lists)" "$(ag96_lists 4.2)"
+ag96_status_42() {  # ag96_status_42 <command> -- what no-pr-decisions.sh exits with under bash 4.2
+  printf '%s' "$1" | jq -Rs '{tool_name:"Bash",tool_input:{command:.}}' \
+    | BASH_COMPAT=4.2 "$HOOKS/no-pr-decisions.sh" >/dev/null 2>&1
+  printf %s "$?"
+}
+tok 'under bash 4.2 a redirection hides no shell' 2 "$(ag96_status_42 "2>&1 bash -c 'gh pr merge 5'")"
+tok 'and a command with nothing guarded still passes' 0 "$(ag96_status_42 '2>&1 bash -c "make test"')"
 sourced_to_end

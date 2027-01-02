@@ -103,3 +103,26 @@ still unread, owned by AG-326.
 - The first full run of the suite on the new tree had one FAIL, the checksum pin
   of the GH-175 entry: the assistant edited the entry and its pin while the run
   was reading them. The run of record is the pull request's own.
+
+# 2027-01-02 15:18 +03 · dev-agent-96 — review round 2: bash 4.2 read no redirection (AG-96)
+
+rev-agent-96's round 2 on PR #325. All three findings and the remark on tags were
+taken.
+
+## The expression differed under a bash the README admits
+
+Up to bash 4.2 the quotes around the replacement of a pattern substitution stay
+in it inside double quotes. The assistant's redirection target was built that
+way, so under 4.2 the expression compiled, the load guard passed it, and no
+redirection was read. It has an assignment of its own now, and AG-96.7 compares
+every list of the library under `BASH_COMPAT=4.2`. The one other substitution
+inside double quotes in a shipped hook, in append-only-docs-edit.sh, builds the
+same under both.
+
+## The unread forms, asked of bash itself
+
+The assistant generated spellings, kept those bash runs the payload of, and asked
+which the expression misses. Every miss in the first run held one of the ten
+forms AG-96.6 now names; a second run without those elements missed only a quoted
+blank against `<<`. The assistant's round 1 rewrite of the prose had narrowed
+that one to `;` and `|`.

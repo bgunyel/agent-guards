@@ -1512,20 +1512,29 @@ CS_CONTROL_WORDS='[{}!]|if|then|elif|else|fi|while|until|for|do|done|case|esac|s
 # the flag; and it would stop at the third `-o` of
 # `bash -o errexit -o nounset -o pipefail -c`.
 #
-# A REDIRECTION MAY STAND ANYWHERE IN FRONT OF THE FLAG OR THE `<<`, since bash
-# takes it anywhere in a command: in front of the command word, `2>&1 bash -c`,
+# A REDIRECTION IS READ IN FRONT OF THE FLAG OR THE `<<`, since bash takes one
+# almost anywhere in a command: in front of the command word, `2>&1 bash -c`,
 # where the anchor steps over it as it does an assignment; between the shell and
 # its options or among them, `bash -euo pipefail 2>&1 <<EOF`; against the shell
 # word, `bash>log -c`; and against the `<<`, `bash 2>&1<<EOF`. Its target is one
 # token and never holds a `<` or `>` out of quotes, so `<pre> bash -c` in prose
 # is not a redirection to `pre>`. A target is no option: `bash >log s.sh -c`
-# still ends at the script.
+# still ends at the script. It is read as a word of its own, or against the shell
+# word or the `<<`; forms bash also takes and this does not are below.
 #
 # NOT READ, before this or since, and each pinned under AG-96.6, a gap AG-326
 # owns: a quoted flag, `bash "-c" x`; a descriptor on the heredoc, `bash 0<<EOF`;
 # a process substitution as a value or a target, `--rcfile <(echo x)`,
-# `> >(tee log)`; a quoted `;` or `|` in the word written against `<<`; a digit
-# in the bundle, `zsh -f3c`; and a named descriptor, `bash {fd}>log -c x`.
+# `> >(tee log)`; a quoted blank, `;` or `|` in the word written against `<<`,
+# `bash >"my log"<<EOF`; a digit in the bundle, `zsh -f3c`; a named descriptor,
+# `bash {fd}>log -c x`; two redirections written against each other,
+# `bash </dev/null>log -c x`; the heredoc in front of the shell, `<<EOF bash`; a
+# redirection against an option's value with its target apart,
+# `bash -o pipefail> log -c x`; one behind a control word with no blank,
+# `then>log bash -c x`; one that spends a prefix word's three tokens,
+# `sudo 2>/dev/null -u root -g wheel bash -c x`; and a bundle that takes two
+# values, `bash -oo errexit pipefail -c x`. None is a shape an agent writes by
+# accident, so the expression does not grow for them.
 #
 # THE COST, each shape a check under AG-96.4 or, for the env-guard hook that
 # switches the git hook off, in AG-284's file; each on a line that also holds
@@ -1538,7 +1547,11 @@ CS_CONTROL_WORDS='[{}!]|if|then|elif|else|fi|while|until|for|do|done|case|esac|s
 # it would mean telling an option that holds an `n` from one that does not, and a
 # slip there permits. The same holds of the flag's letters: any single-dash word
 # with a `c` in it is the flag, so `bash -x s.sh -exclude foo`, `bash -norc s.sh`
-# and `bash -s -- -c stable`, an argument of the script, are refused.
+# and `bash -s -- -c stable`, an argument of the script, are refused. And a
+# redirection in front of the command word is any `<` or `>` and one word, so a
+# line of a markdown quote or of a diff, `> Use bash -c here`, is read as a shell
+# behind a redirection to `Use`. Asking for no blank before the target there
+# would give up `> log bash -c`.
 #
 # MEASURED ON 2027-01-02, with this expression and the one before AG-96, over the
 # session transcripts on the machine it was written on, 3,044 distinct Bash
@@ -1725,7 +1738,14 @@ CS_SHELL_TOKEN=${CS_WRAP_TOKEN/'[^'/'[^;|'}
 # descriptor, the operator, an optional blank and a target. The target is a token
 # of the same reading, ending at `<` and `>` too.
 CS_SHELL_REDIR_OP='[0-9]*(&>>?|>>|>&|>[|]|<>|<&|>|<)'
-CS_SHELL_REDIR="$CS_SHELL_REDIR_OP[[:space:]]*${CS_WRAP_TOKEN/'[^'/'[^;|<>'}"
+# NO PATTERN SUBSTITUTION INSIDE DOUBLE QUOTES. Up to bash 4.2 the quotes around
+# a replacement stay in it there, as characters: written into the string below,
+# the target read a quote where it means a bracket, the expression still
+# compiled, so no load guard saw it, and no redirection was read at all. So the
+# target is built in an unquoted assignment of its own, as CS_SHELL_TOKEN is, and
+# AG-96.7 asks that every list of this file is the same string under bash 4.2.
+CS_SHELL_TARGET=${CS_WRAP_TOKEN/'[^'/'[^;|<>'}
+CS_SHELL_REDIR="$CS_SHELL_REDIR_OP[[:space:]]*$CS_SHELL_TARGET"
 CS_WRAPPER_RE="(^[[:space:]]*|[$CS_SEPARATORS][[:space:]]*)([A-Za-z_][A-Za-z0-9_]*=($CS_WRAP_TOKEN|[[:space:]]+)|($CS_CONTROL_WORDS)[[:space:]]+|$CS_WORD_SPELLING($CS_WRAP_WORDS)[\\\\\"']*[[:space:]]+(-($CS_WRAP_TOKEN|[[:space:]]+))*($CS_WRAP_TOKEN){0,3}|$CS_SHELL_REDIR)*$CS_WORD_SPELLING((ba|z|)sh[\\\\\"']*(($CS_SHELL_REDIR_OP[[:space:]]*[^[:space:];|<]*)?<<|([[:space:]]+|[[:space:]]*$CS_SHELL_REDIR)([-+]($CS_SHELL_TOKEN|[[:space:]]+)($CS_SHELL_TOKEN)?|$CS_SHELL_REDIR)*(-[A-Za-z]*c|-[A-Za-z]*s[A-Za-z]*[[:space:]]+($CS_SHELL_TOKEN|$CS_SHELL_REDIR)*[^[:space:];|<]*<<|([-+]($CS_SHELL_TOKEN)?[^[:space:];|<]*|$CS_SHELL_REDIR_OP[[:space:]]*[^[:space:];|<]*)?<<))|eval([^-A-Za-z0-9_]|\$))"
 
 # THE WORD READER, issue #166: what bash makes of one word's quoting, answered

@@ -1087,10 +1087,11 @@ redirect-against-the-shell-word-not-read%lib/command-scan.sh%/^CS_WRAPPER_RE=/s/
 redirect-between-word-and-heredoc-not-read%lib/command-scan.sh%/^CS_WRAPPER_RE=/s/(($CS_SHELL_REDIR_OP\[\[:space:\]\]\*\[^\[:space:\];|<\]\*)?<</(<</%AG-96.5%caught
 redirect-behind-options-against-a-heredoc-not-read%lib/command-scan.sh%/^CS_WRAPPER_RE=/s/|$CS_SHELL_REDIR_OP\[\[:space:\]\]\*\[^\[:space:\];|<\]\*)?<<))/)?<<))/%AG-96.5%caught
 redirect-among-stdin-arguments-not-read%lib/command-scan.sh%/^CS_WRAPPER_RE=/s/($CS_SHELL_TOKEN|$CS_SHELL_REDIR)\*/($CS_SHELL_TOKEN)*/%AG-96.5%caught
-redirect-target-takes-a-tag%lib/command-scan.sh%/^CS_SHELL_REDIR=/s/\[^;|<>'}/[^;|'}/%AG-96.3%caught
-redirect-target-runs-past-a-separator%lib/command-scan.sh%/^CS_SHELL_REDIR=/s/\[^;|<>'}/[^<>'}/%AG-96.3%caught
+redirect-target-takes-a-tag%lib/command-scan.sh%/^CS_SHELL_TARGET=/s/\[^;|<>'}/[^;|'}/%AG-96.3%caught
+redirect-target-runs-past-a-separator%lib/command-scan.sh%/^CS_SHELL_TARGET=/s/\[^;|<>'}/[^<>'}/%AG-96.3%caught
 redirect-descriptor-of-one-digit%lib/command-scan.sh%/^CS_SHELL_REDIR_OP=/s/\[0-9\]\*/[0-9]?/%AG-96.5%caught
 redirect-one-blank-before-its-target%lib/command-scan.sh%/^CS_SHELL_REDIR=/s/\[\[:space:\]\]\*/[[:space:]]?/%AG-96.5%caught
+redirect-target-built-inside-double-quotes%lib/command-scan.sh%s/^CS_SHELL_REDIR=.*/CS_SHELL_REDIR="$CS_SHELL_REDIR_OP[[:space:]]*${CS_WRAP_TOKEN\/'[^'\/'[^;|<>'}"/%AG-96.7%caught
 api-read-taken-for-a-write%no-pr-decisions.sh%/^gh_api_is_write()/,/^}/s/^  return 1$/  return 0/%FR-20%caught
 release-allowlist-admits-a-write%no-pr-decisions.sh%/^RELEASE_READ_VERBS=/s/verify-asset"/verify-asset create edit delete"/%FR-48%caught
 gh-option-never-unreadable%lib/command-scan.sh%/^CS_GH_AWK=/,/^  }.$/s/^    return 3$/    return 2/%GH-118 US-15%caught
