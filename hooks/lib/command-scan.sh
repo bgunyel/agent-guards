@@ -1482,41 +1482,56 @@ CS_CONTROL_WORDS='[{}!]|if|then|elif|else|fi|while|until|for|do|done|case|esac|s
 # can already name. Everything past that is out of reach, in the manner of the
 # soft spot at no-git-push.sh:153, and not a claim the set is exhaustive.
 #
-# THE SHELL'S OWN OPTIONS, AG-96. The tail used to want an option token that BEGAN `-c`, and whitespace
-# in front of `<<`, so `bash -lc`, `sh -ec`, `bash --login -c`, `bash -o pipefail
-# -c`, `bash -s <<EOF` and `bash<<EOF` were at no wrapper position for any hook,
-# a forced push to main behind them among what that permitted. cs_split does not
-# rescue them: `bash` is not a prefix word, so the payload stays quoted.
+# THE SHELL'S OWN OPTIONS, AG-96. The tail used to want an option token that
+# BEGAN `-c`, and whitespace in front of `<<`, so `bash -lc`, `sh -ec`,
+# `bash --login -c`, `bash -o pipefail -c`, `bash -s <<EOF` and `bash<<EOF` were
+# at no wrapper position for any hook, a forced push to main behind them among
+# what that permitted. cs_split does not rescue them: `bash` is not a prefix
+# word, so the payload stays quoted.
 #
 # WHICH WORD IS THE FLAG. A single `-`, letters, and a `c` among them: `-lc`,
 # `-ec`, `-cl`, and `-c` with more behind it as before. Not a long option that
 # ends in `c`, so `bash --norc s.sh` is no wrapper. Before it, and before `<<`,
-# any number of options, each opening with `-` or `+` and each allowed ONE value
-# behind it -- `-o pipefail`, `-O extglob`, `--rcfile f`, `--emulate sh`. No table
-# says which options take a value: one left out of such a table would permit.
-# The first word that is neither an option nor an option's value is the script,
-# and it ends the run, so `bash s.sh -c`, `bash s.sh <<EOF` and
-# `bash x.sh | grep -c` are no wrappers.
+# any number of options, each opening with `-` or `+` -- a lone `-` too -- and
+# each allowed ONE value behind it: `-o pipefail`, `-O extglob`, `--rcfile f`,
+# `--emulate sh`. No table says which options take a value: one left out of such
+# a table would permit. The `<<` may stand against the last option or its value,
+# `bash --login<<EOF`. After `-s` the shell reads standard input and what follows
+# are its arguments, so any number of words may stand in front of the `<<`.
+# Otherwise the first word that is neither an option nor an option's value is the
+# script, and it ends the run: `bash s.sh -c`, `bash s.sh <<EOF`.
+#
+# A `;` OR A `|` ENDS THE RUN TOO, with or without a blank in front of it, which
+# is why a token here is CS_SHELL_TOKEN and not CS_WRAP_TOKEN: read with that
+# one, `bash --version; grep -c x f` is an option, its value and the flag. An `&`
+# is left in a token, for `bash -s 2>&1 <<EOF`, and so is a parenthesis.
 #
 # NOT THE PREFIX WORDS' SHAPE, which is options and then up to three tokens. Three
 # is cs_split's bound on its tail, and cs_split reads no shell's options. Here it
 # would admit a script and its arguments, so that a `-c` anywhere behind them is
-# the flag, and `bash x.sh | grep -c` with it; and it would stop at the third
-# `-o` of `bash -o errexit -o nounset -o pipefail -c`. CS_WRAP_TOKEN is shared.
+# the flag; and it would stop at the third `-o` of
+# `bash -o errexit -o nounset -o pipefail -c`.
 #
-# THE COST, each shape a check under AG-96.4, each on a line that also holds what
-# the hook guards: prose behind a quoted separator, `echo "x; bash -lc y"`; a
-# `sed` expression with `|` as its delimiter; `bash -x s.sh -c`, where the script
-# reads as the value of `-x`; and a syntax check of a payload, `bash -n -c` and
-# `bash -n <<EOF`, which runs none of it. `-n` is not read here, as it never was:
-# `bash -cn` was refused before. To read it would take an option that is no `-n`,
-# a second spelling of a token, and one wrong in the permitting direction.
+# NOT READ, before this or since: a redirection between the shell and its flag or
+# `<<` -- `bash >log -c x`, `bash 2>&1 <<EOF` -- unless an option stands in front
+# of it; a quoted flag, `bash "-c" x`; and a quoted value holding a blank with
+# the `<<` against it. Each but the last is pinned as permitted under AG-96.3.
+#
+# THE COST, each shape a check under AG-96.4 or, for the env-guard hook that
+# switches the git hook off, in AG-284's file; each on a line that also holds
+# what the hook guards: prose behind a quoted separator, `echo "x; bash -lc y"`;
+# a `sed` expression with `|` as its delimiter; `bash -x s.sh -c`, where the
+# script reads as the value of `-x`; `bash -s x && cat <<EOF`, one run to this
+# expression; and a syntax check of a payload, `bash -n -c` and `bash -n <<EOF`,
+# which runs none of it. `-n` is not read here, as it never was: `bash -cn` was
+# refused before. Reading it would mean telling an option that holds an `n` from
+# one that does not, and a slip there permits.
 #
 # MEASURED ON 2027-01-02, with this expression and the one before it, over the
 # 128 session transcripts on the machine it was written on, 2,561 distinct Bash
 # commands. One command newly matches, and the writing session had just run it to
-# try the spellings: nothing from any earlier session does. Fed to the four
-# boundary hooks, before and after, it changes no verdict.
+# try the spellings: nothing from any earlier session does. Fed to the six hooks
+# that read this expression, before and after, it changes no verdict.
 #
 # ONE SOFT SPOT, named rather than closed, and it is #68's complaint reaching
 # this rule. The separator class below carries its own idea of what ends a
@@ -1687,7 +1702,11 @@ CS_WORD_SPELLING="([\$]?[\"']|[\\\\]|[^[:space:]$CS_SEPARATORS\"']*/)*"
 # quoted token is here serves both. It pairs quotes without reading escapes, so
 # a double quote escaped inside a double-quoted value ends the value, and that
 # wrapper is not refused: the trade recorded for `b"a"sh`, pinned in #273's file.
-CS_WRAPPER_RE="(^[[:space:]]*|[$CS_SEPARATORS][[:space:]]*)([A-Za-z_][A-Za-z0-9_]*=($CS_WRAP_TOKEN|[[:space:]]+)|($CS_CONTROL_WORDS)[[:space:]]+|$CS_WORD_SPELLING($CS_WRAP_WORDS)[\\\\\"']*[[:space:]]+(-($CS_WRAP_TOKEN|[[:space:]]+))*($CS_WRAP_TOKEN){0,3})*$CS_WORD_SPELLING((ba|z|)sh[\\\\\"']*(<<|[[:space:]]+([-+]$CS_WRAP_TOKEN($CS_WRAP_TOKEN)?)*(-[A-Za-z]*c|([-+][A-Za-z]*)?<<))|eval([^-A-Za-z0-9_]|\$))"
+# A token of the shell's own options: CS_WRAP_TOKEN with `;` and `|` ending it,
+# derived from it so that what a quote or an escape is stays said once. Argued
+# above, at THE SHELL'S OWN OPTIONS.
+CS_SHELL_TOKEN=${CS_WRAP_TOKEN/'[^'/'[^;|'}
+CS_WRAPPER_RE="(^[[:space:]]*|[$CS_SEPARATORS][[:space:]]*)([A-Za-z_][A-Za-z0-9_]*=($CS_WRAP_TOKEN|[[:space:]]+)|($CS_CONTROL_WORDS)[[:space:]]+|$CS_WORD_SPELLING($CS_WRAP_WORDS)[\\\\\"']*[[:space:]]+(-($CS_WRAP_TOKEN|[[:space:]]+))*($CS_WRAP_TOKEN){0,3})*$CS_WORD_SPELLING((ba|z|)sh[\\\\\"']*(<<|[[:space:]]+([-+]($CS_SHELL_TOKEN|[[:space:]]+)($CS_SHELL_TOKEN)?)*(-[A-Za-z]*c|-[A-Za-z]*s[A-Za-z]*[[:space:]]+($CS_SHELL_TOKEN)*[^[:space:];|<]*<<|([-+]($CS_SHELL_TOKEN)?[^[:space:];|<]*)?<<))|eval([^-A-Za-z0-9_]|\$))"
 
 # THE WORD READER, issue #166: what bash makes of one word's quoting, answered
 # once for every consumer below. It is a string of awk function definitions,
@@ -2529,7 +2548,7 @@ CS_INVALID_LIST=
   || CS_INVALID_LIST="${CS_INVALID_LIST:+$CS_INVALID_LIST; }CS_SEPARATORS is empty"
 printf '' | grep -qE "$CS_WRAPPER_RE" 2>/dev/null
 [ $? -le 1 ] || { CS_LISTS_VALID=0
-  CS_INVALID_LIST="CS_WRAPPER_RE does not compile, so one of the lists it is built from holds something that is not literal there: CS_SEPARATORS, CS_CONTROL_WORDS, CS_WORD_SPELLING, CS_WRAP_TOKEN or CS_WRAP_WORDS"; }
+  CS_INVALID_LIST="CS_WRAPPER_RE does not compile, so one of the lists it is built from holds something that is not literal there: CS_SEPARATORS, CS_CONTROL_WORDS, CS_WORD_SPELLING, CS_WRAP_TOKEN, CS_SHELL_TOKEN or CS_WRAP_WORDS"; }
 printf '\n' | awk -v w="$CS_CONTROL_WORDS" \
   '{ if ($0 ~ ("^(" w ")$")) exit 1 }' 2>/dev/null
 CS_AWK_STATUS=$?

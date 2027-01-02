@@ -8426,7 +8426,7 @@ DIAG_LINE=$(grep -n 'does not compile, so one of the lists' "$HOOKS/lib/command-
   exit 1
 }
 tok 'the anchor is built from the lists this suite expects' \
-    'CS_CONTROL_WORDS CS_SEPARATORS CS_WORD_SPELLING CS_WRAP_TOKEN CS_WRAP_WORDS' \
+    'CS_CONTROL_WORDS CS_SEPARATORS CS_SHELL_TOKEN CS_WORD_SPELLING CS_WRAP_TOKEN CS_WRAP_WORDS' \
     "$(printf '%s' "$ANCHOR_LISTS" | tr '\n' ' ' | sed 's/ $//')"
 ANCHOR_LISTS_UNNAMED=
 for anchor_list in $ANCHOR_LISTS; do
@@ -11490,7 +11490,7 @@ needs MUT_ROWS
 # moves when a mutation is registered, which is the edit it is here to make
 # visible.
 tok 'the registry holds as many mutations as this suite expects' \
-    '1133' "$(printf '%s\n' "$MUT_ROWS" | grep -c '%')"
+    '1137' "$(printf '%s\n' "$MUT_ROWS" | grep -c '%')"
 MUT_BAD=
 MUT_OUTCOMES=
 mapfile -t MUT_REQ_SPLIT < <(requirements_split "$HOOKS/requirements.md")
@@ -11610,7 +11610,7 @@ tok 'one registered mutation is expected not to apply' \
 tok 'and one is expected to survive, being registered against the wrong requirement' \
     '1' "$(printf '%s' "$MUT_OUTCOMES" | grep -c '^survived$')"
 tok 'and every other registered mutation is expected to be caught' \
-    '1131' "$(printf '%s' "$MUT_OUTCOMES" | grep -c '^caught$')"
+    '1135' "$(printf '%s' "$MUT_OUTCOMES" | grep -c '^caught$')"
 
 # ISSUE #148: EVERY COUNT ABOUT THE REGISTRY IS DERIVED BY `--list`, AND THE
 # DISTINCTION THAT SAYS WHICH NUMBERS THIS FILE STILL WRITES AS LITERALS.
