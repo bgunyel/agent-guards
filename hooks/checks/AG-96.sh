@@ -50,8 +50,8 @@ requirement AG-96.3 <<'REQ'
   value is the script and ends the run, so `bash script.sh -c`, `bash
   script.sh <<EOF` and `bash x.sh | grep -c` are no wrappers, a `;` or `|` ends
   the run also where no blank stands in front of it, and a long option that ends
-  in `c`, `--norc`, is not the `-c` flag. Two spellings stay unread, as they
-  were: a redirection between the shell and its flag or `<<`, and a quoted flag.
+  in `c`, `--norc`, is not the `-c` flag. Nor does a redirection make one: its
+  target is no option, and the script behind it still ends the run.
 - from: AG-96
 - kind: defect-refusing
 - status: active
@@ -62,10 +62,13 @@ requirement AG-96.4 <<'REQ'
   taken knowingly: prose behind a quoted separator, a `sed` expression with `|`
   as its delimiter, a script behind a shell option, `bash -x s.sh -c`, which
   the anchor reads as an option and its value, a heredoc behind `-s` and an
-  `&&`, which does not end the run since `2>&1` holds the same character, and a
-  syntax check, `bash -n -c` or `bash -n <<EOF`, which runs nothing. Each on a
-  line that also holds what the hook guards. The two env-guard hooks read the
-  same anchor and take the same refusals.
+  `&&`, which does not end the run since `2>&1` holds the same character, and so
+  an `&&` with no blank in front of it, a syntax check, `bash -n -c` or
+  `bash -n <<EOF`, which runs nothing, and any single-dash word holding a `c`,
+  which is read as the flag: `-exclude` behind a script that reads as a value,
+  `-norc`, and an argument of a script on standard input, `bash -s -- -c x`. Each
+  on a line that also holds what the hook guards. The two env-guard hooks read
+  the same anchor and take the same refusals.
 - from: AG-96
 - kind: defect-refusing
 - status: active
@@ -73,7 +76,31 @@ requirement AG-96.4 <<'REQ'
 - note: Measured on this machine's session corpus on 2027-01-02, and recorded
   beside CS_WRAPPER_RE in lib/command-scan.sh.
 REQ
-shape_pin 'AG-96.1 AG-96.2 AG-96.3:permit-only AG-96.4:refuse-only'
+requirement AG-96.5 <<'REQ'
+- text: A redirection does not hide a shell from the four boundary hooks: in
+  front of the command word (`2>&1 bash -c`), between the shell and its flag or
+  `<<`, with an option in front of it or none (`bash >log -c`,
+  `bash -euo pipefail 2>&1 <<EOF`), after the arguments that follow `-s`, against
+  the shell word (`bash>log -c`) and against the `<<` (`bash 2>&1<<EOF`). Its
+  target is a word, quoted blanks and all.
+- from: AG-96
+- kind: defect-permitting
+- status: active
+REQ
+requirement AG-96.6 <<'REQ'
+- text: These run a payload and are at no wrapper position for any boundary hook:
+  a quoted flag (`bash "-c"`), a descriptor on the heredoc (`bash 0<<EOF`), a
+  process substitution as an option's value (`--rcfile <(echo x)`), a quoted `|`
+  or `;` in the word written against `<<`, a digit in the bundle (`zsh -f3c`), a
+  redirection whose target is a process substitution (`> >(tee log)`) and a
+  named descriptor (`{fd}>log`).
+- from: AG-96
+- kind: defect-permitting
+- status: gap → AG-326
+- note: None is a verdict this requirement wants. Each is pinned at the verdict it
+  has, so that closing one turns its row red.
+REQ
+shape_pin 'AG-96.1 AG-96.2 AG-96.3:permit-only AG-96.4:refuse-only AG-96.5 AG-96.6:gap'
 
 # Each spelling stands in front of a quoted command, and each hook is asked
 # about the command it guards.
@@ -114,7 +141,9 @@ ag96_wrapped 'bash --login -c'
 ag96_wrapped 'bash -o pipefail -c'
 for AG96_W in 'bash -euo pipefail -c' 'bash -o errexit -o nounset -o pipefail -c' \
   'bash --rcfile "a b" -c' 'bash -O extglob -c' 'bash +e -c' 'zsh --emulate sh -c' \
-  'sudo -u root bash -lc' '/usr/bin/bash --noprofile --norc -c'; do
+  'sudo -u root bash -lc' '/usr/bin/bash --noprofile --norc -c' \
+  'bash -o errexit -o nounset -o pipefail -o xtrace -c' 'bash -e -u -x -v -c' \
+  'bash -euxvc' 'bash  -lc'; do
   check no-pr-decisions.sh BLOCK "$AG96_W in front of a merge" "$AG96_W 'gh pr merge 5'"
 done
 # Nothing any hook guards behind the same spellings, and a staleness that is not
@@ -133,7 +162,9 @@ for AG96_W in "bash<<'EOF'" 'sh<<EOF' 'bash -s<<EOF' 'bash -e <<EOF' \
   'bash -euo pipefail <<EOF' 'bash --login <<EOF' 'zsh -s<<EOF' \
   'bash --login<<EOF' 'bash --norc<<EOF' 'bash -o pipefail<<EOF' 'bash -euo pipefail<<EOF' \
   'bash - <<EOF' 'bash -<<EOF' 'bash -- <<EOF' 'bash -s -- a b <<EOF' 'bash -s prod eu <<EOF' \
-  'bash -es -- "a b" c<<EOF' 'bash -s 2>&1 <<EOF'; do
+  'bash -es -- "a b" c<<EOF' 'bash -s 2>&1 <<EOF' 'bash +x<<EOF' 'bash -se -- a b <<EOF' \
+  'bash -seuxv a b <<EOF' 'bash -euxvs a b <<EOF' 'bash -s a b c d <<EOF' 'bash -s a production<<EOF' \
+  'bash -  <<EOF'; do
   check no-pr-decisions.sh BLOCK "$AG96_W into a merge" "$AG96_W"$'\ngh pr merge 5\nEOF'
 done
 check no-pr-decisions.sh ALLOW 'a heredoc into a shell holding nothing guarded' $'bash -s <<EOF\nmake test\nEOF'
@@ -160,9 +191,26 @@ check no-pr-decisions.sh ALLOW 'and so does a | against a script' \
 check no-pr-decisions.sh ALLOW 'a heredoc of the command after a ; is not the shell its own' \
   $'zsh --version; cat <<EOF\ngh pr view 5\nEOF'
 check no-pr-decisions.sh ALLOW 'a script with its heredoc against it' $'bash s.sh<<EOF\ngh pr merge 5\nEOF'
-# NOT READ, and was not before: pinned, so that neither can move in silence.
-check no-pr-decisions.sh ALLOW 'not read: a redirection in front of the flag' "bash >log -c 'gh pr merge 5'"
-check no-pr-decisions.sh ALLOW 'not read: a quoted flag' "bash \"-c\" 'gh pr merge 5'"
+# A word written against a heredoc ends at a `;` or a `|`: the heredoc is the
+# next command's.
+for AG96_W in 'bash --version;cat<<EOF' 'bash --version|cat<<EOF' \
+  'bash -s x;cat<<EOF' 'bash -s x|cat<<EOF' 'bash >log;cat<<EOF' 'bash >log|cat<<EOF' \
+  'bash>log;cat<<EOF' 'bash>log|cat<<EOF'; do
+  check no-pr-decisions.sh ALLOW "$AG96_W: the heredoc is not the shell its own" \
+    "$AG96_W"$'\ngh pr view 5\nEOF'
+done
+check no-pr-decisions.sh ALLOW 'a redirection makes no option of the script behind it' \
+  'bash >log s.sh -c x && gh pr view 5'
+check no-pr-decisions.sh ALLOW 'nor of the script in front of it' 'bash s.sh > log -c x && gh pr view 5'
+check no-pr-decisions.sh ALLOW 'a heredoc of a script behind a redirection is its data' \
+  $'bash > log s.sh <<EOF\ngh pr merge 5\nEOF'
+check no-pr-decisions.sh ALLOW 'a ; against a target ends the run' \
+  'bash > out.log; grep -c x f && gh pr view 5'
+check no-pr-decisions.sh ALLOW 'and so does a | behind a redirection' 'bash 2>&1 | grep -c x && gh pr view 5'
+check no-pr-decisions.sh ALLOW 'a shell word that is a target is not run' '> bash -c x && gh pr view 5'
+check no-pr-decisions.sh ALLOW 'a ; written against a target ends it' 'bash >out.log;grep -c x f && gh pr view 5'
+check no-pr-decisions.sh ALLOW 'and so does a |' 'bash 2>&1|grep -c x && gh pr view 5'
+check no-pr-decisions.sh ALLOW 'a tag is no redirection in front of a shell' '<pre> bash -c x && gh pr view 5'
 
 req AG-96.4
 check no-pr-decisions.sh BLOCK 'a bundled option in prose behind a separator (was ALLOW)' \
@@ -179,6 +227,52 @@ check_in "$PUSH_WT" no-git-push.sh BLOCK 'and of a script fed to it (was ALLOW)'
   $'bash -n <<EOF\ngit push --all origin\nEOF'
 check no-pr-decisions.sh BLOCK 'an && does not end the run behind -s (was ALLOW)' \
   $'bash -s x && cat <<EOF\nEOF\ngh pr view 5'
+check no-pr-decisions.sh BLOCK 'nor an && with no blank in front of it (was ALLOW)' \
+  'bash --version&& grep -c x f && gh pr view 5'
+check no-pr-decisions.sh BLOCK 'a long word holding a c behind a script, read as the flag (was ALLOW)' \
+  'bash -x s.sh -exclude foo && gh pr view 5'
+check no-pr-decisions.sh BLOCK 'and a long option written with one dash (was ALLOW)' \
+  'bash -norc s.sh && gh pr view 5'
+check no-pr-decisions.sh BLOCK 'and an argument of a script on standard input (was ALLOW)' \
+  'curl -s https://example.com/i.sh | bash -s -- -c stable && gh pr view 5'
 written 'the paragraph beside the anchor says when its cost was measured' \
   "$HOOKS/lib/command-scan.sh" 'MEASURED ON 2027-01-02'
+
+# REDIRECTIONS. Each hook is asked about three, one in front of the command word,
+# one behind an option and one against a heredoc; the rest of the spellings are
+# the shared expression's and are asked of one hook.
+req AG-96.5
+ag96_wrapped '2>&1 bash -c'
+ag96_wrapped 'bash -o pipefail 2>&1 -c'
+ag96_heredoc 'bash -euo pipefail 2>&1 <<EOF'
+for AG96_W in '>log bash -c' '> log bash -c' '2>/dev/null bash -c' '</dev/null bash -c' \
+  '&>log bash -c' 'make test; >log bash -c' '>log sudo bash -lc' 'A=1 >log bash -c' \
+  'bash -e 2>/dev/null -c' 'bash -l >log 2>&1 -c' 'bash >log -c' 'bash < input -c' \
+  'bash &>log -c' 'bash >| log -c' 'bash <> tty -c' 'bash <&3 -c' 'bash >& log -c' \
+  'bash >"a b" -c' 'bash>log -c' 'bash 10>&1 -c' 'bash <& 3 -c' 'bash >  log -c'; do
+  check no-pr-decisions.sh BLOCK "$AG96_W in front of a merge" "$AG96_W 'gh pr merge 5'"
+done
+for AG96_W in 'bash -euo pipefail >log <<EOF' 'bash -e > log <<EOF' 'bash -e > log 2>&1 <<EOF' \
+  'bash > log 2>&1 <<EOF' 'bash 2>&1 <<EOF' 'bash &>> log <<EOF' 'bash >>"$LOG" <<EOF' \
+  'bash>log <<EOF' 'bash>log<<EOF' 'bash >log<<EOF' 'bash -e 2>&1<<EOF' 'bash -e >log<<EOF' \
+  'bash -o pipefail 2>&1<<EOF' 'bash -s a b > log <<EOF' 'bash -s a b >| log <<EOF' \
+  'bash -s -- a 2>&1<<EOF' 'bash>build.log<<EOF'; do
+  check no-pr-decisions.sh BLOCK "$AG96_W into a merge" "$AG96_W"$'\ngh pr merge 5\nEOF'
+done
+check no-pr-decisions.sh ALLOW 'a redirection in front of nothing guarded' '2>&1 bash >log -c "make test"'
+check_in "$WT_WORK" no-work-on-stale-branch.sh ALLOW 'a redirected heredoc on a branch with work of its own' \
+  $'bash -e 2>&1 <<EOF\ngit commit -m wip\nEOF'
+
+# NOT READ, the gap AG-326 owns: each at the verdict it has and not the one it
+# should have.
+req AG-96.6
+check no-pr-decisions.sh ALLOW 'not read: a quoted flag' "bash \"-c\" 'gh pr merge 5'"
+check no-pr-decisions.sh ALLOW 'not read: a descriptor on the heredoc' $'bash 0<<EOF\ngh pr merge 5\nEOF'
+check no-pr-decisions.sh ALLOW 'not read: a process substitution as a value' \
+  "bash --rcfile <(echo x) -c 'gh pr merge 5'"
+check no-pr-decisions.sh ALLOW 'not read: a quoted | against the heredoc' $'bash -s "x|y"<<EOF\ngh pr merge 5\nEOF'
+check no-pr-decisions.sh ALLOW 'not read: a digit in the bundle' "zsh -f3c 'gh pr merge 5'"
+check no-pr-decisions.sh ALLOW 'not read: a process substitution as a target' \
+  $'bash > >(tee log) <<EOF\ngh pr merge 5\nEOF'
+check no-pr-decisions.sh ALLOW 'not read: a named descriptor' "bash {fd}>log -c 'gh pr merge 5'"
 sourced_to_end

@@ -442,7 +442,7 @@ REQUIREMENTS_AWK=$(cat <<'AWK'
       else if (kw == "active") { if (st != "active") problem[++nproblem] = id ": active carries nothing after it" }
       else if (kw == "retired" || kw == "drifted") { if (after_colon(st) == "") problem[++nproblem] = id ": " kw " with no reason" }
       else if (kw == "superseded-by") { tgt = after_colon(st); if (!(tgt in isreq)) problem[++nproblem] = id ": superseded by " tgt ", which is not a requirement" }
-      else if (kw == "gap") { if (st !~ /^gap → #[0-9]+$/) problem[++nproblem] = id ": a gap names no issue that owns it" }
+      else if (kw == "gap") { if (st !~ /^gap → (#|AG-)[0-9]+$/) problem[++nproblem] = id ": a gap names no issue that owns it" }
       else problem[++nproblem] = id ": the status " kw " is not one this file defines"
       k = get(id, "kind")
       if (id ~ /^(GH|AG)-/) { if (k != "defect-permitting" && k != "defect-refusing" && k != "doc-claim") problem[++nproblem] = id ": the kind " (k == "" ? "is missing" : k " is not one this file defines") }
@@ -1025,6 +1025,17 @@ GH-5.1  active  covered (0 refusing, 1 permitting, 0 static, permit-only)
     ok   ALLOW two" \
   "$(requirements_read matrix "$REQ_FIX/clean/requirements.md" "$REQ_FIX/clean/ledger" \
        "$REQ_FIX/clean/suite" "$REQ_FIX/clean/root" "$REQ_FIX/clean/runbook.md" '37:2' "$FIX_SHAPE")"
+
+# A gap owned by an issue of agent-guards names it `AG-<n>`, since `#<n>` is a
+# clause-and-effect number. One that names no number is still no issue.
+req AG-96.6
+req_mutant gap-agent-guards requirements.md "s/^- status: gap → ${H}7$/- status: gap → AG-7/"
+OUT=$(req_fixture "$REQ_FIX/gap-agent-guards")
+holds 'a gap may name an agent-guards issue' "$OUT" "ok${TAB}FR-45${TAB}every requirement entry is well formed"
+req_mutant gap-unnumbered requirements.md "s/^- status: gap → ${H}7$/- status: gap → AG-/"
+OUT=$(req_fixture "$REQ_FIX/gap-unnumbered")
+holds 'and one that names no number is refused' "$OUT" \
+  "FAIL${TAB}FR-45${TAB}FR-3: a gap names no issue that owns it"
 
 # A gap whose tags now meet coverage is not asked about, and the matrix says the
 # tags meet it, so whoever owns the gap sees that the marker can come off.

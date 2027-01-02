@@ -1512,26 +1512,41 @@ CS_CONTROL_WORDS='[{}!]|if|then|elif|else|fi|while|until|for|do|done|case|esac|s
 # the flag; and it would stop at the third `-o` of
 # `bash -o errexit -o nounset -o pipefail -c`.
 #
-# NOT READ, before this or since: a redirection between the shell and its flag or
-# `<<` -- `bash >log -c x`, `bash 2>&1 <<EOF` -- unless an option stands in front
-# of it; a quoted flag, `bash "-c" x`; and a quoted value holding a blank with
-# the `<<` against it. Each but the last is pinned as permitted under AG-96.3.
+# A REDIRECTION MAY STAND ANYWHERE IN FRONT OF THE FLAG OR THE `<<`, since bash
+# takes it anywhere in a command: in front of the command word, `2>&1 bash -c`,
+# where the anchor steps over it as it does an assignment; between the shell and
+# its options or among them, `bash -euo pipefail 2>&1 <<EOF`; against the shell
+# word, `bash>log -c`; and against the `<<`, `bash 2>&1<<EOF`. Its target is one
+# token and never holds a `<` or `>` out of quotes, so `<pre> bash -c` in prose
+# is not a redirection to `pre>`. A target is no option: `bash >log s.sh -c`
+# still ends at the script.
+#
+# NOT READ, before this or since, and each pinned under AG-96.6, a gap AG-326
+# owns: a quoted flag, `bash "-c" x`; a descriptor on the heredoc, `bash 0<<EOF`;
+# a process substitution as a value or a target, `--rcfile <(echo x)`,
+# `> >(tee log)`; a quoted `;` or `|` in the word written against `<<`; a digit
+# in the bundle, `zsh -f3c`; and a named descriptor, `bash {fd}>log -c x`.
 #
 # THE COST, each shape a check under AG-96.4 or, for the env-guard hook that
 # switches the git hook off, in AG-284's file; each on a line that also holds
 # what the hook guards: prose behind a quoted separator, `echo "x; bash -lc y"`;
 # a `sed` expression with `|` as its delimiter; `bash -x s.sh -c`, where the
 # script reads as the value of `-x`; `bash -s x && cat <<EOF`, one run to this
-# expression; and a syntax check of a payload, `bash -n -c` and `bash -n <<EOF`,
-# which runs none of it. `-n` is not read here, as it never was: `bash -cn` was
-# refused before. Reading it would mean telling an option that holds an `n` from
-# one that does not, and a slip there permits.
+# expression, and `bash --version&& grep -c`, the same with no blank; and a syntax
+# check of a payload, `bash -n -c` and `bash -n <<EOF`, which runs none of it.
+# `-n` is not read here, as it never was: `bash -cn` was refused before. Reading
+# it would mean telling an option that holds an `n` from one that does not, and a
+# slip there permits. The same holds of the flag's letters: any single-dash word
+# with a `c` in it is the flag, so `bash -x s.sh -exclude foo`, `bash -norc s.sh`
+# and `bash -s -- -c stable`, an argument of the script, are refused.
 #
-# MEASURED ON 2027-01-02, with this expression and the one before it, over the
-# 128 session transcripts on the machine it was written on, 2,561 distinct Bash
-# commands. One command newly matches, and the writing session had just run it to
-# try the spellings: nothing from any earlier session does. Fed to the six hooks
-# that read this expression, before and after, it changes no verdict.
+# MEASURED ON 2027-01-02, with this expression and the one before AG-96, over the
+# session transcripts on the machine it was written on, 3,044 distinct Bash
+# commands. Fourteen newly match, each one typed by a session that was writing or
+# reviewing this change and each spelling a shell in its own text: nothing from
+# any other work does. The redirections add no match over the options alone.
+# Seven of the fourteen change a verdict of the six hooks that read this
+# expression, refused where they passed.
 #
 # ONE SOFT SPOT, named rather than closed, and it is #68's complaint reaching
 # this rule. The separator class below carries its own idea of what ends a
@@ -1706,7 +1721,12 @@ CS_WORD_SPELLING="([\$]?[\"']|[\\\\]|[^[:space:]$CS_SEPARATORS\"']*/)*"
 # derived from it so that what a quote or an escape is stays said once. Argued
 # above, at THE SHELL'S OWN OPTIONS.
 CS_SHELL_TOKEN=${CS_WRAP_TOKEN/'[^'/'[^;|'}
-CS_WRAPPER_RE="(^[[:space:]]*|[$CS_SEPARATORS][[:space:]]*)([A-Za-z_][A-Za-z0-9_]*=($CS_WRAP_TOKEN|[[:space:]]+)|($CS_CONTROL_WORDS)[[:space:]]+|$CS_WORD_SPELLING($CS_WRAP_WORDS)[\\\\\"']*[[:space:]]+(-($CS_WRAP_TOKEN|[[:space:]]+))*($CS_WRAP_TOKEN){0,3})*$CS_WORD_SPELLING((ba|z|)sh[\\\\\"']*(<<|[[:space:]]+([-+]($CS_SHELL_TOKEN|[[:space:]]+)($CS_SHELL_TOKEN)?)*(-[A-Za-z]*c|-[A-Za-z]*s[A-Za-z]*[[:space:]]+($CS_SHELL_TOKEN)*[^[:space:];|<]*<<|([-+]($CS_SHELL_TOKEN)?[^[:space:];|<]*)?<<))|eval([^-A-Za-z0-9_]|\$))"
+# A redirection, which bash takes wherever it stands in a command: an optional
+# descriptor, the operator, an optional blank and a target. The target is a token
+# of the same reading, ending at `<` and `>` too.
+CS_SHELL_REDIR_OP='[0-9]*(&>>?|>>|>&|>[|]|<>|<&|>|<)'
+CS_SHELL_REDIR="$CS_SHELL_REDIR_OP[[:space:]]*${CS_WRAP_TOKEN/'[^'/'[^;|<>'}"
+CS_WRAPPER_RE="(^[[:space:]]*|[$CS_SEPARATORS][[:space:]]*)([A-Za-z_][A-Za-z0-9_]*=($CS_WRAP_TOKEN|[[:space:]]+)|($CS_CONTROL_WORDS)[[:space:]]+|$CS_WORD_SPELLING($CS_WRAP_WORDS)[\\\\\"']*[[:space:]]+(-($CS_WRAP_TOKEN|[[:space:]]+))*($CS_WRAP_TOKEN){0,3}|$CS_SHELL_REDIR)*$CS_WORD_SPELLING((ba|z|)sh[\\\\\"']*(($CS_SHELL_REDIR_OP[[:space:]]*[^[:space:];|<]*)?<<|([[:space:]]+|[[:space:]]*$CS_SHELL_REDIR)([-+]($CS_SHELL_TOKEN|[[:space:]]+)($CS_SHELL_TOKEN)?|$CS_SHELL_REDIR)*(-[A-Za-z]*c|-[A-Za-z]*s[A-Za-z]*[[:space:]]+($CS_SHELL_TOKEN|$CS_SHELL_REDIR)*[^[:space:];|<]*<<|([-+]($CS_SHELL_TOKEN)?[^[:space:];|<]*|$CS_SHELL_REDIR_OP[[:space:]]*[^[:space:];|<]*)?<<))|eval([^-A-Za-z0-9_]|\$))"
 
 # THE WORD READER, issue #166: what bash makes of one word's quoting, answered
 # once for every consumer below. It is a string of awk function definitions,
@@ -2548,7 +2568,7 @@ CS_INVALID_LIST=
   || CS_INVALID_LIST="${CS_INVALID_LIST:+$CS_INVALID_LIST; }CS_SEPARATORS is empty"
 printf '' | grep -qE "$CS_WRAPPER_RE" 2>/dev/null
 [ $? -le 1 ] || { CS_LISTS_VALID=0
-  CS_INVALID_LIST="CS_WRAPPER_RE does not compile, so one of the lists it is built from holds something that is not literal there: CS_SEPARATORS, CS_CONTROL_WORDS, CS_WORD_SPELLING, CS_WRAP_TOKEN, CS_SHELL_TOKEN or CS_WRAP_WORDS"; }
+  CS_INVALID_LIST="CS_WRAPPER_RE does not compile, so one of the lists it is built from holds something that is not literal there: CS_SEPARATORS, CS_CONTROL_WORDS, CS_WORD_SPELLING, CS_WRAP_TOKEN, CS_SHELL_TOKEN, CS_SHELL_REDIR, CS_SHELL_REDIR_OP or CS_WRAP_WORDS"; }
 printf '\n' | awk -v w="$CS_CONTROL_WORDS" \
   '{ if ($0 ~ ("^(" w ")$")) exit 1 }' 2>/dev/null
 CS_AWK_STATUS=$?

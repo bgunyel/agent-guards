@@ -130,7 +130,8 @@ field, a value continuing onto lines indented by two spaces.
   - `gap → #<n>`, for a requirement known not to be covered yet, where issue
     `#<n>` owns closing it. This is how #104 landed green with the known gaps
     visible rather than hidden: each is listed by `--matrix`, and the coverage
-    check does not ask about it. It is taken off when `#<n>` covers it.
+    check does not ask about it. It is taken off when `#<n>` covers it. Where an
+    agent-guards issue owns it the status is `gap → AG-<n>`.
 - `direction`: `refuse-only: <reason>`, `permit-only: <reason>` or
   `static: <reason>`, for a requirement that is one-sided (Q15). See below.
 - `seam: none` together with `verify: runbook §<n>`, `verify: review` or
@@ -1619,10 +1620,12 @@ it has no entry above (Q16).
   Cited in #185's issue file, in GH-185's note, which is the one list of what
   `dup_stderr` does not reach, and beside the rows that pin it. It adds its
   requirements in the pull request that fixes it
-- #311: a shell reading a heredoc through an option or through `/dev/stdin` --
-  `sh -s <<'EOF'`, `bash -s <<'EOF'`, `source /dev/stdin <<'EOF'` -- is not
-  recognised as a wrapper by `CS_WRAPPER_RE`, so the body it runs is never
-  read, in any hook. Filed from the spec review of #202's pull request, whose
+- #311: a shell reading a heredoc by a route `CS_WRAPPER_RE` does not read --
+  `source /dev/stdin <<'EOF'`, `. /dev/stdin <<'EOF'`, `bash /dev/stdin
+  <<'EOF'`, and a shell behind `ssh host` -- is not recognised as a wrapper, so
+  the body it runs is never read, in any hook. It is AG-206 here. `sh -s <<'EOF'`
+  and `bash -s <<'EOF'` were of this family until AG-96 read a shell's options.
+  Filed from the spec review of #202's pull request, whose
   first version permitted such shapes beside a `gh api` call that the old
   re-read refused by accident; its final version refuses them there again, by
   dropping a quoted body only when a known data consumer reads it, and leaves

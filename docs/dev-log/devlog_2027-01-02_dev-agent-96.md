@@ -69,3 +69,37 @@ correction above says it reads "two": the assistant wrote that against an edit
 the append-only guard had refused, without reading the file back. The facts are
 that two of the four refusals were for quoting the spellings, and two were for
 moving git with `cd` or `git -C` before a commit or a push.
+
+# 2027-01-02 14:34 +03 · dev-agent-96 — review round 1: redirections, and five behaviours no check drove (AG-96)
+
+rev-agent-96's round 1 on PR #325. All five findings were taken.
+
+## A redirection hid the shell in more places than the review named
+
+The review found one read only as a single token standing where an option's
+value would be. The assistant's sweep found a second position: in front of the
+command word. A bare `gh pr merge 5` behind `2>&1` was refused while the same
+wrapper behind it was not. Both are read now, by `CS_SHELL_REDIR`, and AG-96.5
+holds them. The target ends at `<` and `>`, so a tag in prose is no redirection.
+
+## The five surviving mutants, and the class around them
+
+Each has a check and a registry row. A sweep of point mutants over the new tail,
+asked of the check file's commands alone, left 41 survivors on the first pass
+and 21 after more checks: each of those changes only a spelling bash would not
+run or nobody would write, or is older than this pull request.
+
+## A gap owned by an agent-guards issue had no spelling
+
+The status grammar took `gap → #<n>` alone, and a bare number in the suite is a
+clause-and-effect one. It takes `gap → AG-<n>` now, and AG-96.6 holds what is
+still unread, owned by AG-326.
+
+## Measured
+
+- Corpus: 3,044 distinct Bash commands. Fourteen newly match against
+  `origin/dev-07`, all typed by sessions writing or reviewing this change; seven
+  of them change a verdict. None newly matches against `9cdd67d`.
+- The first full run of the suite on the new tree had one FAIL, the checksum pin
+  of the GH-175 entry: the assistant edited the entry and its pin while the run
+  was reading them. The run of record is the pull request's own.
