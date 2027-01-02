@@ -126,3 +126,18 @@ which the expression misses. Every miss in the first run held one of the ten
 forms AG-96.6 now names; a second run without those elements missed only a quoted
 blank against `<<`. The assistant's round 1 rewrite of the prose had narrowed
 that one to `;` and `|`.
+
+# 2027-01-02 16:00 +03 · dev-agent-96 — review round 3: `eval` in prose (AG-96)
+
+rev-agent-96's round 3 on PR #325. All three findings were taken.
+
+The redirection step stood in front of `eval` as well as the shell words, so a
+quoted line naming an eval run read as a wrapper. `eval` needs no flag and no
+heredoc, so the word alone was enough. Its arm steps over no redirection now,
+AG-96.8, and `>log eval` goes back to unread, as before AG-96. The prefix
+alternatives are asked twice, so they are a variable, CS_WRAP_PREFIX.
+
+The comparison under bash 4.2 passed with both sides empty; it asks now that the
+expression is in it. The assistant's generator, given quoted and variable
+options, found no reason for a miss beyond those now listed, and showed that the
+`-s` case needs two words behind it, not two arguments.

@@ -95,7 +95,10 @@ requirement AG-96.5 <<'REQ'
 REQ
 requirement AG-96.6 <<'REQ'
 - text: These run a payload and are at no wrapper position for any boundary hook:
-  a quoted flag (`bash "-c"`), a descriptor on the heredoc (`bash 0<<EOF`), a
+  a quoted or escaped flag or option, or one held in a variable (`bash "-c"`,
+  `bash "-l" -c`, `bash $OPTS -c`), a redirection written against `-s` with two
+  words or more behind it (`-s>log a b`), one in front of `eval` (`>log eval`), a
+  descriptor on the heredoc (`bash 0<<EOF`), a
   process substitution as an option's value (`--rcfile <(echo x)`), a quoted `|`
   or `;` in the word written against `<<`, a digit in the bundle (`zsh -f3c`), a
   redirection whose target is a process substitution (`> >(tee log)`), a named
@@ -122,9 +125,18 @@ requirement AG-96.7 <<'REQ'
 - direction: static: it compares what the library builds
 - note: Up to bash 4.2 the quotes around the replacement of a pattern
   substitution stay in it inside double quotes. BASH_COMPAT stands for that
-  bash; the hooks have not been run under a bash 4.2 itself.
+  bash here. The review of AG-96's pull request ran no-pr-decisions.sh under a
+  bash 4.2.53; no other hook has been run under one.
 REQ
-shape_pin 'AG-96.1 AG-96.2 AG-96.3:permit-only AG-96.4:refuse-only AG-96.5 AG-96.6:gap AG-96.7:static'
+requirement AG-96.8 <<'REQ'
+- text: `eval` is a wrapper behind assignments, control words and prefix words,
+  and no redirection is stepped over in front of it: a line of prose with `eval`
+  one word behind a `<` or `>` is none.
+- from: AG-96
+- kind: defect-refusing
+- status: active
+REQ
+shape_pin 'AG-96.1 AG-96.2 AG-96.3:permit-only AG-96.4:refuse-only AG-96.5 AG-96.6:gap AG-96.7:static AG-96.8'
 
 # Each spelling stands in front of a quoted command, and each hook is asked
 # about the command it guards.
@@ -318,6 +330,21 @@ check no-pr-decisions.sh ALLOW 'not read: the tokens of a prefix word spent' \
   "sudo 2>/dev/null -u root -g wheel bash -c 'gh pr merge 5'"
 check no-pr-decisions.sh ALLOW 'not read: a bundle that takes two values' \
   "bash -oo errexit pipefail -c 'gh pr merge 5'"
+check no-pr-decisions.sh ALLOW 'not read: a quoted option' "bash \"-l\" -c 'gh pr merge 5'"
+check no-pr-decisions.sh ALLOW 'not read: an escaped option' "bash \\-l -c 'gh pr merge 5'"
+check no-pr-decisions.sh ALLOW 'not read: an option held in a variable' "bash \$OPTS -c 'gh pr merge 5'"
+check no-pr-decisions.sh ALLOW 'not read: a redirection against -s, two words behind it' \
+  $'bash -s>log a b <<EOF\ngh pr merge 5\nEOF'
+check no-pr-decisions.sh ALLOW 'not read: a redirection in front of eval' ">log eval 'gh pr merge 5'"
+
+# `eval` IS A NOUN IN PROSE, so it is asked for behind no redirection.
+req AG-96.8
+for AG96_W in 'eval' 'A=1 eval' 'sudo eval' 'if true; then eval'; do
+  check no-pr-decisions.sh BLOCK "$AG96_W in front of a merge" "$AG96_W 'gh pr merge 5'"
+done
+for AG96_W in '> The eval run failed' '> - eval harness' 'scores (>90 eval runs)' 'and (<5 eval cases)'; do
+  check no-pr-decisions.sh ALLOW "prose: $AG96_W" $'cat > n.md <<\'EOF\'\n'"$AG96_W"$'\nEOF\ngh pr view 5'
+done
 
 # THE SAME EXPRESSION UNDER BASH 4.2, which the README's "bash 4 or later" takes
 # in. BASH_COMPAT gives this bash that quoting, and the first row asks that it
@@ -330,6 +357,8 @@ ag96_lists() {  # ag96_lists [<compatibility level>] -- every CS_ variable as th
 }
 tok 'every list and expression of the library is built the same under bash 4.2' \
   "$(ag96_lists)" "$(ag96_lists 4.2)"
+holds 'the comparison has the expression in it, and two empty sides would agree too' \
+  "$(ag96_lists)" 'CS_WRAPPER_RE='
 ag96_status_42() {  # ag96_status_42 <command> -- what no-pr-decisions.sh exits with under bash 4.2
   printf '%s' "$1" | jq -Rs '{tool_name:"Bash",tool_input:{command:.}}' \
     | BASH_COMPAT=4.2 "$HOOKS/no-pr-decisions.sh" >/dev/null 2>&1

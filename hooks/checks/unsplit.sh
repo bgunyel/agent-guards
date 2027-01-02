@@ -8414,11 +8414,11 @@ tok 'nor the option-word fixture the separators' \
 # CS_WRAPPER_RE is built from, and an enumeration in a message is exactly the
 # thing this repository keeps finding stale -- it named two of five when it was
 # written, sending a reader to inspect two lists that were both correct. So the
-# names are read off the anchor's own assignment and each is required to appear
+# names are read off the anchor's assignments and each is required to appear
 # in the message. A list interpolated there and not named here is red; the
 # message cannot go quietly out of date as the anchor gains a list.
 req GH-134.1
-ANCHOR_LISTS=$(grep '^CS_WRAPPER_RE=' "$HOOKS/lib/command-scan.sh" \
+ANCHOR_LISTS=$(grep -E '^CS_(WRAPPER_RE|WRAP_PREFIX)=' "$HOOKS/lib/command-scan.sh" \
   | grep -oE '\$CS_[A-Z_]+' | sed 's/^\$//' | LC_ALL=C sort -u)
 DIAG_LINE=$(grep -n 'does not compile, so one of the lists' "$HOOKS/lib/command-scan.sh" | head -1)
 [ -n "$ANCHOR_LISTS" ] && [ -n "$DIAG_LINE" ] || {
@@ -8426,7 +8426,7 @@ DIAG_LINE=$(grep -n 'does not compile, so one of the lists' "$HOOKS/lib/command-
   exit 1
 }
 tok 'the anchor is built from the lists this suite expects' \
-    'CS_CONTROL_WORDS CS_SEPARATORS CS_SHELL_REDIR CS_SHELL_REDIR_OP CS_SHELL_TOKEN CS_WORD_SPELLING CS_WRAP_TOKEN CS_WRAP_WORDS' \
+    'CS_CONTROL_WORDS CS_SEPARATORS CS_SHELL_REDIR CS_SHELL_REDIR_OP CS_SHELL_TOKEN CS_WORD_SPELLING CS_WRAP_PREFIX CS_WRAP_TOKEN CS_WRAP_WORDS' \
     "$(printf '%s' "$ANCHOR_LISTS" | tr '\n' ' ' | sed 's/ $//')"
 ANCHOR_LISTS_UNNAMED=
 for anchor_list in $ANCHOR_LISTS; do
@@ -11490,7 +11490,7 @@ needs MUT_ROWS
 # moves when a mutation is registered, which is the edit it is here to make
 # visible.
 tok 'the registry holds as many mutations as this suite expects' \
-    '1153' "$(printf '%s\n' "$MUT_ROWS" | grep -c '%')"
+    '1155' "$(printf '%s\n' "$MUT_ROWS" | grep -c '%')"
 MUT_BAD=
 MUT_OUTCOMES=
 mapfile -t MUT_REQ_SPLIT < <(requirements_split "$HOOKS/requirements.md")
@@ -11610,7 +11610,7 @@ tok 'one registered mutation is expected not to apply' \
 tok 'and one is expected to survive, being registered against the wrong requirement' \
     '1' "$(printf '%s' "$MUT_OUTCOMES" | grep -c '^survived$')"
 tok 'and every other registered mutation is expected to be caught' \
-    '1151' "$(printf '%s' "$MUT_OUTCOMES" | grep -c '^caught$')"
+    '1153' "$(printf '%s' "$MUT_OUTCOMES" | grep -c '^caught$')"
 
 # ISSUE #148: EVERY COUNT ABOUT THE REGISTRY IS DERIVED BY `--list`, AND THE
 # DISTINCTION THAT SAYS WHICH NUMBERS THIS FILE STILL WRITES AS LITERALS.

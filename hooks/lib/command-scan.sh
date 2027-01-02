@@ -1520,11 +1520,15 @@ CS_CONTROL_WORDS='[{}!]|if|then|elif|else|fi|while|until|for|do|done|case|esac|s
 # token and never holds a `<` or `>` out of quotes, so `<pre> bash -c` in prose
 # is not a redirection to `pre>`. A target is no option: `bash >log s.sh -c`
 # still ends at the script. It is read as a word of its own, or against the shell
-# word or the `<<`; forms bash also takes and this does not are below.
+# word or the `<<`; forms bash also takes and this does not are below. In front
+# of `eval` none is read, `>log eval x` as before AG-96; CS_WRAP_PREFIX says why.
 #
 # NOT READ, before this or since, and each pinned under AG-96.6, a gap AG-326
-# owns: a quoted flag, `bash "-c" x`; a descriptor on the heredoc, `bash 0<<EOF`;
-# a process substitution as a value or a target, `--rcfile <(echo x)`,
+# owns: a quoted or escaped flag or option, or one held in a variable,
+# `bash "-c" x`, `bash "-l" -c x`, `bash $OPTS -c x`; a redirection written
+# against `-s` with two words or more behind it, `bash -s>log a b <<EOF`; one in
+# front of `eval`, `>log eval x`; a descriptor on the heredoc, `bash 0<<EOF`; a
+# process substitution as a value or a target, `--rcfile <(echo x)`,
 # `> >(tee log)`; a quoted blank, `;` or `|` in the word written against `<<`,
 # `bash >"my log"<<EOF`; a digit in the bundle, `zsh -f3c`; a named descriptor,
 # `bash {fd}>log -c x`; two redirections written against each other,
@@ -1746,7 +1750,14 @@ CS_SHELL_REDIR_OP='[0-9]*(&>>?|>>|>&|>[|]|<>|<&|>|<)'
 # AG-96.7 asks that every list of this file is the same string under bash 4.2.
 CS_SHELL_TARGET=${CS_WRAP_TOKEN/'[^'/'[^;|<>'}
 CS_SHELL_REDIR="$CS_SHELL_REDIR_OP[[:space:]]*$CS_SHELL_TARGET"
-CS_WRAPPER_RE="(^[[:space:]]*|[$CS_SEPARATORS][[:space:]]*)([A-Za-z_][A-Za-z0-9_]*=($CS_WRAP_TOKEN|[[:space:]]+)|($CS_CONTROL_WORDS)[[:space:]]+|$CS_WORD_SPELLING($CS_WRAP_WORDS)[\\\\\"']*[[:space:]]+(-($CS_WRAP_TOKEN|[[:space:]]+))*($CS_WRAP_TOKEN){0,3}|$CS_SHELL_REDIR)*$CS_WORD_SPELLING((ba|z|)sh[\\\\\"']*(($CS_SHELL_REDIR_OP[[:space:]]*[^[:space:];|<]*)?<<|([[:space:]]+|[[:space:]]*$CS_SHELL_REDIR)([-+]($CS_SHELL_TOKEN|[[:space:]]+)($CS_SHELL_TOKEN)?|$CS_SHELL_REDIR)*(-[A-Za-z]*c|-[A-Za-z]*s[A-Za-z]*[[:space:]]+($CS_SHELL_TOKEN|$CS_SHELL_REDIR)*[^[:space:];|<]*<<|([-+]($CS_SHELL_TOKEN)?[^[:space:];|<]*|$CS_SHELL_REDIR_OP[[:space:]]*[^[:space:];|<]*)?<<))|eval([^-A-Za-z0-9_]|\$))"
+# WHAT MAY STAND BETWEEN THE COMMAND POSITION AND THE WRAPPER WORD: assignments,
+# control words and prefix words with their options. A variable because it is
+# asked twice: in front of a shell together with redirections, and in front of
+# `eval` without them, AG-96.8. `eval` takes no flag and no heredoc, so the word
+# alone is the wrapper, and it is a noun in prose: with a redirection stepped over,
+# `> The eval run failed` and `(>90 eval runs)` read as one behind a redirection.
+CS_WRAP_PREFIX="[A-Za-z_][A-Za-z0-9_]*=($CS_WRAP_TOKEN|[[:space:]]+)|($CS_CONTROL_WORDS)[[:space:]]+|$CS_WORD_SPELLING($CS_WRAP_WORDS)[\\\\\"']*[[:space:]]+(-($CS_WRAP_TOKEN|[[:space:]]+))*($CS_WRAP_TOKEN){0,3}"
+CS_WRAPPER_RE="(^[[:space:]]*|[$CS_SEPARATORS][[:space:]]*)(($CS_WRAP_PREFIX|$CS_SHELL_REDIR)*$CS_WORD_SPELLING((ba|z|)sh[\\\\\"']*(($CS_SHELL_REDIR_OP[[:space:]]*[^[:space:];|<]*)?<<|([[:space:]]+|[[:space:]]*$CS_SHELL_REDIR)([-+]($CS_SHELL_TOKEN|[[:space:]]+)($CS_SHELL_TOKEN)?|$CS_SHELL_REDIR)*(-[A-Za-z]*c|-[A-Za-z]*s[A-Za-z]*[[:space:]]+($CS_SHELL_TOKEN|$CS_SHELL_REDIR)*[^[:space:];|<]*<<|([-+]($CS_SHELL_TOKEN)?[^[:space:];|<]*|$CS_SHELL_REDIR_OP[[:space:]]*[^[:space:];|<]*)?<<)))|($CS_WRAP_PREFIX)*$CS_WORD_SPELLING(eval([^-A-Za-z0-9_]|\$)))"
 
 # THE WORD READER, issue #166: what bash makes of one word's quoting, answered
 # once for every consumer below. It is a string of awk function definitions,
@@ -2588,7 +2599,7 @@ CS_INVALID_LIST=
   || CS_INVALID_LIST="${CS_INVALID_LIST:+$CS_INVALID_LIST; }CS_SEPARATORS is empty"
 printf '' | grep -qE "$CS_WRAPPER_RE" 2>/dev/null
 [ $? -le 1 ] || { CS_LISTS_VALID=0
-  CS_INVALID_LIST="CS_WRAPPER_RE does not compile, so one of the lists it is built from holds something that is not literal there: CS_SEPARATORS, CS_CONTROL_WORDS, CS_WORD_SPELLING, CS_WRAP_TOKEN, CS_SHELL_TOKEN, CS_SHELL_REDIR, CS_SHELL_REDIR_OP or CS_WRAP_WORDS"; }
+  CS_INVALID_LIST="CS_WRAPPER_RE does not compile, so one of the lists it is built from holds something that is not literal there: CS_SEPARATORS, CS_CONTROL_WORDS, CS_WORD_SPELLING, CS_WRAP_TOKEN, CS_SHELL_TOKEN, CS_SHELL_REDIR, CS_SHELL_REDIR_OP, CS_WRAP_PREFIX or CS_WRAP_WORDS"; }
 printf '\n' | awk -v w="$CS_CONTROL_WORDS" \
   '{ if ($0 ~ ("^(" w ")$")) exit 1 }' 2>/dev/null
 CS_AWK_STATUS=$?
