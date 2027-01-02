@@ -89,12 +89,24 @@ def grouped(rows):
 def pack(groups, count, capacity):
     """At most `count` jobs, none calculated above `capacity` seconds, or None.
 
-    A set goes whole into the fullest job that still takes it, into a new job
-    while there are fewer than `count`, and is split where neither holds it all.
+    A set goes whole into the fullest job that holds all of it, or into a new job
+    while there are fewer than `count`. Only where neither can is it split, over
+    the jobs with room, the fullest first.
     """
     jobs, loads = [], []
     for files, group in groups:
         healthy = group[0].seconds if files else 0
+        whole = healthy + sum(row.seconds for row in group)
+        holds = [j for j in range(len(jobs)) if loads[j] + whole <= capacity]
+        if not holds and len(jobs) < count and JOB_SECONDS + whole <= capacity:
+            jobs.append([])
+            loads.append(JOB_SECONDS)
+            holds = [len(jobs) - 1]
+        if holds:
+            j = max(holds, key=lambda j: (loads[j], -j))
+            jobs[j].extend(group)
+            loads[j] += whole
+            continue
         left, tried = group, set()
         while left:
             untried = [j for j in range(len(jobs)) if j not in tried]
@@ -140,14 +152,18 @@ def deal(rows, count):
         else:
             high = middle
     jobs = pack(groups, count, high)
-    # Places left over: the longest job that can be halved is. A half takes no
-    # more than the whole did.
+    # Places left over: the longest job of more than one row is divided, by
+    # taking its set with the most work out whole, or by halving where it holds
+    # one set only. Neither part takes more than the job did.
     while len(jobs) < count:
         longest = max((j for j in range(len(jobs)) if len(jobs[j]) > 1),
                       key=lambda j: (job_seconds(jobs[j]), -j))
-        job = sorted(jobs[longest], key=lambda row: (row.files or "", row.number))
-        jobs[longest] = job[:len(job) // 2]
-        jobs.append(job[len(job) // 2:])
+        held = [group for _, group in grouped(jobs[longest])]
+        if len(held) == 1:
+            half = len(held[0]) // 2
+            held = [held[0][:half], held[0][half:]]
+        jobs[longest] = [row for group in held[1:] for row in group]
+        jobs.append(held[0])
     jobs = [sorted(job, key=lambda row: row.number) for job in jobs]
     return sorted(jobs, key=lambda job: (-job_seconds(job), job[0].number))
 

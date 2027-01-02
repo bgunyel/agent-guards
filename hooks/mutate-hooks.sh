@@ -725,12 +725,13 @@ MEASURED_AT_RESULTS=11496
 # file, and the seconds of each file the run sources. The mutation workflow
 # deals its rows by the same figures, through `--costs` (AG-312).
 #
-# THEY COME FROM RUNS ON GITHUB, the slowest of at least three of each file run
-# alone, less PARTIAL_SECONDS and never under 1. The `files-alone` job runs each
-# issue file alone and prints its seconds; `unsplit.sh`, which it does not run,
-# is read off the healthy runs in the log of a mutation run. A runner and a
-# workstation differ by more than the files do, so neither is measured here. A
-# rate, like the one above, and so dated and not derived.
+# THEY COME FROM RUNS ON GITHUB: for each file, the slowest run of it alone seen
+# there, less PARTIAL_SECONDS and never under 1. The `files-alone` job runs each
+# issue file alone and prints its seconds, and an issue file's figure is the
+# slowest of several such runs. That job does not run `unsplit.sh`, whose figure
+# is the slowest of the healthy runs of it alone in the jobs of one mutation
+# run. Nothing here is timed on a workstation. A rate, like the one above, and so
+# dated and not derived.
 #
 # A NEW CHECK FILE NEEDS NO LINE HERE: a file with no entry is counted at
 # NEW_FILE_SECONDS and `--list` names it. A line every branch appended would

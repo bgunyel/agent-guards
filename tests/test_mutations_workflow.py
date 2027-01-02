@@ -217,6 +217,67 @@ def test_a_set_too_big_for_one_job_is_split(tmp_path):
     assert longest(jobs) == 43
 
 
+def sets(*of):
+    """Rows of the sets `of`, each as (name, rows, seconds a row)."""
+    return [row(f"{name}-{i}", seconds, f"{name}.sh")
+            for name, rows, seconds in of for i in range(rows)]
+
+
+def filled(jobs):
+    """Each job as {set: rows of it}, with its calculated minutes."""
+    return [({name: sum(r.startswith(f"{name}-") for r in job["rows"])
+              for name in sorted({r.split("-")[0] for r in job["rows"]})}, job["minutes"])
+            for job in jobs]
+
+
+def test_a_set_is_not_split_where_a_job_can_hold_all_of_it(tmp_path):
+    """`big` alone sets the longest job, 2020 s. The job of `mid` has room for
+    seven of the eight rows of `small`, and a third job holds all of them."""
+    result, jobs = deal(tmp_path, sets(("big", 1, 1000), ("mid", 3, 300), ("small", 8, 100)),
+                        shards="3")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert filled(jobs) == [({"big": 1}, 34), ({"mid": 3}, 21), ({"small": 8}, 16)]
+
+
+def test_a_set_goes_into_the_fullest_job_that_holds_all_of_it(tmp_path):
+    result, jobs = deal(tmp_path,
+                        sets(("big", 1, 1000), ("mid", 2, 500), ("low", 3, 300), ("small", 2, 100)),
+                        shards="3")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert filled(jobs) == [({"big": 1}, 34), ({"mid": 2, "small": 2}, 31), ({"low": 3}, 21)]
+
+
+def test_a_set_no_job_can_hold_all_of_fills_the_fullest_first(tmp_path):
+    """Neither job under the longest holds all of `many`, and there is no fourth
+    place: the fuller one takes four of its rows and the other the rest."""
+    result, jobs = deal(tmp_path,
+                        sets(("big", 1, 1000), ("mid", 1, 750), ("low", 1, 700), ("many", 7, 100)),
+                        shards="3")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert filled(jobs) == [
+        ({"big": 1}, 34), ({"many": 4, "mid": 1}, 34), ({"low": 1, "many": 3}, 31)]
+
+
+def test_a_place_left_over_takes_a_whole_set(tmp_path):
+    """Two small sets fit beside each other under the longest job, which leaves
+    the third place for one of them, not for half of the rows."""
+    result, jobs = deal(tmp_path, sets(("big", 1, 1000), ("two", 3, 100), ("one", 1, 100)),
+                        shards="3")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert filled(jobs) == [({"big": 1}, 34), ({"two": 3}, 7), ({"one": 1}, 4)]
+
+
+def test_a_place_left_over_halves_a_job_of_one_set(tmp_path):
+    result, jobs = deal(tmp_path, sets(("big", 1, 1000), ("small", 4, 100)), shards="3")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert filled(jobs) == [({"big": 1}, 34), ({"small": 2}, 6), ({"small": 2}, 6)]
+
+
 def test_one_very_slow_set_does_not_take_the_other_rows_with_it(tmp_path):
     listing = [row("slow", 3000, "slow.sh")]
     listing += [row(f"row-{i}", 60, "a.sh") for i in range(1, 100)]
