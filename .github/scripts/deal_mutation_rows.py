@@ -86,27 +86,29 @@ def grouped(rows):
             for files in sorted(groups, key=work)]
 
 
-def pack(groups, count, capacity):
+def pack(groups, count, capacity, whole_sets):
     """At most `count` jobs, none calculated above `capacity` seconds, or None.
 
-    A set goes whole into the fullest job that holds all of it, or into a new job
-    while there are fewer than `count`. Only where neither can is it split, over
-    the jobs with room, the fullest first.
+    A set is split over the jobs with room, the fullest first. With `whole_sets`
+    it goes whole instead, into the fullest job that holds all of it or into a
+    new job while there are fewer than `count`, and is split only where neither
+    can take it.
     """
     jobs, loads = [], []
     for files, group in groups:
         healthy = group[0].seconds if files else 0
-        whole = healthy + sum(row.seconds for row in group)
-        holds = [j for j in range(len(jobs)) if loads[j] + whole <= capacity]
-        if not holds and len(jobs) < count and JOB_SECONDS + whole <= capacity:
-            jobs.append([])
-            loads.append(JOB_SECONDS)
-            holds = [len(jobs) - 1]
-        if holds:
-            j = max(holds, key=lambda j: (loads[j], -j))
-            jobs[j].extend(group)
-            loads[j] += whole
-            continue
+        if whole_sets:
+            whole = healthy + sum(row.seconds for row in group)
+            holds = [j for j in range(len(jobs)) if loads[j] + whole <= capacity]
+            if not holds and len(jobs) < count and JOB_SECONDS + whole <= capacity:
+                jobs.append([])
+                loads.append(JOB_SECONDS)
+                holds = [len(jobs) - 1]
+            if holds:
+                j = max(holds, key=lambda j: (loads[j], -j))
+                jobs[j].extend(group)
+                loads[j] += whole
+                continue
         left, tried = group, set()
         while left:
             untried = [j for j in range(len(jobs)) if j not in tried]
@@ -118,10 +120,7 @@ def pack(groups, count, capacity):
                 loads.append(JOB_SECONDS)
                 j = len(jobs) - 1
             else:
-                fits = [j for j in untried if loads[j] + healthy + left[-1].seconds <= capacity]
-                if not fits:
-                    return None
-                j = min(fits, key=lambda j: (loads[j], j))
+                return None
             tried.add(j)
             paid, rest = 0, []
             for row in left:
@@ -138,20 +137,38 @@ def pack(groups, count, capacity):
     return jobs
 
 
-def deal(rows, count):
-    """The rows in exactly `count` jobs, none of them empty, with the longest as
-    short as this finds: the smallest capacity `pack` fills, by halving. `count`
-    is no more than the rows. An empty job would be handed to the harness as no
-    row named, which runs the whole registry."""
-    groups = grouped(rows)
-    low, high = 0, JOB_SECONDS + 2 * sum(row.seconds for row in rows)
+def packed(groups, count, capacity):
+    """`pack` with sets kept whole, and where that gives None, with them split:
+    a set kept whole can take the room that a later one needs."""
+    jobs = pack(groups, count, capacity, whole_sets=True)
+    return jobs if jobs is not None else pack(groups, count, capacity, whole_sets=False)
+
+
+def halved(groups, count, high):
+    """A capacity `packed` fills, by halving downwards from `high`, which is one.
+    Not always the smallest: a greedy packing can fill a capacity and not a
+    larger one."""
+    low = 0
     while low < high:
         middle = (low + high) // 2
-        if pack(groups, count, middle) is None:
+        if packed(groups, count, middle) is None:
             low = middle + 1
         else:
             high = middle
-    jobs = pack(groups, count, high)
+    return high
+
+
+def deal(rows, count, limit=None):
+    """The rows in exactly `count` jobs, none of them empty, with the longest as
+    short as this finds. Where halving ends above `limit` although the jobs fill
+    at `limit` itself, it is done again from there. `count` is no more than the
+    rows. An empty job would be handed to the harness as no row named, which runs
+    the whole registry."""
+    groups = grouped(rows)
+    capacity = halved(groups, count, JOB_SECONDS + 2 * sum(row.seconds for row in rows))
+    if limit is not None and capacity > limit and packed(groups, count, limit) is not None:
+        capacity = halved(groups, count, limit)
+    jobs = packed(groups, count, capacity)
     # Places left over: the longest job of more than one row is divided, by
     # taking its set with the most work out whole, or by halving where it holds
     # one set only. Neither part takes more than the job did.
@@ -176,7 +193,7 @@ def calculated(rows):
     """The rows dealt into the number of jobs the rule gives."""
     for places in range(PLACES, MAX_JOBS + 1, PLACES):
         count = min(places, len(rows))
-        jobs = deal(rows, count)
+        jobs = deal(rows, count, LIMIT_MINUTES * 60)
         longest = job_seconds(jobs[0])
         if longest <= LIMIT_MINUTES * 60:
             return jobs

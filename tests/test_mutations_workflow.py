@@ -17,6 +17,7 @@ default number left in the input or in the step's fallback would replace the
 calculation and no run of the step alone would show it. And the step that warns
 about a long job is run the same way as the dealing, against a fake `date`.
 """
+import importlib.util
 import json
 import os
 import shutil
@@ -276,6 +277,64 @@ def test_a_place_left_over_halves_a_job_of_one_set(tmp_path):
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert filled(jobs) == [({"big": 1}, 34), ({"small": 2}, 6), ({"small": 2}, 6)]
+
+
+# In the two tests below, a set kept whole takes the room that a later set
+# needs, at a capacity where the jobs fill when sets are split.
+
+
+def test_keeping_sets_whole_does_not_stop_the_step(tmp_path):
+    """With only the sets kept whole, 240 jobs come out at 121 minutes."""
+    of = [(f"three{i}", 3, 2400) for i in range(79)]
+    of += [("two", 2, 2400), ("ten", 10, 600), ("one", 1, 1440)]
+
+    result, jobs = deal(tmp_path, sets(*of))
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert len(jobs) == 240
+    assert sum(len(job["rows"]) for job in jobs) == 250
+    assert longest(jobs) == 101
+
+
+def test_keeping_sets_whole_does_not_make_the_longest_job_longer(tmp_path):
+    """With only the sets kept whole, 21 minutes."""
+    result, jobs = deal(tmp_path,
+                        sets(("ten", 10, 100), ("one", 1, 240), ("left", 3, 400), ("right", 3, 400)),
+                        shards="7")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert len(jobs) == 7
+    assert sum(len(job["rows"]) for job in jobs) == 17
+    assert longest(jobs) == 17
+
+
+def test_the_step_does_not_stop_where_the_jobs_fill_at_120_minutes(tmp_path):
+    """238 rows fill a job each, and four sets the last two jobs, at 7020 and
+    7120 s. Halving from the top passes that by and ends at 124 minutes."""
+    four = sets(("many", 7, 200), ("one", 1, 800), ("big", 1, 2900), ("six", 6, 700))
+
+    result, jobs = deal(tmp_path, alike(238, 3580) + four)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert len(jobs) == 240
+    assert sum(len(job["rows"]) for job in jobs) == 253
+    assert longest(jobs) == 120
+
+
+def test_a_limit_the_halving_ends_within_changes_nothing():
+    """Asked of the script itself, no listing being known that shows it through
+    the step. Halving from the top ends at 4920 s, and halving from the 5220 s
+    given would end at 5120."""
+    spec = importlib.util.spec_from_file_location("deal_mutation_rows", SCRIPT)
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    of = sets(("a", 3, 700), ("b", 3, 700), ("c", 1, 500), ("d", 5, 500), ("e", 3, 900))
+    rows, _ = script.read_costs([line + "\n" for line in of])
+
+    jobs = script.deal(rows, 3, limit=5220)
+
+    assert jobs == script.deal(rows, 3)
+    assert script.job_seconds(jobs[0]) == 4920
 
 
 def test_one_very_slow_set_does_not_take_the_other_rows_with_it(tmp_path):
