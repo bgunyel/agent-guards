@@ -11490,7 +11490,7 @@ needs MUT_ROWS
 # moves when a mutation is registered, which is the edit it is here to make
 # visible.
 tok 'the registry holds as many mutations as this suite expects' \
-    '1155' "$(printf '%s\n' "$MUT_ROWS" | grep -c '%')"
+    '1166' "$(printf '%s\n' "$MUT_ROWS" | grep -c '%')"
 MUT_BAD=
 MUT_OUTCOMES=
 mapfile -t MUT_REQ_SPLIT < <(requirements_split "$HOOKS/requirements.md")

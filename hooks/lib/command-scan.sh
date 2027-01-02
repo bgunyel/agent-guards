@@ -1927,7 +1927,8 @@ CS_WORD_AWK='
 
 # Print one command per line, with anything that precedes the command word
 # removed, so a caller matches on ^ and never has to describe a command
-# position again.
+# position again. A command holding a substitution in double quotes may be
+# printed again, read with that substitution as a bare $ (AG-199).
 #
 # Separators are CS_SEPARATORS, the two-character && and || among them because
 # each is a doubled one of its characters. The backtick is there because
@@ -1986,8 +1987,10 @@ cs_split() {
     # every command written that way, silently and in the permitting direction,
     # which is the shape of nine of the defects this file has already had. A
     # line carrying either one in double quotes goes to the same fallback as
-    # unbalanced quoting: split as before, and let the substitution be cut out
-    # of it as it always was. That is chosen over tracking where a substitution
+    # unbalanced quoting: cut as before, and let the substitution be cut out
+    # of it as it always was. Where it is cut is as before; what the readers
+    # behind this pass make of a piece is not, and WHAT A CUT LEAVES, above
+    # the walk, is what is added for that. That fallback is chosen over tracking where a substitution
     # ends, which is the shell parser the stopping rule in these files refuses
     # to write -- a nested `)` would decide the verdict.
     #
@@ -2004,9 +2007,66 @@ cs_split() {
     # `respect` off the walk reproduces the old character class exactly, and
     # the two cannot drift apart because there is only one of them.
     #
+    # WHAT A CUT LEAVES AT THE START OF THE NEXT SEGMENT, issue AG-199, and
+    # said here once. "Split as before" is true of where the fallback cuts and
+    # not of what comes of the pieces. The readers behind this pass are
+    # quote-aware, so a quote that the cut has parted from its partner opens a
+    # span in the segment it lands in, that span runs to the end of the line,
+    # and the command behind it is read as prose. A value written as a
+    # substitution inside double quotes, in front of a command, left exactly
+    # that: the segment after the substitution opens with the closing quote of
+    # the value, and GH_TOKEN="$(cat t)" gh pr merge 5 was permitted by all four
+    # boundary hooks.
+    #
+    # So on a line with a substitution in double quotes each command holding one
+    # is read a second time, with the substitution written as the bare $ that
+    # already ends the first segment: from the start of the command to the
+    # substitution, then $, then what follows a cut that could have closed it --
+    # a ) or a backtick that stands inside a quote, in a segment that holds a
+    # double quote. The example reads as GH_TOKEN="$" gh pr merge 5, and that
+    # reading is split by this walk with quotes respected. A tail of the value,
+    # the y of "x$(d)y", stays inside the quotes, and the word behind it is
+    # where the command position is.
+    #
+    # IT IS AN ADDITION AND REPLACES NOTHING. The segments of the quote-blind
+    # walk are all still emitted, so nothing refused before this is permitted by
+    # it: offering cannot hide a command, as the tail offer below says.
+    #
+    # NO PAREN IS MATCHED AND NO END IS SOUGHT. Which ) closes the substitution
+    # is not asked; each one that stands inside a quote is offered, up to eight
+    # for a command. Whether it does is the parity of the quotes read so far,
+    # which a quote inside the substitution can turn without hiding the offer:
+    # behind a lone double quote written in single quotes there, as a tr -d
+    # of that character writes one, the parity goes from double to single, and
+    # the closing ) still stands inside a quote.
+    #
+    # A COMMAND here begins at the line, or behind a ; & or | outside quotes,
+    # and a second reading ends at the next of those. Not behind ( ) or a
+    # backtick, which are how a substitution cuts, so that the reading of
+    # x=$(date) env A="$(d)" git push keeps its command whole. Only the first
+    # substitution of a command is written as $: a later one stands behind it,
+    # in the text that follows. The last command that holds one stays the one a
+    # later cut is read against, so that a | inside a nested substitution, which
+    # ends a command to this walk, does not drop it.
+    #
+    # EIGHT, so that the added text stays linear in the line: at most eight
+    # readings of each command, where one for each cut would be quadratic and a
+    # hook that runs past its timeout permits. Only a cut whose segment holds a
+    # double quote counts, about one for each quoted value, and the first
+    # reading takes a later quoted value whole. So the eighth is reached by
+    # eight quoted values in front of one that nests a substitution holding a
+    # blank, which the parity reads as unquoted.
+    #
+    # WHAT IT STILL DOES NOT READ, each permitted as before: that ninth value,
+    # and a value that holds a line break -- quote state is per line, so the
+    # quote that closes it opens a span on its own line.
+    #
     # qopen and dq_substitution are deliberately NOT locals: they are what the
     # walk reports back about the line it just read. So are ncut, at and width,
-    # which are where it cut.
+    # which are where it cut, and stem, owner and ends, which are what the
+    # second reading is built from: by the position of a character inside a
+    # quote, the start of the command it may be read against and which command
+    # that is; and where each command ends.
     #
     # Where, and not what. Every character this walk keeps it keeps unchanged
     # and in order, and every separator it replaces with one newline, so the
@@ -2020,6 +2080,10 @@ cs_split() {
       ncut = 0
       qopen = ""
       dq_substitution = 0
+      if (respect) {
+        split("", stem); split("", owner); split("", ends)
+        nends = 0; from = 1; head = ""; heads = 0; headless = 1
+      }
       i = 1
       while (i <= n) {
         c = substr(line, i, 1)
@@ -2032,8 +2096,12 @@ cs_split() {
             # backtick are the text they are and do not send the line to the
             # fallback.
             if (qopen == "\042" && c == "\\") { i += 2; continue }
-            if (qopen == "\042" && (c == "`" || (c == "$" && substr(line, i + 1, 1) == "("))) dq_substitution = 1
+            if (qopen == "\042" && (c == "`" || (c == "$" && substr(line, i + 1, 1) == "("))) {
+              dq_substitution = 1
+              if (headless) { head = substr(line, from, i - from) "$"; heads++; headless = 0 }
+            }
             if (c == qopen) qopen = ""
+            else if (heads && (c == ")" || c == "`")) { stem[i] = head; owner[i] = heads }
             i++
             continue
           }
@@ -2054,6 +2122,9 @@ cs_split() {
             continue
           }
           if (c == "\042" || c == "\047") { qopen = c; i++; continue }
+          # A separator outside quotes that is no part of a substitution ends a
+          # command.
+          if (index(separators, c) > 0 && index("()`", c) == 0) { ends[++nends] = i; from = i + 1; headless = 1 }
         }
         if (c == "&" && substr(line, i + 1, 1) == "&") { at[++ncut] = i; width[ncut] = 2; i += 2; continue }
         if (c == "|" && substr(line, i + 1, 1) == "|") { at[++ncut] = i; width[ncut] = 2; i += 2; continue }
@@ -2068,6 +2139,23 @@ cs_split() {
         from = at[k] + width[k]
       }
       print substr(line, from)
+    }
+    # The second readings of a line, collected before any is split: the walk
+    # that splits one overwrites what they are built from.
+    function reread(line,    k, p, e, upto, seg, used, n) {
+      n = 0
+      e = 1
+      for (k = 1; k <= ncut; k++) {
+        p = at[k]
+        if (!(p in stem) || used[owner[p]] >= 8) continue
+        seg = substr(line, p + 1, (k < ncut ? at[k + 1] : length(line) + 1) - p - 1)
+        if (index(seg, "\042") == 0) continue
+        while (e <= nends && ends[e] <= p) e++
+        upto = e <= nends ? ends[e] : length(line) + 1
+        again[++n] = stem[p] substr(line, p + 1, upto - p - 1)
+        used[owner[p]]++
+      }
+      return n
     }
     {
       cut($0, 1)
@@ -2084,6 +2172,10 @@ cs_split() {
       # is written to avoid.
       if (qopen != "" || dq_substitution) cut($0, 0)
       emit($0)
+      # AG-199, and argued above cut. A line with no substitution in quotes
+      # has no command to read against, and gets nothing here.
+      m = reread($0)
+      for (k = 1; k <= m; k++) { cut(again[k], 1); emit(again[k]) }
     }' \
   | awk -v wrapwords="$CS_WRAP_OPTION_WORDS" \
         -v operandwords="$CS_WRAP_OPERAND_WORDS" \

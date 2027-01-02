@@ -2165,6 +2165,17 @@ env-bypass-no-python-folder-pattern-unseen%no-git-hook-off.sh%s/^\(NAMES=.*\)|\\
 env-read-foreach-options-dropped-everywhere%env-guard/shellread.py%s/^        command = list(rest\[inner\.index("foreach") + 1:\])$/        command = [w for w in rest[inner.index("foreach") + 1:] if not w.shape().startswith("-")]/%AG-284.7%caught
 env-bypass-backstop-n-wants-a-blank%no-git-hook-off.sh%s/\*n\[A-Za-z\]\*\(.*\)\[^-A-Za-z0-9_\])'/*n[A-Za-z]*\1[[:space:]])'/%AG-284.15%caught
 env-bypass-config-env-attached-permitted%env-guard/hookoff.py%s/^        elif shape\.startswith("--config-env="):$/        elif False:/%AG-284.8%caught
+reread-not-made%lib/command-scan.sh%s/for (k = 1; k <= m; k++) { cut(again\[k\], 1); emit(again\[k\]) }/m = 0/%AG-199.1 AG-199.2%caught
+reread-backtick-closes-nothing%lib/command-scan.sh%s/else if (heads \&\& (c == ")" || c == "`"))/else if (heads \&\& c == ")")/%AG-199.1%caught
+reread-substitution-dropped-not-written-as-dollar%lib/command-scan.sh%s/head = substr(line, from, i - from) "\$"/head = substr(line, from, i - from)/%AG-199.3%caught
+reread-head-taken-from-every-substitution%lib/command-scan.sh%s/if (headless) { head = /if (1) { head = /%AG-199.1 AG-199.5%caught
+reread-command-ends-at-a-paren%lib/command-scan.sh%s/ \&\& index("()`", c) == 0) { ends/) { ends/%AG-199.1%caught
+reread-command-start-never-moves%lib/command-scan.sh%s/ends\[++nends\] = i; from = i + 1; headless = 1/ends[++nends] = i/%AG-199.1%caught
+reread-once-a-command%lib/command-scan.sh%s/used\[owner\[p\]\] >= 8/used[owner[p]] >= 1/%AG-199.1%caught
+reread-bound-one-higher%lib/command-scan.sh%s/used\[owner\[p\]\] >= 8/used[owner[p]] >= 9/%AG-199.5%caught
+reread-unbounded%lib/command-scan.sh%s/used\[owner\[p\]\] >= 8/0/%AG-199.4 AG-199.5%caught
+reread-runs-to-the-end-of-the-line%lib/command-scan.sh%s/upto = e <= nends ? ends\[e\] : length(line) + 1$/upto = length(line) + 1/%AG-199.4%caught
+reread-counts-a-cut-with-no-quote%lib/command-scan.sh%s/^        if (index(seg, "\\042") == 0) continue$//%AG-199.1%caught
 MUTATIONS
 )
 
